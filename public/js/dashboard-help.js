@@ -9,7 +9,7 @@
   'use strict';
 
   var SECTION_HELP = {
-    'perfil': { title: 'Mi Perfil', steps: ['Completá tu dirección (país, provincia, calle y número) para presupuestos y envíos.', 'Subí tu foto y verificá que tu correo y teléfono estén bien.', 'Si gestionás una cuenta (Admin), elegila arriba para cambiar de contexto.'], tip: 'Sin dirección cargada, varias funciones piden completarla primero.' },
+    'perfil': { title: 'Mi Perfil', steps: ['Completá tu dirección (país, provincia, calle y número) para presupuestos y envíos.', 'Subí tu foto y verificá que tu correo y teléfono estén bien.', 'En el panel Billetera cargá tus cuentas de cobro; si tenés vidriera, conectá tu Mercado Pago para el split automático.', 'Si gestionás una cuenta (Admin), elegila arriba para cambiar de contexto.'], tip: 'Sin dirección cargada, varias funciones piden completarla primero.' },
     'usuarios': { title: 'Gestión de Usuarios', steps: ['La tabla muestra todos los usuarios: filtrá por nombre, correo o rol.', 'Crear usuario: botón Nuevo, completá datos y asignale tipo y páginas.', 'El botón de páginas define a qué ventanas entra cada usuario.'], tip: 'Un usuario sin páginas asignadas ve el panel vacío.' },
     'tipo-usuarios': { title: 'Tipos de Usuario', steps: ['Cada tipo (Admin, Cliente, Comercio…) define un rol dentro del sistema.', 'Creá o editá tipos con su descripción.', 'Asigná el tipo al crear o editar cada usuario.'], tip: 'No borres un tipo que tenga usuarios asignados.' },
     'estados-usuarios': { title: 'Estados de Usuario', steps: ['Los estados (Activo, Inactivo…) controlan quién puede entrar.', 'Un usuario Inactivo no puede iniciar sesión.', 'Cambiá el estado desde la fila del usuario.'], tip: 'Para suspender a alguien, pasalo a Inactivo en vez de borrarlo.' },
@@ -36,6 +36,7 @@
     'reportes': { title: 'Reportes', steps: ['Tablero general de reportes del sistema.', 'Elegí el reporte y el período.', 'Exportá o imprimí lo que necesites.'], tip: 'Los reportes salen con los datos al día.' },
     'reportes-hogar': { title: 'Reportes Hogar', steps: ['Consumos y gastos del hogar por grupo.', 'Compará períodos para detectar subas.', 'Filtrá por grupo o subgrupo.'], tip: 'Útil para dividir gastos del grupo.' },
     'dinero': { title: 'Dinero (Admin)', steps: ['Backoffice de pagos: comisiones, liquidaciones y cobros.', 'Verificá los cobros pendientes de acreditación.', 'Emití liquidaciones a comercios y repartidores.', 'La matriz PideAca concentra las cuentas del sistema.'], tip: 'Solo Admin: cada movimiento queda auditado.' },
+    'billetera': { title: 'Billetera de cobro', steps: ['Cargá tus cuentas (titular + CBU/alias); la primera queda predeterminada.', 'Si tenés vidriera, conectá tu Mercado Pago para cobrar directo con split automático.', 'Pedí los retiros de tu saldo contra tus cuentas cargadas.'], tip: 'Sin billetera activa no podés operar: cargá al menos una.' },
     'billeteras-pais': { title: 'Billeteras por País', steps: ['Cuentas donde cobrás, una por moneda.', 'La primera queda como predeterminada.', 'Las liquidaciones llegan a tu billetera.'], tip: 'Verificá que tu CBU/alias esté bien antes de pedir un retiro.' },
     'finanzas': { title: 'Finanzas', steps: ['Salud financiera de tu negocio: costos y márgenes.', 'Revisá qué productos dejan más ganancia.', 'Ajustá precios según el costo real.'], tip: 'Cargá bien los costos para que el margen sea real.' },
     'retencion': { title: 'Retención', steps: ['Clientes en riesgo y acciones de recupero.', 'Enviá el mensaje de recuperación sugerido.', 'Medí cuántos vuelven.'], tip: 'Reaccioná a tiempo: un cliente perdido cuesta más.' },
@@ -74,6 +75,12 @@
       if (sections[i].style.display !== 'none' && sections[i].id.indexOf('dash-') === 0) {
         var key = sections[i].id.slice(5);
         if (key === '/repartidor/reportes' || key === 'repartidor/reportes') key = 'reportes-repartidor';
+        // En Mi Perfil, el "?" sigue al panel activo (Billetera tiene guía propia).
+        if (key === 'perfil') {
+          var panel = document.querySelector('.profile-panel.active');
+          var panelKey = panel ? panel.getAttribute('data-panel') : null;
+          if (panelKey === 'billetera' && SECTION_HELP.billetera) return 'billetera';
+        }
         return key;
       }
     }

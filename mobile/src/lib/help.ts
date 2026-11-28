@@ -89,6 +89,7 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     steps: [
       'Tus cuentas para cobrar, una por moneda.',
       'La primera queda como predeterminada.',
+      'Si tenés vidriera, conectá tu Mercado Pago para cobrar directo con split automático.',
       'Desde acá pedís los retiros de tu saldo.',
     ],
     tip: 'Verificá CBU/alias antes de pedir un retiro.',
