@@ -407,7 +407,7 @@ export default function ComercioCatalogScreen() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [categoryIndex, setCategoryIndex] = useState<number | null>(null);
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('delivery');
-  const [paymentMethod, setPaymentMethod] = useState('efectivo');
+  const [paymentMethod, setPaymentMethod] = useState('mercadopago');
   const [notes, setNotes] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -1456,14 +1456,13 @@ export default function ComercioCatalogScreen() {
                     {walletAccount.is_default ? ' · Predeterminada' : ''}
                   </Text>
                 </View>
-              ) : (
-                <ComboField<string>
-                  label="Forma de pago"
-                  value={paymentMethod}
-                  options={PAYMENT_OPTIONS}
-                  onChange={setPaymentMethod}
-                />
-              )}
+              ) : null}
+              <ComboField<string>
+                label="Forma de pago"
+                value={paymentMethod}
+                options={PAYMENT_OPTIONS}
+                onChange={setPaymentMethod}
+              />
               <View style={styles.payTotalRow}>
                 <Text style={styles.payTotalLabel}>Total a pagar:</Text>
                 <Text style={styles.payTotalValue}>{money(total)}</Text>

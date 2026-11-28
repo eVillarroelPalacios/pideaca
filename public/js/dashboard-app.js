@@ -5561,7 +5561,7 @@
                 delivery_type: FD_SHOP.deliveryType,
                 address_id: addressId,
                 delivery_address_text: altText !== '' ? altText : null,
-                payment_method: paymentEl ? paymentEl.value : 'efectivo',
+                payment_method: (paymentEl && paymentEl.value) ? paymentEl.value : fdShopPaymentMethod(),
                 notes: notesEl ? notesEl.value.trim() : '',
                 items: FD_SHOP.cart.map(function (line) {
                     return {
@@ -5638,10 +5638,13 @@
         var total = subtotal + fee;
         var method = fdShopPaymentMethod();
         var current = FD_SHOP.paymentMethod || method || 'efectivo';
+        // Sin billetera no hay metodo heredado: se ofrece Mercado Pago
+        // primero (no exige cuenta configurada, se paga en su pasarela).
+        if (!FD_SHOP.walletAccount && !FD_SHOP.paymentMethod) { current = 'mercadopago'; }
         FD_SHOP.paymentMethod = current;
 
-        // Con billetera configurada no se pregunta: se paga con esa cuenta.
-        // Sin cuentas, combo generico como antes.
+        // La billetera guardada es solo referencia: el medio siempre se
+        // elige en el combo. Mercado Pago no exige cuenta configurada.
         var walletHtml = '';
         if (FD_SHOP.walletAccount) {
             var wa = FD_SHOP.walletAccount;
@@ -5652,18 +5655,17 @@
             walletHtml = '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:8px 10px;margin-bottom:4px;">'
                 + '<div style="font-size:11px;font-weight:600;color:#374151;">Pagás con</div>'
                 + '<div style="font-size:13px;font-weight:700;color:#0f172a;">' + escapeHtml(waLabel) + '</div></div>';
-        } else {
-            var paymentOptions = Object.keys(FD_PAYMENT_METHOD_LABELS).map(function (key) {
-                if (key === 'mercado_pago') return '';
-                return '<option value="' + key + '"' + (key === current ? ' selected' : '') + '>'
-                    + escapeHtml(FD_PAYMENT_METHOD_LABELS[key]) + '</option>';
-            }).join('');
-            walletHtml = '<label style="font-size:11px;font-weight:600;color:#374151;display:block;margin-bottom:4px;">Forma de pago</label>'
-                + '<select id="fd-shop-payment" onchange="fdShopPaymentChanged()" style="width:100%;padding:7px 9px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;outline:none;">'
-                + paymentOptions
-                + '</select>'
-                + '<div id="fd-shop-transfer-info" style="display:none;margin-top:8px;font-size:12px;line-height:1.6;color:#0c2a4d;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:9px 12px;"></div>';
         }
+        var paymentOptions = Object.keys(FD_PAYMENT_METHOD_LABELS).map(function (key) {
+            if (key === 'mercado_pago') return '';
+            return '<option value="' + key + '"' + (key === current ? ' selected' : '') + '>'
+                + escapeHtml(FD_PAYMENT_METHOD_LABELS[key]) + '</option>';
+        }).join('');
+        walletHtml += '<label style="font-size:11px;font-weight:600;color:#374151;display:block;margin-bottom:4px;">Forma de pago</label>'
+            + '<select id="fd-shop-payment" onchange="fdShopPaymentChanged()" style="width:100%;padding:7px 9px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;outline:none;">'
+            + paymentOptions
+            + '</select>'
+            + '<div id="fd-shop-transfer-info" style="display:none;margin-top:8px;font-size:12px;line-height:1.6;color:#0c2a4d;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:9px 12px;"></div>';
 
         var html = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;">'
             + '<div style="font-size:11px;font-weight:800;color:#0c2a4d;letter-spacing:.4px;margin-bottom:8px;">PAGO</div>'
@@ -6066,7 +6068,7 @@
                 return;
             }
 
-            var paymentMethod = paymentEl ? paymentEl.value : 'efectivo';
+            var paymentMethod = (paymentEl && paymentEl.value) ? paymentEl.value : fdShopPaymentMethod();
 
             // Mercado Pago: el pedido ya se creó en "Proceder al pago"; acá
             // solo se re-verifica la acreditación antes de cerrar la compra.
