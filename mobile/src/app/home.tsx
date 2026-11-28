@@ -1291,6 +1291,18 @@ export default function HomeScreen() {
           </View>
         </Pressable>
 
+        {(user.role ?? '').toLowerCase() === 'cliente' ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>¿Qué querés hacer hoy?</Text>
+            <Text style={styles.cardSub}>Elegí una opción para empezar.</Text>
+            <PrimaryButton title="🍔 Pedir comida" onPress={() => router.push('/comercios')} />
+            <View style={styles.gap} />
+            <PrimaryButton title="🔧 Necesito un servicio" variant="ghost" onPress={() => router.push('/providers')} />
+            <View style={styles.gap} />
+            <PrimaryButton title="🧾 Mis pedidos" variant="ghost" onPress={() => router.push('/my-orders')} />
+          </View>
+        ) : null}
+
         {activePanel === 'negocio' && canConfigureBusiness ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>🏪 Información del negocio</Text>

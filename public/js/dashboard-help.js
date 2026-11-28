@@ -41,11 +41,12 @@
     'finanzas': { title: 'Finanzas', steps: ['Salud financiera de tu negocio: costos y márgenes.', 'Revisá qué productos dejan más ganancia.', 'Ajustá precios según el costo real.'], tip: 'Cargá bien los costos para que el margen sea real.' },
     'retencion': { title: 'Retención', steps: ['Clientes en riesgo y acciones de recupero.', 'Enviá el mensaje de recuperación sugerido.', 'Medí cuántos vuelven.'], tip: 'Reaccioná a tiempo: un cliente perdido cuesta más.' },
     'suscripciones': { title: 'Suscripciones', steps: ['Planes Hogar con facturación periódica.', 'Emití facturas y controlá mora y suspensiones.', 'Los pedidos se generan solos al vencer.'], tip: 'A los 15 días de mora el plan se suspende solo.' },
-    'mis-suscripciones': { title: 'Mis Suscripciones', steps: ['Tus planes activos y próximos vencimientos.', 'Pagá desde acá para evitar la suspensión.', 'Darte de baja es desde esta misma pantalla.'], tip: 'Pagá antes del vencimiento y no se corta el servicio.' }
+    'mis-suscripciones': { title: 'Mis Suscripciones', steps: ['Tus planes activos y próximos vencimientos.', 'Pagá desde acá para evitar la suspensión.', 'Darte de baja es desde esta misma pantalla.'], tip: 'Pagá antes del vencimiento y no se corta el servicio.' },
+    'inicio-cliente': { title: 'Inicio (Cliente)', steps: ['Elegí Pedir comida para ir a los comercios.', 'Elegí Necesito un servicio para buscar prestador.', 'Con Mis pedidos seguís tus compras.'], tip: 'Esta es tu pantalla inicial: volvé con el logo o el menú.' },
   };
 
   var FIRST_STEPS = [
-    { role: 'Cliente', steps: ['Completá tu dirección en Mi Perfil.', 'Buscá comercios y armá tu primer pedido.', 'Seguilo en Mis Pedidos y calificá al recibir.'] },
+    { role: 'Cliente', steps: ['Empezá en tu Inicio: elegí Pedir comida o Necesito un servicio.', 'Completá tu dirección en Mi Perfil.', 'Armá tu primer pedido y seguilo en Mis pedidos.'] },
     { role: 'Comercio', steps: ['Cargá tu catálogo con fotos y precios.', 'Verificá tu zona de cobertura.', 'Atendé los pedidos del tablero en orden.'] },
     { role: 'Prestador', steps: ['Completá Mis Servicios con tus rubros.', 'Respondé las solicitudes que te lleguen.', 'Actualizá cada orden hasta cerrarla.'] },
     { role: 'Repartidor', steps: ['Configurá vehículo y zona de cobertura.', 'Ponete EN LÍNEA en la Terminal.', 'Aceptá, entregá y retirá tu saldo.'] },

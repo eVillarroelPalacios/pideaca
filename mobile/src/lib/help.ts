@@ -18,6 +18,7 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
       'Completá tu dirección (país, provincia, calle y número).',
       'Verificá que tu correo y teléfono estén bien.',
       'Desde AcountSidebar cambiás de sección o de cuenta.',
+      'Si sos cliente, empezá por "¿Qué querés hacer hoy?".',
     ],
     tip: 'Sin dirección cargada, varias funciones la piden primero.',
   },
@@ -193,7 +194,7 @@ export function helpFor(screen: string | string[] | undefined): HelpGuide {
 }
 
 export const HELP_FIRST_STEPS: { role: string; steps: string[] }[] = [
-  { role: 'Cliente', steps: ['Completá tu dirección en Mi Perfil.', 'Buscá comercios y armá tu primer pedido.', 'Seguilo en Mis Pedidos y calificá al recibir.'] },
+  { role: 'Cliente', steps: ['Empezá en tu Inicio: elegí Pedir comida o Necesito un servicio.', 'Completá tu dirección en Mi Perfil.', 'Armá tu primer pedido y seguilo en Mis pedidos.'] },
   { role: 'Comercio', steps: ['Cargá tu catálogo con fotos y precios.', 'Verificá tu zona de cobertura.', 'Atendé los pedidos del tablero en orden.'] },
   { role: 'Prestador', steps: ['Completá tus rubros y zonas.', 'Respondé las solicitudes que te lleguen.', 'Actualizá cada trabajo hasta cerrarlo.'] },
   { role: 'Repartidor', steps: ['Configurá vehículo y zona de cobertura.', 'Ponete EN LÍNEA en la Terminal.', 'Aceptá, entregá y retirá tu saldo.'] },

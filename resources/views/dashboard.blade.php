@@ -869,6 +869,9 @@
                     @endif
                 @endforeach
             @endforeach
+            @if($esPerfilCliente)
+            @include('dashboard.sections.inicio-cliente')
+            @endif
             @include('dashboard.modals.catalog')
 
 
@@ -1047,6 +1050,7 @@ window.APP_BASE = @json(url('/'));
     var actorIsAdmin = {{ $user->isAdmin() ? 'true' : 'false' }};
     var UM_BASE_URL = '{{ url('/') }}';
     var profileEsPrestador = {{ $esPerfilPrestador ? 'true' : 'false' }};
+    var profileEsCliente = {{ $esPerfilCliente ? 'true' : 'false' }};
     var profilePanelInicial = '{{ $perfilPanelInicial }}';
     var profilePuedeConfigurarNegocio = {{ $puedeConfigurarNegocio ? 'true' : 'false' }};
     var profilePuedeVerDireccion = {{ $puedeVerDireccion ? 'true' : 'false' }};
@@ -1123,6 +1127,8 @@ window.__FD_DELIVERY_FEE = {{ (float) config('fastdelivery.delivery_fee') }};
         }
         if (requestedSection && document.getElementById('dash-' + requestedSection)) {
             showDashSection(requestedSection);
+        } else if (typeof profileEsCliente !== 'undefined' && profileEsCliente && document.getElementById('dash-inicio-cliente')) {
+            showDashSection('inicio-cliente');
         } else {
             showDashSection('perfil');
         }
