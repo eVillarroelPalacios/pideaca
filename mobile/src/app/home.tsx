@@ -19,6 +19,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { useManaged } from '@/auth/ManagedContext';
 import { AccountSidebar } from '@/components/AccountSidebar';
 import { BilleteraManager } from '@/components/BilleteraManager';
+import { ClientHomeHub } from '@/components/ClientHomeHub';
 import { ComboField } from '@/components/ComboField';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { LoadingScreen } from '@/components/LoadingScreen';
@@ -1292,15 +1293,7 @@ export default function HomeScreen() {
         </Pressable>
 
         {(user.role ?? '').toLowerCase() === 'cliente' ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>¿Qué querés hacer hoy?</Text>
-            <Text style={styles.cardSub}>Elegí una opción para empezar.</Text>
-            <PrimaryButton title="🍔 Pedir comida" onPress={() => router.push('/comercios')} />
-            <View style={styles.gap} />
-            <PrimaryButton title="🔧 Necesito un servicio" variant="ghost" onPress={() => router.push('/providers')} />
-            <View style={styles.gap} />
-            <PrimaryButton title="🧾 Mis pedidos" variant="ghost" onPress={() => router.push('/my-orders')} />
-          </View>
+          <ClientHomeHub name={profile?.user.name ?? user.name} />
         ) : null}
 
         {activePanel === 'negocio' && canConfigureBusiness ? (
