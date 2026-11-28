@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, api } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import { ComboField } from '@/components/ComboField';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { LoadingScreen } from '@/components/LoadingScreen';
@@ -23,6 +24,7 @@ import { colors, radius, spacing } from '@/theme';
  * sección Billetera de Mi Perfil, igual que la ventana web.
  */
 export function BilleteraManager() {
+  const { user } = useAuth();
   const [accounts, setAccounts] = useState<PayoutAccount[]>([]);
   const [canOperate, setCanOperate] = useState(true);
   const [billing, setBilling] = useState<BillingStatusResponse['data'] | null>(null);
@@ -215,7 +217,7 @@ export function BilleteraManager() {
         </Text>
       </View>
 
-      <MpConnectCard />
+      <MpConnectCard visible={!!user?.has_provider} />
 
       {billing && billing.cash_debt < 0 ? (
         <View style={[styles.banner, styles.bannerAlert]} accessibilityRole="alert">

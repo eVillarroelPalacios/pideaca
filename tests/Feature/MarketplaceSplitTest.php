@@ -211,6 +211,18 @@ class MarketplaceSplitTest extends TestCase
         $this->assertSame(0, MpSellerAccount::where('user_id', $seller->id)->count());
     }
 
+    public function test_tarjeta_visible_solo_para_duenos_de_vidriera(): void
+    {
+        $seller = $this->makeUser('Comercio');
+        Provider::create([
+            'user_id' => $seller->id, 'business_name' => 'Vidriera Test', 'is_active' => true,
+        ]);
+        $plain = $this->makeUser('Cliente');
+
+        $this->actingAs($seller)->get('/')->assertOk()->assertSee('Cobros directos con Mercado Pago', false);
+        $this->actingAs($plain)->get('/')->assertOk()->assertDontSee('Cobros directos con Mercado Pago', false);
+    }
+
     private function connectState(int $userId): string
     {
         $payload = $userId.':'.time().':'.bin2hex(random_bytes(8));

@@ -9,13 +9,17 @@ import { colors, radius, spacing } from '@/theme';
  * Conexión OAuth con Mercado Pago (split automático): los cobros con MP
  * entran directo a la cuenta del vendedor y la comisión va sola a PideAca.
  */
-export function MpConnectCard() {
+export function MpConnectCard({ visible = true }: { visible?: boolean }) {
   const [status, setStatus] = useState<MpSellerStatus | null>(null);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!visible) {
+      return;
+    }
+
     let active = true;
 
     api
@@ -39,7 +43,7 @@ export function MpConnectCard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [visible]);
 
   async function handleConnect() {
     setError(null);
@@ -76,6 +80,10 @@ export function MpConnectCard() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!visible) {
+    return null;
   }
 
   return (
