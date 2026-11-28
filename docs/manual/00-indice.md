@@ -41,6 +41,8 @@ Idioma: español. Fuentes versionadas junto al código.
 34. `movil/37-repartidor.md` — Pantalla móvil: Repartidor (Terminal Central).
 35. `movil/38-dinero.md` — Pantalla móvil: Dinero (backoffice, solo Admin).
 36. `movil/39-mi-dinero.md` — Pantalla móvil: Mi Dinero.
+37. `web/30-centro-ayuda.md` — Ventana web: Centro de Ayuda.
+38. `movil/40-ayuda.md` — Pantalla móvil: Ayuda en línea.
 
 > Cada capítulo incluye captura real generada por el robot QA (`qa/`).
 > Para regenerar el PDF: `node docs/manual/build-pdf.js` (requiere Chrome).

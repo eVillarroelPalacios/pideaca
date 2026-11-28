@@ -103,6 +103,8 @@ const chapters = [
   'movil/37-repartidor.md',
   'movil/38-dinero.md',
   'movil/39-mi-dinero.md',
+  'web/30-centro-ayuda.md',
+  'movil/40-ayuda.md',
 ];
 
 const sections = chapters.map((f) => {

@@ -16,6 +16,9 @@ contraseñas y billetera. Arranca en el panel que corresponde a su rol
 2. El resto de los paneles dependen del rol (negocio y horarios para
    prestadores, vehículo para repartidores, etc.).
 3. Cada panel guarda con su botón y muestra mensajes de éxito/error.
+4. El panel **Billetera** trae además la tarjeta **Cobros directos con
+   Mercado Pago** (solo si el usuario tiene vidriera): conecta la cuenta
+   para el split automático, que descuenta solo la comisión.
 
 ## Detrás de escena (referencia técnica)
 
