@@ -28,8 +28,17 @@ class ProviderPromoController extends Controller
             throw ValidationException::withMessages(['provider' => 'No tenés un comercio asociado.']);
         }
 
+        if (! $user->isAdmin() && (! $user->typeUser || $user->typeUser->description !== 'Prestador')) {
+            throw ValidationException::withMessages(['provider' => 'Solo los prestadores pueden gestionar promociones.']);
+        }
+
         if (! $user->isAdmin() && ! $user->isAccountPrincipal()) {
             throw ValidationException::withMessages(['provider' => 'La configuración la administra el usuario principal de la cuenta.']);
+        }
+
+        // Mis Promociones es solo para prestadores de Hogar (no comercios).
+        if (! $user->isAdmin() && \App\Support\ProviderCommerce::isComercio($provider)) {
+            throw ValidationException::withMessages(['provider' => 'Las promociones son solo para prestadores de Hogar.']);
         }
 
         return $provider;

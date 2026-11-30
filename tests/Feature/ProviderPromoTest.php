@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Group;
 use App\Models\Provider;
 use App\Models\ProviderPromo;
+use App\Models\SubGroup;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -24,13 +26,19 @@ class ProviderPromoTest extends TestCase
     {
         parent::setUp();
 
-        $this->owner = User::factory()->create();
+        $prestador = \App\Models\TypeUser::firstOrCreate(['description' => 'Prestador']);
+        $this->owner = User::factory()->create(['type_user_id' => $prestador->id]);
         $this->provider = Provider::create([
             'user_id' => $this->owner->id,
             'business_name' => 'Plomería Test',
             'zone' => 'Centro',
             'is_active' => true,
         ]);
+
+        // Rubro Hogar: sin esto el prestador clasifica como comercio.
+        $group = Group::firstOrCreate(['description' => 'Servicios del Hogar & Bienestar']);
+        $sub = SubGroup::firstOrCreate(['description' => 'Plomeros Test', 'group_id' => $group->id]);
+        $this->provider->subgroups()->attach($sub->id);
     }
 
     private function payload(array $overrides = []): array
@@ -82,9 +90,13 @@ class ProviderPromoTest extends TestCase
             $this->payload()
         )->assertStatus(422);
 
-        // Otro prestador no toca promos ajenas.
-        $other = User::factory()->create();
-        Provider::create(['user_id' => $other->id, 'business_name' => 'Otro', 'is_active' => true]);
+        // Otro prestador (de Hogar) no toca promos ajenas.
+        $prestador = \App\Models\TypeUser::firstOrCreate(['description' => 'Prestador']);
+        $other = User::factory()->create(['type_user_id' => $prestador->id]);
+        $otherProvider = Provider::create(['user_id' => $other->id, 'business_name' => 'Otro', 'is_active' => true]);
+        $hogarGroup = Group::firstOrCreate(['description' => 'Servicios del Hogar & Bienestar']);
+        $hogarSub = SubGroup::firstOrCreate(['description' => 'Plomeros Test', 'group_id' => $hogarGroup->id]);
+        $otherProvider->subgroups()->attach($hogarSub->id);
         $promo = $this->provider->promos()->create($this->payload());
 
         $this->actingAs($other)->putJson(
@@ -93,6 +105,57 @@ class ProviderPromoTest extends TestCase
         )->assertStatus(403);
 
         $this->assertSame('10% en tu primer servicio', $promo->fresh()->titulo);
+    }
+
+    public function test_comercio_no_puede_gestionar_promos(): void
+    {
+        $comercioGroup = Group::firstOrCreate(['description' => 'Comercio & Gastronomía']);
+        $comercioSub = SubGroup::firstOrCreate(['description' => 'Pizzerías Test', 'group_id' => $comercioGroup->id]);
+
+        $prestadorType = \App\Models\TypeUser::firstOrCreate(['description' => 'Prestador']);
+        $owner = User::factory()->create(['type_user_id' => $prestadorType->id]);
+        $provider = Provider::create([
+            'user_id' => $owner->id,
+            'business_name' => 'Pizzería Test',
+            'is_active' => true,
+        ]);
+        $provider->subgroups()->attach($comercioSub->id);
+
+        $this->actingAs($owner)->postJson('/api/v1/provider/promos', $this->payload())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['provider']);
+
+        $this->actingAs($owner)->getJson('/api/v1/provider/promos')
+            ->assertStatus(422);
+
+        $this->actingAs($owner, 'sanctum')->postJson('/api/mobile/v1/provider/promos', $this->payload())
+            ->assertStatus(403);
+
+        // El flag móvil lo excluye.
+        $this->actingAs($owner, 'sanctum')->getJson('/api/mobile/v1/profile')
+            ->assertOk()
+            ->assertJsonPath('flags.can_manage_promos', false);
+
+        $this->assertSame(0, ProviderPromo::count());
+    }
+
+    public function test_admin_puede_gestionar_en_comercio_y_flag_hogar_ok(): void
+    {
+        $type = \App\Models\TypeUser::firstOrCreate(['description' => 'Administrador']);
+        $admin = User::factory()->create(['type_user_id' => $type->id]);
+        $comercioGroup = Group::firstOrCreate(['description' => 'Comercio & Gastronomía']);
+        $comercioSub = SubGroup::firstOrCreate(['description' => 'Pizzerías Admin', 'group_id' => $comercioGroup->id]);
+        $provider = Provider::create(['user_id' => $admin->id, 'business_name' => 'Admin Comercio', 'is_active' => true]);
+        $provider->subgroups()->attach($comercioSub->id);
+
+        // Bypass de admin: crea aunque sea comercio.
+        $this->actingAs($admin)->postJson('/api/v1/provider/promos', $this->payload())
+            ->assertCreated();
+
+        // Hogar: flag en true.
+        $this->actingAs($this->owner, 'sanctum')->getJson('/api/mobile/v1/profile')
+            ->assertOk()
+            ->assertJsonPath('flags.can_manage_promos', true);
     }
 
     public function test_validacion_y_normalizacion(): void

@@ -27,8 +27,17 @@ class ProviderPromoController extends Controller
             abort(response()->json(['success' => false, 'message' => 'No tenés un comercio asociado.'], 403));
         }
 
+        if (! $user->isAdmin() && (! $user->typeUser || $user->typeUser->description !== 'Prestador')) {
+            abort(response()->json(['success' => false, 'message' => 'Solo los prestadores pueden gestionar promociones.'], 403));
+        }
+
         if (! $user->isAdmin() && ! $user->isAccountPrincipal()) {
             abort(response()->json(['success' => false, 'message' => 'La configuración la administra el usuario principal.'], 403));
+        }
+
+        // Mis Promociones es solo para prestadores de Hogar (no comercios).
+        if (! $user->isAdmin() && \App\Support\ProviderCommerce::isComercio($provider)) {
+            abort(response()->json(['success' => false, 'message' => 'Las promociones son solo para prestadores de Hogar.'], 403));
         }
 
         return $provider;

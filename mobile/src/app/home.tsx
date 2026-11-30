@@ -1290,10 +1290,11 @@ export default function HomeScreen() {
   const sharedAddress = profile?.address_shared ?? false;
   const readOnlyAddress = sharedAddress || !flags?.is_principal;
   const canConfigureBusiness = flags?.can_configure_business ?? false;
+  const canManagePromos = flags?.can_manage_promos ?? canConfigureBusiness;
 
   // Carga perezosa de Mis Promociones al abrir el panel.
   useEffect(() => {
-    if (activePanel === 'promociones' && canConfigureBusiness && !promosLoaded && !promosBusy) {
+    if (activePanel === 'promociones' && canManagePromos && !promosLoaded && !promosBusy) {
       void loadPromos();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1532,7 +1533,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {activePanel === 'promociones' && canConfigureBusiness ? (
+        {activePanel === 'promociones' && canManagePromos ? (
           <View style={styles.card}>
             <View style={styles.rowHeader}>
               <Text style={styles.cardTitle}>🎁 Mis Promociones</Text>

@@ -98,6 +98,9 @@ export function visiblePanels(
     if (panel.key === 'repartidores') {
       return flags.can_see_trusted_drivers;
     }
+    if (panel.key === 'promociones') {
+      return flags.can_manage_promos ?? flags.can_configure_business;
+    }
     if (panel.key === 'retiros') {
       return flags.can_see_withdrawals ?? flags.can_configure_business;
     }
