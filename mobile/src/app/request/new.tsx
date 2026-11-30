@@ -57,7 +57,6 @@ function isOrderType(value: unknown): value is OrderType {
 /** Medios de pago rápidos para la tarifa base de la urgencia (estilo web). */
 const EMERGENCY_PAYMENT_METHODS = [
   { code: 'mercado_pago', label: 'Mercado Pago', icon: 'MP', mp: true },
-  { code: 'tarjeta', label: 'Tarjeta', icon: '💳', mp: false },
   { code: 'efectivo', label: 'Efectivo', icon: '💵', mp: false },
 ];
 
@@ -65,7 +64,6 @@ const EMERGENCY_PAYMENT_METHODS = [
 const SCHEDULED_PAYMENT_METHODS = [
   { code: 'efectivo', label: 'Efectivo' },
   { code: 'mercado_pago', label: 'Mercado Pago' },
-  { code: 'tarjeta', label: 'Tarjeta' },
 ];
 
 /** Opciones rápidas de urgencia: un toque completa la descripción. */

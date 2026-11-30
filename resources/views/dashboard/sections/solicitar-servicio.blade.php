@@ -229,13 +229,6 @@
                     </span>
                 </label>
                 <label class="fd-pay">
-                    <input type="radio" name="fd-solic-payment" value="tarjeta">
-                    <span class="fd-pay-face">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>
-                        Tarjeta
-                    </span>
-                </label>
-                <label class="fd-pay">
                     <input type="radio" name="fd-solic-payment" value="efectivo">
                     <span class="fd-pay-face">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>
@@ -310,7 +303,6 @@
                 <select id="fd-solic-payment-method" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;background:#fff;outline:none;">
                     <option value="efectivo">Efectivo</option>
                     <option value="transferencia">Transferencia</option>
-                    <option value="tarjeta">Tarjeta</option>
                 </select>
             </div>
             <div>
