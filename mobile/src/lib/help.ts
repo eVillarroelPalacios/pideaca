@@ -17,6 +17,7 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     steps: [
       'Completá tu dirección (país, provincia, calle y número).',
       'Verificá que tu correo y teléfono estén bien.',
+      'Como prestador de Hogar titular, en Mis Promociones creá tus descuentos.',
       'Desde AcountSidebar cambiás de sección o de cuenta.',
       'Si sos cliente, empezá por "¿Qué querés hacer hoy?".',
     ],
@@ -167,8 +168,10 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     title: 'Solicitudes',
     steps: [
       'Buscá prestadores y pedí presupuesto.',
-      'Describí bien lo que necesitás.',
-      'Coordiná día y hora desde la solicitud.',
+      'El botón de urgencia solo está prendido si el prestador está dentro de su horario.',
+      'La tarjeta muestra su promo vigente, si tiene.',
+      'El medio de pago de la urgencia es Mercado Pago o Efectivo.',
+      'Describí bien lo que necesitás y coordiná día y hora.',
     ],
     tip: 'Más detalles = mejor presupuesto.',
   },
@@ -211,6 +214,7 @@ export const HELP_FAQ: { q: string; a: string }[] = [
   { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos. Si no avanza, escribí por Consultas.' },
   { q: '¿Cómo cobro lo que gané?', a: 'En Billetera pedí el retiro a tu cuenta cargada. Verificá CBU/alias antes.' },
   { q: 'No me llegan pedidos (repartidor)', a: 'Verificá: vehículo configurado, zona con comercios y estado EN LÍNEA.' },
+  { q: '¿Por qué no puedo pedir una urgencia a un prestador?', a: 'El botón de urgencia solo se prende dentro de su horario de atención. Fuera de horario pedí cita o presupuesto.' },
   { q: '¿Qué es el PIN de entrega?', a: 'Un código de 4 dígitos que solo ves vos en Mis Pedidos. El repartidor te lo pide para confirmar la entrega; si lo olvidaste, generá uno nuevo desde el pedido.' },
   { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte a tu Mercado Pago.' },
   { q: '¿Cómo publico una promoción de mi comercio?', a: 'Como prestador titular, andá a Mi cuenta → Mis Promociones y creala (porcentaje o monto, a qué aplica y vigencia). Se muestra sola en tu tarjeta.' },

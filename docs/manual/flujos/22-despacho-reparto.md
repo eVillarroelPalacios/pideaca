@@ -5,6 +5,10 @@
 1. **El pedido queda listo.** El comercio lo marca listo en Pedidos
    (capítulo 6); según su modalidad sale a su **lista de confianza** o al
    **pool general** (nunca se libera solo por tiempo).
+2. **La urgencia nace habilitada solo en horario.** El botón 🚨 de la
+   tarjeta solo está prendido si el prestador está dentro de su horario
+   de atención (Horarios de Atención en su perfil); fuera de horario el
+   cliente pide cita o presupuesto.
 2. **El repartidor lo toma.** En su Terminal (capítulo 8) ve la oferta con
    origen, destino y tarifa; al aceptar pasa a En Curso.
 3. **Retiro.** En el comercio retira el pedido y lo marca retirado en

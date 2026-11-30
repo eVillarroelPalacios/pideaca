@@ -16,7 +16,7 @@ contraseñas y billetera. Arranca en el panel que corresponde a su rol
 2. El resto de los paneles dependen del rol (negocio, horarios y
    **promociones** para prestadores, vehículo para repartidores, etc.).
 3. Cada panel guarda con su botón y muestra mensajes de éxito/error.
-4. El panel **Mis Promociones** (solo prestador titular) crea
+4. El panel **Mis Promociones** (solo prestador de Hogar titular) crea
    descuentos (% o monto, a qué aplica y vigencia) que se muestran
    solos en la tarjeta del prestador; sin promos vale el texto libre
    de Promoción en Datos del Negocio.
