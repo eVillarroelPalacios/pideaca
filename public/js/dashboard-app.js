@@ -13422,12 +13422,12 @@
                     return;
                 }
                 list.innerHTML = fdPromosCache.map(function (p) {
-                    var st = (p.service_types && p.service_types.length ? p.service_types : ['EMERGENCY', 'SCHEDULED', 'QUOTE']).join(', ');
-                    var vig = (p.vigente_desde || p.vigente_hasta) ? (' · ' + (p.vigente_desde || '…') + ' → ' + (p.vigente_hasta || '…')) : '';
+                    var st = fdPromoServicesText(p.service_types);
+                    var vig = (p.vigente_desde || p.vigente_hasta) ? (' · ' + (fdPromoShortDate(p.vigente_desde) || '…') + ' → ' + (fdPromoShortDate(p.vigente_hasta) || '…')) : '';
                     return '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">'
                         + '<div style="min-width:0;flex:1;">'
                         + '<div style="font-size:13px;font-weight:700;color:#0f172a;">🎁 ' + escapeHtml(p.titulo) + '</div>'
-                        + '<div style="font-size:11.5px;color:#64748b;">' + (p.tipo === 'percent' ? escapeHtml(String(p.valor)) + '%' : '$' + escapeHtml(String(p.valor))) + ' · ' + (p.aplica_a === 'first_service' ? 'Primer servicio' : 'Todos') + ' · ' + escapeHtml(st) + vig + (p.activa ? '' : ' · <strong>pausada</strong>') + '</div>'
+                        + '<div style="font-size:11.5px;color:#64748b;">' + (p.tipo === 'percent' ? escapeHtml(String(p.valor)) + '%' : '$' + escapeHtml(String(p.valor))) + ' · ' + (p.aplica_a === 'first_service' ? 'Primer servicio' : 'Todos') + ' · ' + escapeHtml(st) + vig + '</div>'
                         + '</div>'
                         + '<button type="button" onclick="fdPromoEdit(' + Number(p.id) + ')" title="Editar" aria-label="Editar promoción" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:6px 10px;font-size:12px;cursor:pointer;">Editar</button>'
                         + '<button type="button" onclick="fdPromoDelete(' + Number(p.id) + ')" title="Eliminar" aria-label="Eliminar promoción" style="background:#fff;border:1px solid #fecaca;color:#b91c1c;border-radius:4px;padding:6px 10px;font-size:12px;cursor:pointer;">✕</button>'
@@ -13452,8 +13452,20 @@
             service_types: sts,
             vigente_desde: document.getElementById('promo-desde').value || null,
             vigente_hasta: document.getElementById('promo-hasta').value || null,
-            activa: document.getElementById('promo-activa').checked
+            activa: true
         };
+    }
+
+    function fdPromoShortDate(iso) {
+        var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
+    }
+
+    var FD_PROMO_ST_LABELS = { EMERGENCY: 'Urgencia', SCHEDULED: 'Cita', QUOTE: 'Presupuesto' };
+
+    function fdPromoServicesText(sts) {
+        if (!sts || !sts.length) return 'Todos';
+        return sts.map(function (c) { return FD_PROMO_ST_LABELS[c] || c; }).join(', ');
     }
 
     function fdPromoNew() {
@@ -13464,7 +13476,6 @@
         document.getElementById('promo-aplica').value = 'all';
         document.getElementById('promo-desde').value = '';
         document.getElementById('promo-hasta').value = '';
-        document.getElementById('promo-activa').checked = true;
         Array.prototype.forEach.call(document.querySelectorAll('.fd-promo-st'), function (c) { c.checked = true; });
         document.getElementById('promo-form-title').textContent = 'Nueva promoción';
     }
@@ -13480,7 +13491,6 @@
         document.getElementById('promo-aplica').value = found.aplica_a || 'all';
         document.getElementById('promo-desde').value = found.vigente_desde || '';
         document.getElementById('promo-hasta').value = found.vigente_hasta || '';
-        document.getElementById('promo-activa').checked = !!found.activa;
         var sts = found.service_types && found.service_types.length ? found.service_types : ['EMERGENCY', 'SCHEDULED', 'QUOTE'];
         Array.prototype.forEach.call(document.querySelectorAll('.fd-promo-st'), function (c) { c.checked = sts.indexOf(c.value) !== -1; });
         document.getElementById('promo-form-title').textContent = 'Editar promoción';

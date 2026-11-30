@@ -553,7 +553,6 @@
                                             <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="EMERGENCY" checked /> Urgencia</label>
                                             <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="SCHEDULED" checked /> Cita</label>
                                             <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="QUOTE" checked /> Presupuesto</label>
-                                            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="promo-activa" checked /> Activa</label>
                                         </div>
                                         <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;">
                                             <span class="save-msg" id="promos-msg"></span>

@@ -203,7 +203,6 @@ export default function HomeScreen() {
   const [promoServices, setPromoServices] = useState<string[]>(['EMERGENCY', 'SCHEDULED', 'QUOTE']);
   const [promoDesde, setPromoDesde] = useState('');
   const [promoHasta, setPromoHasta] = useState('');
-  const [promoActiva, setPromoActiva] = useState(true);
   const [savingPromo, setSavingPromo] = useState(false);
 
   async function loadPromos() {
@@ -229,7 +228,6 @@ export default function HomeScreen() {
     setPromoServices(['EMERGENCY', 'SCHEDULED', 'QUOTE']);
     setPromoDesde('');
     setPromoHasta('');
-    setPromoActiva(true);
     setPromoError(null);
   }
 
@@ -242,7 +240,6 @@ export default function HomeScreen() {
     setPromoServices(item.service_types?.length ? item.service_types : ['EMERGENCY', 'SCHEDULED', 'QUOTE']);
     setPromoDesde(item.vigente_desde ?? '');
     setPromoHasta(item.vigente_hasta ?? '');
-    setPromoActiva(item.activa);
     setPromoError(null);
   }
 
@@ -250,6 +247,24 @@ export default function HomeScreen() {
     setPromoServices((current) =>
       current.includes(code) ? current.filter((c) => c !== code) : [...current, code],
     );
+  }
+
+  function promoServiceLabel(code: string): string {
+    if (code === 'EMERGENCY') {
+      return 'Urgencia';
+    }
+    if (code === 'SCHEDULED') {
+      return 'Cita';
+    }
+    if (code === 'QUOTE') {
+      return 'Presupuesto';
+    }
+    return code;
+  }
+
+  function promoShortDate(iso: string | null): string {
+    const match = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
   }
 
   async function savePromo() {
@@ -273,7 +288,7 @@ export default function HomeScreen() {
         service_types: promoServices.length ? promoServices : null,
         vigente_desde: promoDesde.trim() || null,
         vigente_hasta: promoHasta.trim() || null,
-        activa: promoActiva,
+        activa: true,
       };
       if (promoEditingId === null) {
         const response = await api.createProviderPromo(payload);
@@ -1554,9 +1569,8 @@ export default function HomeScreen() {
                     {' · '}
                     {item.aplica_a === 'first_service' ? 'Primer servicio' : 'Todos'}
                     {' · '}
-                    {(item.service_types?.length ? item.service_types : ['todos']).join(', ')}
-                    {item.vigente_desde || item.vigente_hasta ? ` · ${item.vigente_desde ?? '…'} → ${item.vigente_hasta ?? '…'}` : ''}
-                    {item.activa ? '' : ' · pausada'}
+                    {(item.service_types?.length ? item.service_types : []).map(promoServiceLabel).join(', ') || 'Todos'}
+                    {item.vigente_desde || item.vigente_hasta ? ` · ${promoShortDate(item.vigente_desde) || '…'} → ${promoShortDate(item.vigente_hasta) || '…'}` : ''}
                   </Text>
                   <View style={styles.serviceActions}>
                     <Pressable accessibilityRole="button" onPress={() => editPromo(item)} style={styles.actionButton}>
@@ -1619,10 +1633,6 @@ export default function HomeScreen() {
             </View>
             <TextField label="Vigente desde (AAAA-MM-DD, opcional)" placeholder="2026-11-30" value={promoDesde} onChangeText={setPromoDesde} />
             <TextField label="Vigente hasta (AAAA-MM-DD, opcional)" placeholder="2026-12-31" value={promoHasta} onChangeText={setPromoHasta} />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md }}>
-              <Switch value={promoActiva} onValueChange={setPromoActiva} />
-              <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>Activa</Text>
-            </View>
             <PrimaryButton title="Guardar promoción" onPress={() => void savePromo()} loading={savingPromo} />
           </View>
         ) : null}
