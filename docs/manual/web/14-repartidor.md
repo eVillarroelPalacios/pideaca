@@ -14,8 +14,9 @@ ofertas de viaje disponibles y pedidos en curso.
 2. **Zona de cobertura** y **Radar Sonoro** (aviso de nuevas ofertas).
 3. **KPIs**: ganancias de hoy, meta del día, aceptación y calificación.
 4. **Pedidos Disponibles**: ofertas del pool con tarifa de envío; se
-   aceptan por cercanía/prioridad. **En Curso/Asignados**: retiro (con
-   PIN del cliente) y entrega para cobrar.
+   aceptan por cercanía/prioridad. **En Curso/Asignados**: retiro y
+   entrega para cobrar; la entrega se confirma ingresando el **PIN**
+   que dicta el cliente (capítulo 39).
 5. Tarjetas con origen (recogida) y destino (entrega) por pedido.
 
 ## Detrás de escena (referencia técnica)

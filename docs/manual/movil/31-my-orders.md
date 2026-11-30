@@ -13,9 +13,11 @@ capítulo 7 (web).
 1. Buscar por plato, local o código; filtrar por estado.
 2. En curso muestra lo activo con su estado; Historial, lo cerrado
    (paginado, con calificación y repetir pedido).
-3. Sin pedidos, invita a ir a Comercios. Si la sesión expiró, lo avisa
+3. Cada pedido activo muestra su **PIN de entrega** con **Generar nuevo**
+   y **Reportar problema** (capítulo 39).
+4. Sin pedidos, invita a ir a Comercios. Si la sesión expiró, lo avisa
    (cartel rojo) y hay que entrar de nuevo.
-4. Se actualiza sola cada 8 s con la pantalla enfocada.
+5. Se actualiza sola cada 8 s con la pantalla enfocada.
 
 ## Referencia técnica
 

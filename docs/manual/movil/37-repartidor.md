@@ -12,7 +12,8 @@ Espeja la ventana web Repartidor.
 ## Cómo se usa
 
 1. Configurar vehículo y zona antes de ponerse en línea.
-2. Aceptar ofertas del radar y completar las entregas.
+2. Aceptar ofertas del radar y completar las entregas ingresando el
+   **PIN** que dicta el cliente (capítulo 39).
 3. Controlar ganancias y pedir el retiro del saldo disponible.
 
 ## Referencia técnica

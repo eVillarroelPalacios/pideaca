@@ -43,6 +43,7 @@ Idioma: español. Fuentes versionadas junto al código.
 36. `movil/39-mi-dinero.md` — Pantalla móvil: Mi Dinero.
 37. `web/30-centro-ayuda.md` — Ventana web: Centro de Ayuda.
 38. `movil/40-ayuda.md` — Pantalla móvil: Ayuda en línea.
+39. `flujos/25-pin-entrega-disputas.md` — Flujo transversal: PIN de entrega y disputas con reembolso.
 
 > Cada capítulo incluye captura real generada por el robot QA (`qa/`).
 > Para regenerar el PDF: `node docs/manual/build-pdf.js` (requiere Chrome).

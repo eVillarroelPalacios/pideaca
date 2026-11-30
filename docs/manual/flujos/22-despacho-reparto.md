@@ -7,9 +7,10 @@
    **pool general** (nunca se libera solo por tiempo).
 2. **El repartidor lo toma.** En su Terminal (capítulo 8) ve la oferta con
    origen, destino y tarifa; al aceptar pasa a En Curso.
-3. **Retiro.** En el comercio da el **PIN** que ve el cliente; el sistema
-   valida y marca retirado.
-4. **Entrega y cobro.** Entrega en destino, confirma y cobra según el
+3. **Retiro.** En el comercio retira el pedido y lo marca retirado en
+   su terminal.
+4. **Entrega y cobro.** Entrega en destino, ingresa el **PIN** que le
+   dicta el cliente para confirmar (capítulo 39) y cobra según el
    medio del pedido (el repartidor se queda con el 100% del envío).
 5. **Calificación mutua** y cierre; el dinero va a billeteras (capítulo 9).
 
@@ -19,7 +20,8 @@
   de cobertura; en despacho cerrado, pedir al comercio que agregue a la
   lista de confianza.
 - **PIN inválido:** lo ve el cliente en su pedido; reintentar con el
-  vigente (es por pedido).
+  vigente (es por pedido). A los 3 intentos el caso queda marcado para
+  revisión (capítulo 39).
 
 ## Referencia técnica
 

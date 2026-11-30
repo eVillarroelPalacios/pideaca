@@ -19,7 +19,7 @@ momento, sin salir de donde estás.
 3. **Primeros pasos** trae la ruta inicial por rol (Cliente, Comercio,
    Prestador, Repartidor, Admin).
 4. **Preguntas** responde lo más común (permisos, contraseña, pedidos
-   trabados, cobros).
+   trabados, cobros, PIN de entrega y reclamos).
 5. Se cierra con **Cerrar**, la **×** o la tecla **Escape**.
 
 ## Referencia técnica

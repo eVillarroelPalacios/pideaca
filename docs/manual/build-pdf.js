@@ -93,6 +93,7 @@ const chapters = [
   'web/29-reportes-hogar-repartidor.md',
   'flujos/23-retiros-dinero.md',
   'flujos/24-suscripciones.md',
+  'flujos/25-pin-entrega-disputas.md',
   'movil/30-consultas.md',
   'movil/31-my-orders.md',
   'movil/32-provider-orders.md',

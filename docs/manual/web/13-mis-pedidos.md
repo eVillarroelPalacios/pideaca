@@ -14,7 +14,9 @@ pedido y su historial con calificación y repetir pedido.
    (entregados/cancelados, paginado de a 3) con filtro por estado.
 3. Cada tarjeta muestra el tracking (En retiro / En entrega / Entregado),
    el repartidor y el total; desde el historial se califica y se repite.
-4. Se actualiza en vivo mientras la ventana está visible.
+4. Cada pedido activo muestra su **PIN de entrega** de 4 dígitos con los
+   botones **Generar nuevo** y **Reportar problema** (capítulo 39).
+5. Se actualiza en vivo mientras la ventana está visible.
 
 ## Detrás de escena (referencia técnica)
 

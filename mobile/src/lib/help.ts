@@ -63,6 +63,8 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     steps: [
       'Configurá vehículo y zona antes de ponerte en línea.',
       'Aceptá las ofertas del radar sonoro.',
+      'Para marcar la entrega, pedile al cliente su PIN de 4 dígitos e ingresalo.',
+      'Si fallás 3 veces, el pedido se marca para revisión.',
       'Completá la entrega y pedí el retiro de tu saldo.',
     ],
     tip: 'Sin vehículo configurado no te llegan pedidos.',
@@ -100,9 +102,12 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     steps: [
       'Todo lo que compraste y su estado.',
       'Tocá un pedido para ver el detalle.',
+      'Cada pedido activo muestra su PIN de 4 dígitos: mostráselo al repartidor para que confirme la entrega.',
+      'Si lo olvidaste, generá uno nuevo: el anterior deja de funcionar.',
+      'Si algo salió mal, usá "Reportar problema": un administrador lo revisa y puede reembolsarte.',
       'Calificá cuando lo recibas.',
     ],
-    tip: 'Si un pedido tarda, mirá su estado acá primero.',
+    tip: 'El PIN solo lo ves vos: ni el repartidor ni el comercio lo reciben por el sistema.',
   },
   'provider-orders': {
     title: 'Mi comercio',
@@ -206,5 +211,7 @@ export const HELP_FAQ: { q: string; a: string }[] = [
   { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos. Si no avanza, escribí por Consultas.' },
   { q: '¿Cómo cobro lo que gané?', a: 'En Billetera pedí el retiro a tu cuenta cargada. Verificá CBU/alias antes.' },
   { q: 'No me llegan pedidos (repartidor)', a: 'Verificá: vehículo configurado, zona con comercios y estado EN LÍNEA.' },
+  { q: '¿Qué es el PIN de entrega?', a: 'Un código de 4 dígitos que solo ves vos en Mis Pedidos. El repartidor te lo pide para confirmar la entrega; si lo olvidaste, generá uno nuevo desde el pedido.' },
+  { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte a tu Mercado Pago.' },
   { q: '¿A quién pregunto si no está acá?', a: 'Usá la pantalla Consultas: llega directo al equipo Admin.' },
 ];
