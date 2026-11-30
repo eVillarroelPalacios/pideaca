@@ -387,11 +387,13 @@ class ServiceProviderBrowseTest extends TestCase
             ->assertStatus(200)
             ->getContent();
 
-        // Selector de medio de pago de la tarifa base (3 opciones).
+        // Selector de medio de pago de la tarifa base (MP + efectivo; sin tarjeta).
         $this->assertStringContainsString('id="fd-solic-emergency-payment"', $html);
-        $this->assertSame(3, substr_count($html, 'class="fd-pay-face"'));
+        $this->assertSame(2, substr_count($html, 'class="fd-pay-face"'));
         $this->assertStringContainsString('name="fd-solic-payment"', $html);
         $this->assertStringContainsString('value="mercado_pago"', $html);
+        $this->assertStringContainsString('value="efectivo"', $html);
+        $this->assertStringNotContainsString('value="tarjeta"', $html);
 
         // CTA destacado con el subtitulo de respuesta estimada.
         $this->assertStringContainsString('id="fd-solic-emergency-submit"', $html);

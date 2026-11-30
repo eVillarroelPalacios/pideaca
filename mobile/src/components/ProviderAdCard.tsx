@@ -144,17 +144,26 @@ export function ProviderAdCard({
         <View style={styles.services}>
           {provider.service_types.map((type) => {
             const icon = SERVICE_ICONS[type.code] ?? '🛠️';
+            // La urgencia solo se ofrece si el prestador está en línea
+            // (misma regla que la web y que la etiqueta Disponible/Cerrado).
+            const closedEmergency =
+              type.code === 'EMERGENCY' && provider.is_available_now === false;
 
             return onSelectService ? (
               <Pressable
                 key={type.code}
                 accessibilityRole="button"
-                accessibilityLabel={type.name}
+                accessibilityLabel={
+                  closedEmergency ? `${type.name} (fuera de horario)` : type.name
+                }
+                accessibilityState={{ disabled: closedEmergency }}
+                disabled={closedEmergency}
                 onPress={() => onSelectService(type.code, type.name)}
                 style={({ pressed }) => [
                   styles.service,
                   styles.serviceAction,
-                  pressed && styles.servicePressed,
+                  closedEmergency && styles.serviceDisabled,
+                  pressed && !closedEmergency && styles.servicePressed,
                 ]}
               >
                 <Text style={[styles.serviceIcon, styles.serviceIconAction]}>{icon}</Text>
@@ -362,6 +371,10 @@ const styles = StyleSheet.create({
   },
   servicePressed: {
     opacity: 0.8,
+  },
+  serviceDisabled: {
+    backgroundColor: '#e5e7eb',
+    opacity: 0.6,
   },
   serviceIcon: {
     fontSize: 12,

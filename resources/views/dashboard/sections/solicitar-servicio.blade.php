@@ -898,8 +898,19 @@
         }
 
         html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">';
+        // La urgencia solo se ofrece si el prestador esta en linea (dentro
+        // de su horario de atencion). Fuera de horario el boton 🚨 queda
+        // apagado; programada y presupuesto siguen disponibles.
+        var availState = fdSolicAvailability(p);
         (p.service_types || []).forEach(function (t) {
-            html += '<button type="button" onclick="fdSolicPick(' + p.id + ',\'' + esc(t.code) + '\')" title="' + esc(t.name) + '" aria-label="' + esc(t.name) + '" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px;display:inline-flex;align-items:center;justify-content:center;">' + serviceIcon(t.code) + '</button>';
+            var isEmergency = (t.code === 'EMERGENCY');
+            var closed = isEmergency && !availState.open;
+            var btnTitle = closed ? (t.name + ' — fuera de horario') : t.name;
+            var btnStyle = closed
+                ? 'background:#e5e7eb;color:#9ca3af;border:none;border-radius:4px;cursor:not-allowed;padding:8px;display:inline-flex;align-items:center;justify-content:center;'
+                : 'background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px;display:inline-flex;align-items:center;justify-content:center;';
+            var btnAction = closed ? 'disabled' : 'onclick="fdSolicPick(' + p.id + ',\'' + esc(t.code) + '\')"';
+            html += '<button type="button" ' + btnAction + ' title="' + esc(btnTitle) + '" aria-label="' + esc(btnTitle) + '" style="' + btnStyle + '">' + serviceIcon(t.code) + '</button>';
         });
         html += '</div>';
 
@@ -1091,6 +1102,13 @@
             if (p.id === id) found = p;
         });
         if (!found) return;
+
+        // Guardia: la urgencia exige prestador en linea (misma regla del
+        // boton apagado en la tarjeta). Cierra el hueco de invocacion directa.
+        if ((code || '').toUpperCase() === 'EMERGENCY' && !fdSolicAvailability(found).open) {
+            alert('El prestador está fuera de su horario de atención. Volvé en su horario o elegí otro prestador.');
+            return;
+        }
 
         var serviceName = '';
         (found.service_types || []).forEach(function (t) {
