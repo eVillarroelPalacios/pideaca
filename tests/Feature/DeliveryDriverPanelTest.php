@@ -426,10 +426,14 @@ class DeliveryDriverPanelTest extends TestCase
 
     public function test_los_pedidos_sin_pin_no_marcan_has_delivery_pin(): void
     {
-        $this->makeOrder([
+        $order = $this->makeOrder([
             'driver_id' => $this->driver->id,
             'delivery_status' => 'assigned',
         ]);
+
+        // Simula un pedido legacy sin PIN (hoy el PIN se autogenera al crear):
+        // se nulifica directo en BD para verificar que la API lo tolera.
+        \Illuminate\Support\Facades\DB::table('orders')->where('id', $order->id)->update(['delivery_pin' => null]);
 
         $first = $this->actingAs($this->driver)
             ->getJson('/api/v1/delivery/orders/mine')

@@ -164,8 +164,26 @@ class MercadoPagoGateway
     }
 
     /**
+     * Reembolsa un pago de MP (total o parcial). Devuelve el JSON de MP o null.
+     * Con token del vendedor para pagos con split; sin token usa la app.
+     */
+    public function refundPayment(string|int $paymentId, ?float $amount = null, ?string $token = null): ?array
+    {
+        $payload = $amount !== null && $amount > 0 ? ['amount' => round($amount, 2)] : [];
+
+        $response = Http::withToken($token ?? $this->token())
+            ->acceptJson()
+            ->post($this->base().'/v1/payments/'.$paymentId.'/refunds', $payload);
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        return $response->json();
+    }
+
+    /**
      * Verifica la firma HMAC del webhook de Mercado Pago.
-     *
      * x-signature: "ts=...,v1=..." ; x-request-id: <uuid>.
      * Mensaje: "id:<data.id>;request-id:<x-request-id>;ts:<ts>;".
      */

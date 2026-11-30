@@ -111,6 +111,10 @@ class OrderController extends Controller
             $providerRating = $order->ratings->first(fn ($r) => (int) $r->reviewer_id === (int) $order->provider->user_id);
 
             $arr = $order->toArray();
+            // El PIN solo lo ve el comprador: el comercio pide el PIN en
+            // mostrador pero nunca lo recibe por API (solo flag).
+            $arr['has_delivery_pin'] = ! empty($order->delivery_pin);
+            unset($arr['delivery_pin']);
             $arr['customer_rated'] = (bool) $customerRating;
             $arr['customer_rating'] = $customerRating ? [
                 'stars' => $customerRating->stars,
@@ -180,6 +184,7 @@ class OrderController extends Controller
                     'address:id,street,number,floor_apartment,postal_code,notes,latitude,longitude',
                     'payments:id,order_id,provider,status,amount,created_at',
                     'ratings',
+                    'disputes',
                 ])
                 ->when($status, fn ($query) => $query->withStatus($status))
                 ->take(100)
@@ -190,6 +195,8 @@ class OrderController extends Controller
 
                     $arr = $order->toArray();
                     $arr['pickup_address'] = $order->provider?->user?->primaryAddress?->formatted;
+                    // El comprador ve su PIN (solo lectura) y si hay reclamo abierto.
+                    $arr['has_open_dispute'] = (bool) $order->disputes->first(fn ($d) => $d->status === \App\Models\OrderDispute::STATUS_OPEN);
                     $arr['customer_rated'] = (bool) $customerRating;
                     $arr['customer_rating'] = $customerRating ? [
                         'stars' => $customerRating->stars,
@@ -259,6 +266,8 @@ class OrderController extends Controller
             ], 422);
         }
 
+        $wasPending = $order->status === Order::STATUS_PENDING;
+
         DB::transaction(function () use ($order, $data) {
             if ($data['status'] === Order::STATUS_CANCELLED) {
                 $this->inventory->restoreCancelledOrder($order);
@@ -277,6 +286,17 @@ class OrderController extends Controller
 
             $order->update($updateData);
         });
+
+        // Cancelación temprana (cliente cancela en pending, antes de que el
+        // comercio confirme): reembolso total automático si se pagó por MP.
+        // Aditivo y seguro: si MP falla solo se registra, la cancelación ya quedó.
+        if ($data['status'] === Order::STATUS_CANCELLED && $wasPending && $isClient) {
+            try {
+                app(\App\Services\OrderDisputeService::class)->refundOnEarlyCancel($order->fresh());
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Reembolso auto cancelación falló: '.$e->getMessage(), ['order_id' => $order->id]);
+            }
+        }
 
         return response()->json([
             'success' => true,

@@ -1881,6 +1881,8 @@ export type MarketMyOrder = {
   customer_rating: { stars: number; comment: string | null } | null;
   provider_rated: boolean;
   provider_rating: { stars: number; comment: string | null } | null;
+  delivery_pin?: string | null;
+  has_open_dispute?: boolean;
 };
 
 export type MarketMyOrdersParams = {

@@ -771,6 +771,23 @@ export const api = {
     });
   },
 
+  reportMarketOrder(
+    id: number,
+    payload: { reason: string },
+  ): Promise<{ success: boolean; message: string }> {
+    return request<{ success: boolean; message: string }>(`/market/orders/${id}/disputes`, {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  regenerateDeliveryPin(id: number): Promise<{ success: boolean; message: string; delivery_pin: string }> {
+    return request<{ success: boolean; message: string; delivery_pin: string }>(
+      `/market/orders/${id}/delivery-pin/regenerate`,
+      { method: 'POST' },
+    );
+  },
+
   driverLocation(id: number): Promise<MarketDriverLocationResponse> {
     return request<MarketDriverLocationResponse>(`/market/orders/${id}/driver-location`);
   },

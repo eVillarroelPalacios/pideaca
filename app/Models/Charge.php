@@ -23,11 +23,12 @@ class Charge extends Model
         'module', 'order_type', 'order_id', 'amount', 'currency',
         'method', 'status', 'transaction_reference', 'fee_rule_id',
         'fee_percent', 'fee_fixed', 'fee_min', 'fee', 'net', 'created_by',
-        'split_marketplace',
+        'split_marketplace', 'refunded_amount',
     ];
 
     protected $casts = [
         'split_marketplace' => 'boolean',
+        'refunded_amount' => 'float',
         'fee_percent' => 'float',
         'fee_fixed' => 'float',
         'fee_min' => 'float',

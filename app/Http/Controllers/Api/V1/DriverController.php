@@ -349,9 +349,23 @@ class DriverController extends Controller
         ]);
 
         if ($order->delivery_pin && trim($order->delivery_pin) !== trim($data['delivery_pin'])) {
+            // Antifraude aditivo: cuenta intentos sin bloquear (el PIN correcto
+            // sigue funcionando). A los 3 se registra para revisión.
+            $order->increment('delivery_pin_attempts');
+            $attempts = (int) $order->fresh()->delivery_pin_attempts;
+
+            if ($attempts >= 3) {
+                \Illuminate\Support\Facades\Log::warning('PIN móvil con 3+ intentos fallidos', [
+                    'order_id' => $order->id,
+                    'attempts' => $attempts,
+                ]);
+            }
+
             return response()->json([
                 'success' => false,
-                'message' => 'El PIN de entrega es incorrecto.',
+                'message' => $attempts >= 3
+                    ? 'El PIN es incorrecto. Se marcó para revisión: pedile al cliente que genere uno nuevo.'
+                    : 'El PIN de entrega es incorrecto.',
             ], 422);
         }
 
@@ -359,6 +373,7 @@ class DriverController extends Controller
             $order->update([
                 'delivery_status' => 'delivered',
                 'status' => Order::STATUS_DELIVERED,
+                'delivery_pin_attempts' => 0,
             ]);
 
             $fee = (float) ($order->delivery_fee > 0 ? $order->delivery_fee : 500.00);

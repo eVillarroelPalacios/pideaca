@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { api } from '@/api/client';
 import { money } from '@/lib/money';
 import {
   deliveryAddress,
@@ -153,6 +155,113 @@ function PaymentBlock({ order }: { order: MarketMyOrder }) {
           <Text style={styles.blockSub}>Prepará el importe exacto si podés.</Text>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/**
+ * PIN de entrega (solo lo ve el comprador) + "Reportar problema".
+ * Aditivo: si la API no trae PIN, no se pinta nada.
+ */
+function PinDisputeBlock({ order }: { order: MarketMyOrder }) {
+  const [pin, setPin] = useState<string | null>(order.delivery_pin ?? null);
+  const [disputed, setDisputed] = useState<boolean>(Boolean(order.has_open_dispute));
+  const [busy, setBusy] = useState(false);
+
+  if (order.status === 'cancelled' || order.status === 'delivered') {
+    return null;
+  }
+
+  if (!pin) {
+    return null;
+  }
+
+  async function regenerate() {
+    if (busy) {
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const response = await api.regenerateDeliveryPin(order.id);
+      setPin(response.delivery_pin);
+      Alert.alert('PIN actualizado', response.message);
+    } catch (caught) {
+      Alert.alert(
+        'No se pudo generar el PIN',
+        caught instanceof Error ? caught.message : 'Probá de nuevo.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function report() {
+    if (busy || disputed) {
+      return;
+    }
+
+    Alert.prompt(
+      'Reportar problema',
+      'Contanos qué pasó con tu pedido:',
+      async (reason) => {
+        const text = String(reason ?? '').trim();
+
+        if (!text) {
+          return;
+        }
+
+        setBusy(true);
+
+        try {
+          const response = await api.reportMarketOrder(order.id, { reason: text.slice(0, 500) });
+          setDisputed(true);
+          Alert.alert('Reclamo registrado', response.message);
+        } catch (caught) {
+          Alert.alert(
+            'No se pudo registrar',
+            caught instanceof Error ? caught.message : 'Probá de nuevo.',
+          );
+        } finally {
+          setBusy(false);
+        }
+      },
+      'plain-text',
+    );
+  }
+
+  return (
+    <View style={styles.pinBox}>
+      <Text style={styles.pinEyebrow}>PIN DE ENTREGA</Text>
+      <View style={styles.pinRow}>
+        <Text style={styles.pinCode}>{pin}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Generar nuevo PIN"
+          disabled={busy}
+          onPress={() => void regenerate()}
+          style={({ pressed }) => [styles.pinButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.pinButtonText}>Generar nuevo</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.pinHint}>
+        Mostrale este PIN al repartidor para que pueda marcar la entrega.
+      </Text>
+      {disputed ? (
+        <Text style={styles.pinDisputed}>Ya recibimos tu reclamo: un administrador lo está revisando.</Text>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reportar problema"
+          disabled={busy}
+          onPress={() => void report()}
+          style={({ pressed }) => [styles.pinReport, pressed && styles.pressed]}
+        >
+          <Text style={styles.pinReportText}>Reportar problema</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -345,6 +454,8 @@ export function OrderTrackingCard({ order }: { order: MarketMyOrder }) {
           </View>
         ) : null}
       </View>
+
+      <PinDisputeBlock order={order} />
 
       <View style={styles.body}>
         <AddressBlock order={order} />
@@ -1144,6 +1255,72 @@ const styles = StyleSheet.create({
   },
   closeText: {
     color: '#374151',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  pinBox: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fdba74',
+    borderRadius: radius.sm,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    padding: spacing.md,
+  },
+  pinEyebrow: {
+    color: '#9a3412',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  pinRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    marginTop: 6,
+  },
+  pinCode: {
+    color: '#0c2a4d',
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: 6,
+  },
+  pinButton: {
+    backgroundColor: colors.surface,
+    borderColor: '#fdba74',
+    borderRadius: 4,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  pinButtonText: {
+    color: '#D24C19',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  pinHint: {
+    color: '#92400e',
+    fontSize: 12,
+    marginTop: 6,
+  },
+  pinDisputed: {
+    color: '#047857',
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  pinReport: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#D24C19',
+    borderRadius: 4,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  pinReportText: {
+    color: colors.surface,
     fontSize: 12,
     fontWeight: '600',
   },

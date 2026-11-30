@@ -25,6 +25,14 @@ class Order extends Model
         static::saved(function (Order $order) {
             \App\Support\CheckoutCharge::tryRegisterForOrder($order);
         });
+
+        // PIN de entrega: se genera solo si viene vacío (lo ya existente,
+        // incluidos los tests que fijan PIN, no se toca).
+        static::creating(function (Order $order) {
+            if (empty($order->delivery_pin)) {
+                $order->delivery_pin = str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+            }
+        });
     }
 
     public const STATUS_PENDING = 'pending';
@@ -90,10 +98,25 @@ class Order extends Model
         'driver_id',
         'delivery_status',
         'delivery_pin',
+        'delivery_pin_attempts',
         // Se completa solo cuando el comercio decide enviar el pedido al
         // pool general de forma manual (sin fallback automatico).
         'released_to_pool_at',
     ];
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(OrderDispute::class);
+    }
+
+    public function openDispute(): ?OrderDispute
+    {
+        if ($this->relationLoaded('disputes')) {
+            return $this->disputes->first(fn ($d) => $d->status === OrderDispute::STATUS_OPEN);
+        }
+
+        return $this->disputes()->where('status', OrderDispute::STATUS_OPEN)->first();
+    }
 
     protected $casts = [
         'subtotal' => 'decimal:2',

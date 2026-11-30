@@ -22,6 +22,7 @@ use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\OptionController;
 use App\Http\Controllers\OrdenesGestionController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderDisputeController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\ProductController;
@@ -328,6 +329,11 @@ Route::patch('/api/orders/{order}/status', [OrderController::class, 'updateStatu
 Route::get('/api/orders/{order}/driver-location', [OrderController::class, 'driverLocation'])->name('api.orders.driver-location');
 Route::get('/api/orders/{order}/payment-status', [OrderController::class, 'paymentStatus'])->name('api.orders.payment-status');
 Route::post('/api/orders/{order}/rate', [OrderController::class, 'rateOrder'])->name('api.orders.rate');
+// PIN de entrega + disputas "no me llegó" (aditivo, no toca flujos existentes).
+Route::post('/api/orders/{order}/disputes', [OrderDisputeController::class, 'store'])->name('api.orders.disputes.store');
+Route::post('/api/orders/{order}/delivery-pin/regenerate', [OrderDisputeController::class, 'regeneratePin'])->name('api.orders.delivery-pin.regenerate');
+Route::get('/api/admin/disputes', [OrderDisputeController::class, 'index'])->name('api.admin.disputes.index');
+Route::post('/api/admin/disputes/{dispute}/resolve', [OrderDisputeController::class, 'resolve'])->name('api.admin.disputes.resolve');
 Route::get('/api/me/addresses', [AddressController::class, 'mine'])->name('api.me.addresses');
 
 // Modulo de inventario por comercio

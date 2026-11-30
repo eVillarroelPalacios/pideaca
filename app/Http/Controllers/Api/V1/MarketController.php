@@ -542,6 +542,7 @@ class MarketController extends Controller
                     'address:id,street,number,floor_apartment,postal_code,notes,latitude,longitude',
                     'payments:id,order_id,provider,status,amount,created_at',
                     'ratings',
+                    'disputes',
                 ])
                 ->when($status, fn ($query) => $query->withStatus($status))
                 ->take(100)
@@ -556,6 +557,8 @@ class MarketController extends Controller
 
                     $payload = $order->toArray();
                     $payload['pickup_address'] = $order->provider?->user?->primaryAddress?->formatted;
+                    // El comprador ve su PIN (ya viene en toArray) y si hay reclamo abierto.
+                    $payload['has_open_dispute'] = (bool) $order->disputes->first(fn ($d) => $d->status === \App\Models\OrderDispute::STATUS_OPEN);
                     $payload['customer_rated'] = (bool) $customerRating;
                     $payload['customer_rating'] = $customerRating ? [
                         'stars' => $customerRating->stars,
@@ -1283,5 +1286,66 @@ class MarketController extends Controller
         }
 
         return $options->values();
+    }
+
+    /**
+     * POST /market/orders/{order}/disputes — "Reportar problema" desde la app.
+     * Espejo móvil de OrderDisputeController@store (usuario Sanctum).
+     */
+    public function storeDispute(Request $request, Order $order): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
+        }
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $dispute = app(\App\Services\OrderDisputeService::class)->open($order, $user, $data['reason']);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? 'No se pudo registrar el reclamo.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Recibimos tu reclamo. Un administrador lo va a revisar.',
+            'dispute' => $dispute->fresh(),
+        ], 201);
+    }
+
+    /**
+     * POST /market/orders/{order}/delivery-pin/regenerate — nuevo PIN desde la app.
+     */
+    public function regeneratePin(Request $request, Order $order): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
+        }
+
+        try {
+            $fresh = app(\App\Services\OrderDisputeService::class)->regeneratePin($order, $user);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? 'No se pudo generar el PIN.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Nuevo PIN generado. Mostráselo al repartidor.',
+            'delivery_pin' => $fresh->delivery_pin,
+        ]);
     }
 }

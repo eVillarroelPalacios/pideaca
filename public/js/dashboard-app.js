@@ -6743,10 +6743,59 @@
             + '<div class="fd-total-final">'
             + '<span>Total</span><span>' + fdMoney(o.total) + '</span></div>'
             + '</div>'
+            + fdMyOrderPinDisputeHtml(o)
             + '</div>'
             + '</div>';
 
         return html;
+    }
+
+    // PIN de entrega (solo lo ve el comprador) + "Reportar problema".
+    // Aditivo: si la API no trae PIN, no se pinta nada.
+    function fdMyOrderPinDisputeHtml(o) {
+        if (!o || o.status === 'cancelled' || o.status === 'delivered') return '';
+        var pin = String(o.delivery_pin || '').trim();
+        if (!pin) return '';
+        var html = '<div style="margin-top:12px;padding:12px;border:1px dashed #fdba74;border-radius:8px;background:#fffbeb;">'
+            + '<div style="font-size:12px;font-weight:800;color:#9a3412;letter-spacing:.4px;">PIN DE ENTREGA</div>'
+            + '<div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap;">'
+            + '<span style="font-size:26px;font-weight:800;letter-spacing:6px;color:#0c2a4d;">' + escapeHtml(pin) + '</span>'
+            + '<button type="button" class="fd-btn fd-btn-outline" onclick="fdMyOrderRegenPin(' + Number(o.id) + ')">Generar nuevo</button>'
+            + '</div>'
+            + '<div style="font-size:12px;color:#92400e;margin-top:6px;">Mostrale este PIN al repartidor para que pueda marcar la entrega. Si lo olvidaste, generá uno nuevo.</div>'
+            + (o.has_open_dispute
+                ? '<div style="font-size:12px;font-weight:700;color:#047857;margin-top:6px;">Ya recibimos tu reclamo: un administrador lo está revisando.</div>'
+                : '<div style="margin-top:8px;"><button type="button" class="fd-btn" onclick="fdMyOrderDispute(' + Number(o.id) + ')">Reportar problema</button></div>')
+            + '</div>';
+        return html;
+    }
+
+    function fdMyOrderRegenPin(orderId) {
+        if (!confirm('¿Generar un PIN nuevo? El anterior deja de funcionar.')) return;
+        fetch(window.APP_BASE + '/api/orders/' + orderId + '/delivery-pin/regenerate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        }).then(function (r) { return r.json(); }).then(function (j) {
+            alert(j.message || (j.success ? 'PIN actualizado.' : 'No se pudo generar el PIN.'));
+            if (j.success && typeof loadMyOrders === 'function') loadMyOrders(true);
+        }).catch(function () { alert('No se pudo generar el PIN. Probá de nuevo.'); });
+    }
+
+    function fdMyOrderDispute(orderId) {
+        var reason = prompt('Contanos qué pasó con tu pedido (hasta 500 caracteres):');
+        if (reason === null) return;
+        reason = String(reason).trim();
+        if (!reason) { alert('Escribí una breve descripción para registrar el reclamo.'); return; }
+        fetch(window.APP_BASE + '/api/orders/' + orderId + '/disputes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ reason: reason.slice(0, 500) })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+            alert(j.message || (j.success ? 'Reclamo registrado.' : 'No se pudo registrar.'));
+            if (j.success && typeof loadMyOrders === 'function') loadMyOrders(true);
+        }).catch(function () { alert('No se pudo registrar el reclamo. Probá de nuevo.'); });
     }
 
     // ---------- Seguimiento en vivo con mapa (estilo DiDi) ----------

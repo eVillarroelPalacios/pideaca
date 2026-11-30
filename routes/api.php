@@ -333,6 +333,11 @@ Route::prefix('mobile/v1')->group(function () {
                 ->middleware('throttle:60,1');
             Route::post('/orders/{order}/rate', [MarketController::class, 'rateOrder'])
                 ->middleware('throttle:30,1');
+            // PIN + disputas "no me llegó" (aditivo, espejo de la web).
+            Route::post('/orders/{order}/disputes', [MarketController::class, 'storeDispute'])
+                ->middleware('throttle:30,1');
+            Route::post('/orders/{order}/delivery-pin/regenerate', [MarketController::class, 'regeneratePin'])
+                ->middleware('throttle:30,1');
             Route::get('/subscriptions', [MarketController::class, 'subscriptions'])
                 ->middleware('throttle:30,1');
             Route::post('/subscriptions', [MarketController::class, 'storeSubscription']);
