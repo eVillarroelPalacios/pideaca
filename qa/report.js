@@ -42,6 +42,19 @@ const smokeRows = smoke?.results ?? [];
 const smokeOk = smokeRows.filter((r) => r.ok).length;
 const smokeFail = smokeRows.filter((r) => !r.ok);
 
+// Puerta PIN + disputas: veredicto dedicado de la funcionalidad nueva.
+let pinTotal = 0;
+let pinFailed = 0;
+try {
+  const junit = fs.readFileSync(path.join(LOGS, 'junit-pin.xml'), 'utf-8');
+  const m = junit.match(/<testsuite[^>]*tests="(\d+)"[^>]*errors="(\d+)"[^>]*failures="(\d+)"/)
+    ?? junit.match(/tests="(\d+)"[\s\S]{0,200}?errors="(\d+)"[\s\S]{0,200}?failures="(\d+)"/);
+  if (m) {
+    pinTotal = parseInt(m[1], 10);
+    pinFailed = parseInt(m[2], 10) + parseInt(m[3], 10);
+  }
+} catch { /* puerta aun no corrida en esta maquina */ }
+
 const dot = (ok) => ok
   ? '<span style="color:#16a34a">●</span>'
   : '<span style="color:#dc2626">●</span>';
@@ -59,6 +72,8 @@ pre{background:#f8fafc;border:1px solid #e5e7eb;padding:8px;white-space:pre-wrap
 <table><tr><th>Test</th><th>Estado</th></tr>
 ${beFailList.map((t) => `<tr><td>${t}</td><td>ROJO</td></tr>`).join('') || '<tr><td colspan="2">Sin fallas registradas</td></tr>'}
 </table>
+
+<h2>Puerta PIN + disputas: ${pinTotal ? `${pinTotal - pinFailed}/${pinTotal} OK` : 'no corrida'}</h2>
 
 <h2>Navegador (barrido humo): ${smokeOk}/${smokeRows.length} ventanas OK</h2>
 <table><tr><th></th><th>Ventana</th><th>Detalle</th></tr>
