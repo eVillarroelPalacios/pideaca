@@ -13,29 +13,28 @@ function readJson(p, fallback) {
   }
 }
 
-// Backend: cuenta tests/fallas desde el junit + lista de fallas.
+// Backend: cuenta tests/fallas desde el junit de LA CORRIDA ACTUAL y lista
+// las fallas reales parseadas del XML. Sin listas historicas: lo archivado
+// en logs/archivo/ no contamina el veredicto.
 let beTotal = 0;
 let beFailed = 0;
-for (const jname of ['junit.xml', 'baseline-junit.xml']) {
-  try {
-    const junit = fs.readFileSync(path.join(LOGS, jname), 'utf-8');
-    const m = junit.match(/<testsuite[^>]*tests="(\d+)"[^>]*errors="(\d+)"[^>]*failures="(\d+)"/)
-      ?? junit.match(/tests="(\d+)"[\s\S]{0,200}?errors="(\d+)"[\s\S]{0,200}?failures="(\d+)"/);
-    if (m) {
-      beTotal = parseInt(m[1], 10);
-      beFailed = parseInt(m[2], 10) + parseInt(m[3], 10);
-      break;
-    }
-  } catch { /* prueba con el siguiente */ }
-}
-
 let beFailList = [];
 try {
-  beFailList = fs.readFileSync(path.join(LOGS, 'baseline-failures.txt'), 'utf-8')
-    .split('\n').map((s) => s.trim()).filter(Boolean);
-  if (beTotal === 0) beTotal = beFailList.length;
-  if (beFailed === 0) beFailed = beFailList.length;
-} catch { /* ok */ }
+  const junit = fs.readFileSync(path.join(LOGS, 'junit.xml'), 'utf-8');
+  const m = junit.match(/<testsuite[^>]*tests="(\d+)"[^>]*errors="(\d+)"[^>]*failures="(\d+)"/)
+    ?? junit.match(/tests="(\d+)"[\s\S]{0,200}?errors="(\d+)"[\s\S]{0,200}?failures="(\d+)"/);
+  if (m) {
+    // El primer testsuite es el total agregado de phpunit.xml.
+    beTotal = parseInt(m[1], 10);
+    beFailed = parseInt(m[2], 10) + parseInt(m[3], 10);
+  }
+  // testcases con <failure> o <error>: "Clase::metodo — mensaje".
+  const re = /<testcase[^>]*class="([^"]+)"[^>]*name="([^"]+)"[^>]*>\s*<(failure|error)[^>]*message="([^"]{0,300})/g;
+  let hit;
+  while ((hit = re.exec(junit)) !== null && beFailList.length < 100) {
+    beFailList.push(`${hit[1]}::${hit[2]} — ${hit[4]}`);
+  }
+} catch { /* sin junit de corrida actual: se muestra "no corrida" */ }
 
 const smoke = readJson(path.join(LOGS, 'smoke-results.json'), null);
 const smokeRows = smoke?.results ?? [];
@@ -68,9 +67,9 @@ pre{background:#f8fafc;border:1px solid #e5e7eb;padding:8px;white-space:pre-wrap
 </head><body>
 <h1>Reporte QA — PideAca (${new Date().toLocaleString('es-AR')})</h1>
 
-<h2>Backend (PHPUnit): ${beTotal - beFailed}/${beTotal} OK</h2>
+<h2>Backend (PHPUnit): ${beTotal ? `${beTotal - beFailed}/${beTotal} OK` : 'corrida no encontrada'}</h2>
 <table><tr><th>Test</th><th>Estado</th></tr>
-${beFailList.map((t) => `<tr><td>${t}</td><td>ROJO</td></tr>`).join('') || '<tr><td colspan="2">Sin fallas registradas</td></tr>'}
+${beFailList.map((t) => `<tr><td>${t}</td><td>ROJO</td></tr>`).join('') || '<tr><td colspan="2">Sin fallas en la corrida actual</td></tr>'}
 </table>
 
 <h2>Puerta PIN + disputas: ${pinTotal ? `${pinTotal - pinFailed}/${pinTotal} OK` : 'no corrida'}</h2>
