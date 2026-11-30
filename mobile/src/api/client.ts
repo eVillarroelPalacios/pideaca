@@ -101,6 +101,10 @@ import type {
   ProviderMarketingRulesResponse,
   ProviderOrdersResponse,
   ProviderPayload,
+  ProviderPromo,
+  ProviderPromoPayload,
+  ProviderPromoResponse,
+  ProviderPromosResponse,
   ProviderWithdrawalActionResponse,
   ProviderWithdrawalsResponse,
   ProviderRecipePayload,
@@ -1611,6 +1615,30 @@ export const api = {
     return request<ProfileProviderResponse>('/profile/provider', {
       method: 'PUT',
       body: payload,
+    });
+  },
+
+  providerPromos(): Promise<ProviderPromosResponse> {
+    return request<ProviderPromosResponse>('/provider/promos');
+  },
+
+  createProviderPromo(payload: ProviderPromoPayload): Promise<ProviderPromoResponse> {
+    return request<ProviderPromoResponse>('/provider/promos', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateProviderPromo(id: number, payload: ProviderPromoPayload): Promise<ProviderPromoResponse> {
+    return request<ProviderPromoResponse>(`/provider/promos/${id}`, {
+      method: 'PUT',
+      body: payload,
+    });
+  },
+
+  deleteProviderPromo(id: number): Promise<{ success: boolean; message: string }> {
+    return request<{ success: boolean; message: string }>(`/provider/promos/${id}`, {
+      method: 'DELETE',
     });
   },
 

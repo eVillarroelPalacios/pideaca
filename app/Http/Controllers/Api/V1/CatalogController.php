@@ -69,7 +69,7 @@ class CatalogController extends Controller
 
         $providers = $filtered
             ->when($request->boolean('favorite'), fn ($query) => $query->whereIn('id', $favoriteIds))
-            ->with(['subgroups.group', 'serviceTypes', 'images'])
+            ->with(['subgroups.group', 'serviceTypes', 'images', 'promos'])
             ->orderBy('business_name')
             ->paginate($data['per_page'] ?? 15);
 
@@ -108,7 +108,7 @@ class CatalogController extends Controller
             ], 404);
         }
 
-        $provider->loadMissing(['subgroups.group', 'serviceTypes', 'images', 'services']);
+        $provider->loadMissing(['subgroups.group', 'serviceTypes', 'images', 'services', 'promos']);
 
         $user = $request->user();
         $isFavorite = Favorite::where('user_id', $user->id)
@@ -230,6 +230,16 @@ class CatalogController extends Controller
             'base_visit_fee' => $provider->base_visit_fee !== null ? (float) $provider->base_visit_fee : null,
             'is_available_now' => $open,
             'availability_label' => $open ? 'Disponible ahora' : 'Cerrado por ahora',
+            // Promos vigentes del prestador (Fase A: solo exhibicion).
+            'promos' => $provider->promosVigentes()->take(3)->map(fn (\App\Models\ProviderPromo $promo) => [
+                'id' => $promo->id,
+                'titulo' => $promo->titulo,
+                'etiqueta' => $promo->etiqueta(),
+                'tipo' => $promo->tipo,
+                'valor' => (float) $promo->valor,
+                'aplica_a' => $promo->aplica_a,
+                'service_types' => $promo->service_types,
+            ])->values()->all(),
             'subgroups' => $provider->subgroups
                 ->filter(fn (SubGroup $subgroup) => (int) $subgroup->group_id === $this->serviceGroupId())
                 ->map(fn (SubGroup $subgroup) => [

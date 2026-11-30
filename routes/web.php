@@ -29,6 +29,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ProviderDispatchController;
+use App\Http\Controllers\ProviderPromoController;
 use App\Http\Controllers\ProviderServiceController;
 use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\ReportController;
@@ -347,6 +348,12 @@ Route::get('/api/v1/provider/inventory/movements', [InventoryController::class, 
 Route::get('/api/v1/provider/products', [ProductController::class, 'index'])->name('api.provider.products.index');
 Route::post('/api/v1/provider/products', [ProductController::class, 'store'])->name('api.provider.products.store');
 Route::put('/api/v1/provider/products/{product}', [ProductController::class, 'update'])->name('api.provider.products.update');
+
+// Mis promociones del prestador (gestion + exhibicion, Fase A sin dinero).
+Route::get('/api/v1/provider/promos', [ProviderPromoController::class, 'index'])->name('api.provider.promos.index');
+Route::post('/api/v1/provider/promos', [ProviderPromoController::class, 'store'])->name('api.provider.promos.store');
+Route::put('/api/v1/provider/promos/{promo}', [ProviderPromoController::class, 'update'])->name('api.provider.promos.update');
+Route::delete('/api/v1/provider/promos/{promo}', [ProviderPromoController::class, 'destroy'])->name('api.provider.promos.destroy');
 
 // Variantes (Individual / Grande / Familiar): el precio que paga el cliente
 Route::post('/api/v1/provider/products/{product}/variants', [VariantController::class, 'store'])->name('api.provider.variants.store');

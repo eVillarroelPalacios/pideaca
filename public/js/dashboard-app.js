@@ -13069,7 +13069,7 @@
         // Guard de paneles de negocio: el secundario no los ve ni los edita,
         // se lo lleva a su primera página autorizada. Con impersonación se
         // evalúa el rol de la cuenta administrada.
-        var panelesNegocio = ['negocio', 'horarios', 'servicios', 'repartidores', 'retiros', 'imagenes', 'categorias'];
+        var panelesNegocio = ['negocio', 'horarios', 'servicios', 'promociones', 'repartidores', 'retiros', 'imagenes', 'categorias'];
         if (!umManagedCanConfigureBusiness() && panelesNegocio.indexOf(key) !== -1) {
             if (firstAuthorizedSection && document.getElementById('dash-' + firstAuthorizedSection)) {
                 showDashSection(firstAuthorizedSection);
@@ -13124,6 +13124,7 @@
         if (key === 'app-movil' && typeof appMovilInit === 'function') appMovilInit();
         if (key === 'retiros' && typeof pvWdLoad === 'function') pvWdLoad();
         if (key === 'imagenes' && typeof loadProviderImages === 'function') loadProviderImages();
+        if (key === 'promociones') fdPromosLoad();
         setProfileSidebarActive(key);
         document.querySelectorAll('.profile-panel').forEach(function(p) {
             p.classList.toggle('active', p.dataset.panel === key);
@@ -13396,6 +13397,142 @@
         .catch(function() {
             showMsg(msgId, 'Error de conexión.', false);
         });
+    }
+
+    // ---------- Mis Promociones ----------
+
+    var fdPromosCache = [];
+
+    function fdPromosLoad() {
+        var loading = document.getElementById('promos-loading');
+        var empty = document.getElementById('promos-empty');
+        var list = document.getElementById('promos-list');
+        if (!list) return;
+        if (loading) loading.style.display = 'block';
+        if (empty) empty.style.display = 'none';
+        list.style.display = 'none';
+
+        fetch(window.APP_BASE + '/api/v1/provider/promos', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (loading) loading.style.display = 'none';
+                fdPromosCache = (j && j.success && j.promos) ? j.promos : [];
+                if (!fdPromosCache.length) {
+                    if (empty) empty.style.display = 'block';
+                    return;
+                }
+                list.innerHTML = fdPromosCache.map(function (p) {
+                    var st = (p.service_types && p.service_types.length ? p.service_types : ['EMERGENCY', 'SCHEDULED', 'QUOTE']).join(', ');
+                    var vig = (p.vigente_desde || p.vigente_hasta) ? (' · ' + (p.vigente_desde || '…') + ' → ' + (p.vigente_hasta || '…')) : '';
+                    return '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">'
+                        + '<div style="min-width:0;flex:1;">'
+                        + '<div style="font-size:13px;font-weight:700;color:#0f172a;">🎁 ' + escapeHtml(p.titulo) + '</div>'
+                        + '<div style="font-size:11.5px;color:#64748b;">' + (p.tipo === 'percent' ? escapeHtml(String(p.valor)) + '%' : '$' + escapeHtml(String(p.valor))) + ' · ' + (p.aplica_a === 'first_service' ? 'Primer servicio' : 'Todos') + ' · ' + escapeHtml(st) + vig + (p.activa ? '' : ' · <strong>pausada</strong>') + '</div>'
+                        + '</div>'
+                        + '<button type="button" onclick="fdPromoEdit(' + Number(p.id) + ')" title="Editar" aria-label="Editar promoción" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:6px 10px;font-size:12px;cursor:pointer;">Editar</button>'
+                        + '<button type="button" onclick="fdPromoDelete(' + Number(p.id) + ')" title="Eliminar" aria-label="Eliminar promoción" style="background:#fff;border:1px solid #fecaca;color:#b91c1c;border-radius:4px;padding:6px 10px;font-size:12px;cursor:pointer;">✕</button>'
+                        + '</div>';
+                }).join('');
+                list.style.display = 'flex';
+            })
+            .catch(function () {
+                if (loading) loading.style.display = 'none';
+                if (empty) { empty.textContent = 'No se pudieron cargar las promociones.'; empty.style.display = 'block'; }
+            });
+    }
+
+    function fdPromoCollect() {
+        var sts = [];
+        Array.prototype.forEach.call(document.querySelectorAll('.fd-promo-st:checked'), function (c) { sts.push(c.value); });
+        return {
+            titulo: document.getElementById('promo-titulo').value.trim(),
+            tipo: document.getElementById('promo-tipo').value,
+            valor: parseFloat(document.getElementById('promo-valor').value || '0') || 0,
+            aplica_a: document.getElementById('promo-aplica').value,
+            service_types: sts,
+            vigente_desde: document.getElementById('promo-desde').value || null,
+            vigente_hasta: document.getElementById('promo-hasta').value || null,
+            activa: document.getElementById('promo-activa').checked
+        };
+    }
+
+    function fdPromoNew() {
+        document.getElementById('promo-id').value = '';
+        document.getElementById('promo-titulo').value = '';
+        document.getElementById('promo-tipo').value = 'percent';
+        document.getElementById('promo-valor').value = '';
+        document.getElementById('promo-aplica').value = 'all';
+        document.getElementById('promo-desde').value = '';
+        document.getElementById('promo-hasta').value = '';
+        document.getElementById('promo-activa').checked = true;
+        Array.prototype.forEach.call(document.querySelectorAll('.fd-promo-st'), function (c) { c.checked = true; });
+        document.getElementById('promo-form-title').textContent = 'Nueva promoción';
+    }
+
+    function fdPromoEdit(id) {
+        var found = null;
+        fdPromosCache.forEach(function (p) { if (Number(p.id) === Number(id)) found = p; });
+        if (!found) return;
+        document.getElementById('promo-id').value = found.id;
+        document.getElementById('promo-titulo').value = found.titulo || '';
+        document.getElementById('promo-tipo').value = found.tipo || 'percent';
+        document.getElementById('promo-valor').value = found.valor || '';
+        document.getElementById('promo-aplica').value = found.aplica_a || 'all';
+        document.getElementById('promo-desde').value = found.vigente_desde || '';
+        document.getElementById('promo-hasta').value = found.vigente_hasta || '';
+        document.getElementById('promo-activa').checked = !!found.activa;
+        var sts = found.service_types && found.service_types.length ? found.service_types : ['EMERGENCY', 'SCHEDULED', 'QUOTE'];
+        Array.prototype.forEach.call(document.querySelectorAll('.fd-promo-st'), function (c) { c.checked = sts.indexOf(c.value) !== -1; });
+        document.getElementById('promo-form-title').textContent = 'Editar promoción';
+    }
+
+    function fdPromoSave(msgId) {
+        var errEl = document.getElementById('promo-titulo-error');
+        errEl.style.display = 'none';
+        var payload = fdPromoCollect();
+        if (!payload.titulo) {
+            errEl.textContent = 'El título es obligatorio.';
+            errEl.style.display = 'block';
+            return;
+        }
+        var id = document.getElementById('promo-id').value;
+        fetch(window.APP_BASE + '/api/v1/provider/promos' + (id ? '/' + Number(id) : ''), {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload)
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (j && j.errors) {
+                    var first = Object.keys(j.errors)[0];
+                    showMsg(msgId, j.errors[first][0], false);
+                    return;
+                }
+                if (j && j.success) {
+                    showMsg(msgId, j.message || 'Promoción guardada.', true);
+                    fdPromoNew();
+                    fdPromosLoad();
+                } else {
+                    showMsg(msgId, (j && j.message) || 'No se pudo guardar.', false);
+                }
+            })
+            .catch(function () { showMsg(msgId, 'Error de conexión.', false); });
+    }
+
+    function fdPromoDelete(id) {
+        if (!confirm('¿Eliminar esta promoción? Ya no se va a mostrar en tu tarjeta.')) return;
+        fetch(window.APP_BASE + '/api/v1/provider/promos/' + Number(id), {
+            method: 'DELETE',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+            credentials: 'same-origin'
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                showMsg('promos-msg', (j && j.message) || 'Listo.', !!(j && j.success));
+                fdPromosLoad();
+            })
+            .catch(function () { showMsg('promos-msg', 'Error de conexión.', false); });
     }
 
     // ---------- Tab 2: Horarios ----------

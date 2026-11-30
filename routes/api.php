@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\V1\ProviderInventoryController;
 use App\Http\Controllers\Api\V1\ProviderMarketingController;
 use App\Http\Controllers\Api\V1\ProviderOptionController;
 use App\Http\Controllers\Api\V1\ProviderOrdersController;
+use App\Http\Controllers\Api\V1\ProviderPromoController;
 use App\Http\Controllers\Api\V1\ProviderReportsController;
 use App\Http\Controllers\Api\V1\ProviderSubscriptionsController;
 use App\Http\Controllers\Api\V1\ProviderUnitController;
@@ -447,6 +448,15 @@ Route::prefix('mobile/v1')->group(function () {
                 Route::post('/orders/{order}/rate', [ProviderDispatchController::class, 'rateOrder'])
                     ->middleware('throttle:30,1');
                 Route::post('/orders/{order}/send-to-pool', [ProviderDispatchController::class, 'sendToPool']);
+            });
+
+            // Mis promociones: espejo movil de la gestion del prestador.
+            Route::prefix('promos')->group(function () {
+                Route::get('/', [ProviderPromoController::class, 'index'])
+                    ->middleware('throttle:30,1');
+                Route::post('/', [ProviderPromoController::class, 'store']);
+                Route::put('/{promo}', [ProviderPromoController::class, 'update']);
+                Route::delete('/{promo}', [ProviderPromoController::class, 'destroy']);
             });
 
             // Retencion: campañas automaticas de fidelizacion del comercio.

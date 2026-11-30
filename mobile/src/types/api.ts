@@ -367,6 +367,16 @@ export type ProviderServiceType = {
   name: string;
 };
 
+export type ProviderPromoItem = {
+  id: number;
+  titulo: string;
+  etiqueta: string;
+  tipo: 'percent' | 'fixed' | string;
+  valor: number;
+  aplica_a: 'first_service' | 'all' | string;
+  service_types: string[] | null;
+};
+
 export type ProviderCard = {
   id: number;
   business_name: string;
@@ -375,6 +385,7 @@ export type ProviderCard = {
   rating: number | null;
   ratings_count: number;
   promo: string | null;
+  promos?: ProviderPromoItem[];
   phone: string | null;
   whatsapp: string | null;
   banner_image: string | null;
@@ -386,6 +397,41 @@ export type ProviderCard = {
   subgroups: ProviderSubgroup[];
   service_types: ProviderServiceType[];
   is_favorite: boolean;
+};
+
+export type ProviderPromo = {
+  id: number;
+  titulo: string;
+  etiqueta?: string;
+  tipo: 'percent' | 'fixed' | string;
+  valor: number;
+  aplica_a: 'first_service' | 'all' | string;
+  service_types: string[] | null;
+  vigente_desde: string | null;
+  vigente_hasta: string | null;
+  activa: boolean;
+};
+
+export type ProviderPromoPayload = {
+  titulo: string;
+  tipo: 'percent' | 'fixed';
+  valor: number;
+  aplica_a: 'first_service' | 'all';
+  service_types?: string[] | null;
+  vigente_desde?: string | null;
+  vigente_hasta?: string | null;
+  activa?: boolean;
+};
+
+export type ProviderPromosResponse = {
+  success: boolean;
+  promos: ProviderPromo[];
+};
+
+export type ProviderPromoResponse = {
+  success: boolean;
+  message: string;
+  promo: ProviderPromo;
 };
 
 export type ProviderServiceItem = {

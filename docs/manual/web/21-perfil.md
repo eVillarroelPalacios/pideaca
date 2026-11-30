@@ -13,10 +13,14 @@ contraseñas y billetera. Arranca en el panel que corresponde a su rol
 
 1. **Mi Dirección**: país → provincia → calle/número/postal + notas.
    Sin dirección completa, el sistema bloquea la operatoria y trae acá.
-2. El resto de los paneles dependen del rol (negocio y horarios para
-   prestadores, vehículo para repartidores, etc.).
+2. El resto de los paneles dependen del rol (negocio, horarios y
+   **promociones** para prestadores, vehículo para repartidores, etc.).
 3. Cada panel guarda con su botón y muestra mensajes de éxito/error.
-4. El panel **Billetera** trae además la tarjeta **Cobros directos con
+4. El panel **Mis Promociones** (solo prestador titular) crea
+   descuentos (% o monto, a qué aplica y vigencia) que se muestran
+   solos en la tarjeta del prestador; sin promos vale el texto libre
+   de Promoción en Datos del Negocio.
+5. El panel **Billetera** trae además la tarjeta **Cobros directos con
    Mercado Pago** (solo si el usuario tiene vidriera): conecta la cuenta
    para el split automático, que descuenta solo la comisión.
 

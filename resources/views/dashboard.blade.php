@@ -291,7 +291,7 @@
                         if (! $esCuentaPrincipal && $perfilPanelInicial === 'direccion') {
                             $perfilPanelInicial = 'cuenta';
                         }
-                        if (! $puedeConfigurarNegocio && in_array($perfilPanelInicial, ['negocio', 'horarios', 'servicios', 'repartidores', 'retiros', 'imagenes', 'categorias'], true)) {
+                        if (! $puedeConfigurarNegocio && in_array($perfilPanelInicial, ['negocio', 'horarios', 'servicios', 'promociones', 'repartidores', 'retiros', 'imagenes', 'categorias'], true)) {
                             $perfilPanelInicial = 'cuenta';
                         }
                         $perfilEtiquetas = [
@@ -342,6 +342,10 @@
                             <a href="#" onclick="event.preventDefault();showProfilePanel('servicios')" class="sidebar-link" data-panel="servicios" id="sidebar-link-servicios">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 0 0 4.486-6.336l-3.276 3.277a3.004 3.004 0 0 1-2.25-2.25l3.276-3.276a4.5 4.5 0 0 0-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085"/></svg>
                                 <span>Mis Servicios</span>
+                            </a>
+                            <a href="#" onclick="event.preventDefault();showProfilePanel('promociones')" class="sidebar-link" data-panel="promociones" id="sidebar-link-promociones">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                <span>Mis Promociones</span>
                             </a>
                             @if($user->provider && $esComercio)
                             <a href="#" onclick="event.preventDefault();showProfilePanel('repartidores')" class="sidebar-link" data-panel="repartidores" id="sidebar-link-repartidores">
@@ -515,6 +519,45 @@
                                         <div id="services-loading" style="text-align:center;padding:20px;color:#94a3b8;font-size:12px;">Cargando servicios...</div>
                                         <div id="services-empty" style="display:none;text-align:center;padding:24px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:1rem;">Todavía no agregaste servicios.</div>
                                         <div id="services-list" style="display:none;flex-direction:column;gap:10px;margin-top:16px;"></div>
+                                    </div>
+                                </div>
+
+                                <div class="profile-panel" data-panel="promociones">
+                                    <div class="pcard">
+                                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:2px;">
+                                            <div><h3 class="pcard-title" style="margin-bottom:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg> Mis Promociones</h3></div>
+                                            <button type="button" onclick="fdPromoNew()" title="Nueva promoción" aria-label="Nueva promoción" style="background:#D24C19;color:#fff;border:none;padding:8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                                            </button>
+                                        </div>
+                                        <p class="pcard-sub">Descuentos que definís vos: se muestran en tu tarjeta y tu detalle. Informativos por ahora.</p>
+                                        <div id="promos-loading" style="text-align:center;padding:20px;color:#94a3b8;font-size:12px;">Cargando promociones...</div>
+                                        <div id="promos-empty" style="display:none;text-align:center;padding:24px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:1rem;">Todavía no creaste promociones.</div>
+                                        <div id="promos-list" style="display:none;flex-direction:column;gap:10px;margin-top:16px;"></div>
+                                    </div>
+                                    <div class="pcard" style="margin-top:16px;">
+                                        <h3 class="pcard-title" id="promo-form-title">Nueva promoción</h3>
+                                        <input type="hidden" id="promo-id" value="">
+                                        <div class="profile-field-grid">
+                                            <div><label class="field-label">Título</label><input type="text" id="promo-titulo" class="field-input" maxlength="120" placeholder="10% en tu primer servicio" /><span class="err-msg" id="promo-titulo-error"></span></div>
+                                            <div><label class="field-label">Tipo</label><select id="promo-tipo" class="field-input"><option value="percent">Porcentaje (%)</option><option value="fixed">Monto fijo ($)</option></select></div>
+                                            <div><label class="field-label">Valor</label><input type="number" id="promo-valor" class="field-input" min="0" step="0.01" placeholder="10" /></div>
+                                            <div><label class="field-label">Aplica a</label><select id="promo-aplica" class="field-input"><option value="all">Todos los servicios</option><option value="first_service">Primer servicio</option></select></div>
+                                            <div><label class="field-label">Vigente desde</label><input type="date" id="promo-desde" class="field-input" /></div>
+                                            <div><label class="field-label">Vigente hasta</label><input type="date" id="promo-hasta" class="field-input" /></div>
+                                        </div>
+                                        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:#374151;">
+                                            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="EMERGENCY" checked /> Urgencia</label>
+                                            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="SCHEDULED" checked /> Cita</label>
+                                            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="QUOTE" checked /> Presupuesto</label>
+                                            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="promo-activa" checked /> Activa</label>
+                                        </div>
+                                        <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;">
+                                            <span class="save-msg" id="promos-msg"></span>
+                                            <button type="button" onclick="fdPromoSave('promos-msg')" title="Guardar promoción" aria-label="Guardar promoción" style="background:#D24C19;color:#fff;border:none;padding:8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;line-height:0;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
 

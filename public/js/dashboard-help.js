@@ -63,6 +63,7 @@
     { q: '¿Qué significan los estados del pedido?', a: 'Pendiente → en preparación → en camino → entregado. Se avanzan solos o desde el tablero.' },
     { q: '¿Qué es el PIN de entrega?', a: 'Un código de 4 dígitos que solo ves vos en Mis Pedidos. El repartidor te lo pide para confirmar la entrega; si lo olvidaste, generá uno nuevo desde el pedido.' },
     { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte total o parcialmente a tu Mercado Pago. Si cancelás antes de que el comercio confirme, el reembolso es automático.' },
+    { q: '¿Cómo publico una promoción de mi comercio?', a: 'Como prestador titular, andá a Mi Perfil → Mis Promociones: creá la promo (porcentaje o monto, a qué aplica y vigencia). Se muestra sola en tu tarjeta. Sin promos, se muestra el texto libre de Datos del Negocio.' },
     { q: '¿A quién pregunto si no está acá?', a: 'Usá la ventana Consultas y Sugerencias: llega directo al equipo Admin.' }
   ];
 

@@ -213,5 +213,6 @@ export const HELP_FAQ: { q: string; a: string }[] = [
   { q: 'No me llegan pedidos (repartidor)', a: 'Verificá: vehículo configurado, zona con comercios y estado EN LÍNEA.' },
   { q: '¿Qué es el PIN de entrega?', a: 'Un código de 4 dígitos que solo ves vos en Mis Pedidos. El repartidor te lo pide para confirmar la entrega; si lo olvidaste, generá uno nuevo desde el pedido.' },
   { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte a tu Mercado Pago.' },
+  { q: '¿Cómo publico una promoción de mi comercio?', a: 'Como prestador titular, andá a Mi cuenta → Mis Promociones y creala (porcentaje o monto, a qué aplica y vigencia). Se muestra sola en tu tarjeta.' },
   { q: '¿A quién pregunto si no está acá?', a: 'Usá la pantalla Consultas: llega directo al equipo Admin.' },
 ];

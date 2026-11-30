@@ -59,6 +59,28 @@ class Provider extends Model
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * Promos gestionadas por el prestador ("Mis promociones").
+     */
+    public function promos(): HasMany
+    {
+        return $this->hasMany(ProviderPromo::class);
+    }
+
+    /**
+     * Promos vigentes hoy y activas, para exhibir en tarjetas.
+     *
+     * @return \Illuminate\Support\Collection<int, ProviderPromo>
+     */
+    public function promosVigentes()
+    {
+        $all = $this->relationLoaded('promos')
+            ? $this->promos
+            : $this->promos()->active()->latest('id')->get();
+
+        return $all->filter(fn (ProviderPromo $p) => $p->isVigente())->values();
+    }
+
     public function usesInventory(): bool
     {
         return (bool) $this->has_inventory_control;

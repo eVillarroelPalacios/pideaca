@@ -244,6 +244,16 @@ trait InteractsWithServiceOrders
             'is_available_now' => $availability['open'],
             'availability_label' => $availability['label'],
             'eta_minutes' => $availability['eta_minutes'],
+            // Promos vigentes del prestador (Fase A: solo exhibicion).
+            'promos' => $provider->promosVigentes()->take(3)->map(fn (\App\Models\ProviderPromo $promo) => [
+                'id' => $promo->id,
+                'titulo' => $promo->titulo,
+                'etiqueta' => $promo->etiqueta(),
+                'tipo' => $promo->tipo,
+                'valor' => (float) $promo->valor,
+                'aplica_a' => $promo->aplica_a,
+                'service_types' => $promo->service_types,
+            ])->values()->all(),
             'subgroups' => $provider->subgroups
                 ->filter(fn (SubGroup $subgroup) => (int) $subgroup->group_id === $this->serviceGroupId())
                 ->map(fn (SubGroup $subgroup) => [

@@ -118,7 +118,7 @@ class ServiceBookingController extends Controller
 
             $providers = $base
                 ->when($request->boolean('favorite'), fn ($query) => $query->whereIn('id', $favoriteIds))
-                ->with(['subgroups.group', 'serviceTypes', 'images'])
+                ->with(['subgroups.group', 'serviceTypes', 'images', 'promos'])
                 ->orderBy('business_name')
                 ->get()
                 ->map(fn (Provider $provider) => $this->serviceProviderPayload($provider, $favoriteIds))

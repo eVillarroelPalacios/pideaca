@@ -102,10 +102,10 @@ export function ProviderAdCard({
           </View>
         </View>
 
-        {provider.promo ? (
+        {(provider.promos?.[0]?.etiqueta ?? provider.promo) ? (
           <View style={styles.promo}>
             <Text style={styles.promoText} numberOfLines={2}>
-              🎁 {provider.promo}
+              🎁 {provider.promos?.[0]?.etiqueta ?? provider.promo}
             </Text>
           </View>
         ) : null}

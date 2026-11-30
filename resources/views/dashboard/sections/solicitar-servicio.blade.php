@@ -893,8 +893,10 @@
 
         html += '</div>';
 
-        if (p.promo) {
-            html += '<div style="font-size:11px;color:#047857;background:#ecfdf5;padding:6px 8px;">' + esc(p.promo) + '</div>';
+        // Promo: estructurada (Mis promociones) primero, texto libre legacy despues.
+        var promoText = (p.promos && p.promos.length && p.promos[0].etiqueta) ? p.promos[0].etiqueta : p.promo;
+        if (promoText) {
+            html += '<div style="font-size:11px;color:#047857;background:#ecfdf5;padding:6px 8px;">🎁 ' + esc(promoText) + '</div>';
         }
 
         html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">';

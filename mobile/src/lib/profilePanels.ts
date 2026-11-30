@@ -12,6 +12,7 @@ export type PanelKey =
   | 'negocio'
   | 'horarios'
   | 'servicios'
+  | 'promociones'
   | 'repartidores'
   | 'retiros'
   | 'imagenes'
@@ -32,6 +33,7 @@ export const PANEL_META: ProfilePanel[] = [
   { key: 'negocio', label: 'Datos del Negocio', icon: '🏪' },
   { key: 'horarios', label: 'Horarios de Atención', icon: '🕒' },
   { key: 'servicios', label: 'Mis Servicios', icon: '🧰' },
+  { key: 'promociones', label: 'Mis Promociones', icon: '🎁' },
   { key: 'repartidores', label: 'Repartidores de confianza', icon: '🛵' },
   { key: 'retiros', label: 'Retiros de repartidores', icon: '💸' },
   { key: 'imagenes', label: 'Publicidad', icon: '🖼️' },

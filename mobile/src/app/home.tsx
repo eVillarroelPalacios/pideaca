@@ -1,5 +1,5 @@
 import { Link, Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
@@ -38,6 +38,7 @@ import type {
   ProfileServiceRow,
   ProfileServiceTypesResponse,
   ProfileSubgroupsResponse,
+  ProviderPromo,
   ProviderWithdrawal,
   TrustedDriversResponse,
 } from '@/types/api';
@@ -188,6 +189,128 @@ export default function HomeScreen() {
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [savingVehicle, setSavingVehicle] = useState(false);
   const [vehicleError, setVehicleError] = useState<string | null>(null);
+
+  // Mis Promociones (gestionadas por el prestador, solo exhibición).
+  const [promos, setPromos] = useState<ProviderPromo[]>([]);
+  const [promosLoaded, setPromosLoaded] = useState(false);
+  const [promosBusy, setPromosBusy] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoEditingId, setPromoEditingId] = useState<number | null>(null);
+  const [promoTitulo, setPromoTitulo] = useState('');
+  const [promoTipo, setPromoTipo] = useState<'percent' | 'fixed'>('percent');
+  const [promoValor, setPromoValor] = useState('');
+  const [promoAplica, setPromoAplica] = useState<'first_service' | 'all'>('all');
+  const [promoServices, setPromoServices] = useState<string[]>(['EMERGENCY', 'SCHEDULED', 'QUOTE']);
+  const [promoDesde, setPromoDesde] = useState('');
+  const [promoHasta, setPromoHasta] = useState('');
+  const [promoActiva, setPromoActiva] = useState(true);
+  const [savingPromo, setSavingPromo] = useState(false);
+
+  async function loadPromos() {
+    setPromosBusy(true);
+    setPromoError(null);
+    try {
+      const response = await api.providerPromos();
+      setPromos(response.promos);
+      setPromosLoaded(true);
+    } catch (caught) {
+      setPromoError(caught instanceof ApiError ? caught.message : 'No pudimos cargar las promociones.');
+    } finally {
+      setPromosBusy(false);
+    }
+  }
+
+  function resetPromoForm() {
+    setPromoEditingId(null);
+    setPromoTitulo('');
+    setPromoTipo('percent');
+    setPromoValor('');
+    setPromoAplica('all');
+    setPromoServices(['EMERGENCY', 'SCHEDULED', 'QUOTE']);
+    setPromoDesde('');
+    setPromoHasta('');
+    setPromoActiva(true);
+    setPromoError(null);
+  }
+
+  function editPromo(item: ProviderPromo) {
+    setPromoEditingId(item.id);
+    setPromoTitulo(item.titulo);
+    setPromoTipo(item.tipo === 'fixed' ? 'fixed' : 'percent');
+    setPromoValor(String(item.valor));
+    setPromoAplica(item.aplica_a === 'first_service' ? 'first_service' : 'all');
+    setPromoServices(item.service_types?.length ? item.service_types : ['EMERGENCY', 'SCHEDULED', 'QUOTE']);
+    setPromoDesde(item.vigente_desde ?? '');
+    setPromoHasta(item.vigente_hasta ?? '');
+    setPromoActiva(item.activa);
+    setPromoError(null);
+  }
+
+  function togglePromoService(code: string) {
+    setPromoServices((current) =>
+      current.includes(code) ? current.filter((c) => c !== code) : [...current, code],
+    );
+  }
+
+  async function savePromo() {
+    if (!promoTitulo.trim()) {
+      setPromoError('El título es obligatorio.');
+      return;
+    }
+    const valor = Number(String(promoValor).replace(',', '.'));
+    if (!Number.isFinite(valor) || valor <= 0) {
+      setPromoError('El valor tiene que ser mayor a cero.');
+      return;
+    }
+    setSavingPromo(true);
+    setPromoError(null);
+    try {
+      const payload = {
+        titulo: promoTitulo.trim().slice(0, 120),
+        tipo: promoTipo,
+        valor,
+        aplica_a: promoAplica,
+        service_types: promoServices.length ? promoServices : null,
+        vigente_desde: promoDesde.trim() || null,
+        vigente_hasta: promoHasta.trim() || null,
+        activa: promoActiva,
+      };
+      if (promoEditingId === null) {
+        const response = await api.createProviderPromo(payload);
+        setPromos((current) => [response.promo, ...current]);
+      } else {
+        const response = await api.updateProviderPromo(promoEditingId, payload);
+        setPromos((current) => current.map((p) => (p.id === promoEditingId ? response.promo : p)));
+      }
+      resetPromoForm();
+      showNotice('Promoción guardada.');
+    } catch (caught) {
+      setPromoError(caught instanceof ApiError ? caught.message : 'No pudimos guardar la promoción.');
+    } finally {
+      setSavingPromo(false);
+    }
+  }
+
+  function confirmDeletePromo(item: ProviderPromo) {
+    Alert.alert('Eliminar promoción', `¿Eliminar "${item.titulo}"? Ya no se va a mostrar en tu tarjeta.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: () => void (async () => {
+          try {
+            await api.deleteProviderPromo(item.id);
+            setPromos((current) => current.filter((p) => p.id !== item.id));
+            if (promoEditingId === item.id) {
+              resetPromoForm();
+            }
+          } catch (caught) {
+            setPromoError(caught instanceof ApiError ? caught.message : 'No pudimos eliminar.');
+          }
+        })(),
+      },
+    ]);
+  }
 
   // Cuenta.
   const [profileName, setProfileName] = useState('');
@@ -1168,6 +1291,14 @@ export default function HomeScreen() {
   const readOnlyAddress = sharedAddress || !flags?.is_principal;
   const canConfigureBusiness = flags?.can_configure_business ?? false;
 
+  // Carga perezosa de Mis Promociones al abrir el panel.
+  useEffect(() => {
+    if (activePanel === 'promociones' && canConfigureBusiness && !promosLoaded && !promosBusy) {
+      void loadPromos();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePanel]);
+
   function handlePanelSelect(key: PanelKey) {
     // Igual que `showProfilePanel` de la web: el Admin gestiona usuarios en
     // la pantalla dedicada; el resto ve el panel de usuarios de Mi Perfil.
@@ -1398,6 +1529,100 @@ export default function HomeScreen() {
                 </View>
               ))
             )}
+          </View>
+        ) : null}
+
+        {activePanel === 'promociones' && canConfigureBusiness ? (
+          <View style={styles.card}>
+            <View style={styles.rowHeader}>
+              <Text style={styles.cardTitle}>🎁 Mis Promociones</Text>
+              <Pressable accessibilityRole="button" onPress={resetPromoForm} style={styles.addButton}>
+                <Text style={styles.addText}>＋ Nueva</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.cardSub}>Descuentos que definís vos: se muestran en tu tarjeta. Informativos por ahora.</Text>
+            {promoError ? <ErrorBanner message={promoError} /> : null}
+            {promos.length === 0 && promosLoaded ? (
+              <Text style={styles.emptyText}>Todavía no creaste promociones.</Text>
+            ) : (
+              promos.map((item) => (
+                <View key={item.id} style={styles.serviceCard}>
+                  <Text style={styles.serviceName}>🎁 {item.titulo}</Text>
+                  <Text style={styles.serviceDescription}>
+                    {item.tipo === 'percent' ? `${item.valor}%` : money(item.valor)}
+                    {' · '}
+                    {item.aplica_a === 'first_service' ? 'Primer servicio' : 'Todos'}
+                    {' · '}
+                    {(item.service_types?.length ? item.service_types : ['todos']).join(', ')}
+                    {item.vigente_desde || item.vigente_hasta ? ` · ${item.vigente_desde ?? '…'} → ${item.vigente_hasta ?? '…'}` : ''}
+                    {item.activa ? '' : ' · pausada'}
+                  </Text>
+                  <View style={styles.serviceActions}>
+                    <Pressable accessibilityRole="button" onPress={() => editPromo(item)} style={styles.actionButton}>
+                      <Text style={styles.actionText}>Editar</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => confirmDeletePromo(item)} style={[styles.actionButton, styles.deleteButton]}>
+                      <Text style={[styles.actionText, styles.deleteText]}>Eliminar</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))
+            )}
+            <Text style={[styles.cardTitle, { marginTop: spacing.md }]}>
+              {promoEditingId === null ? 'Nueva promoción' : 'Editar promoción'}
+            </Text>
+            <TextField label="Título" placeholder="10% en tu primer servicio" value={promoTitulo} onChangeText={setPromoTitulo} maxLength={120} />
+            <ComboField
+              label="Tipo"
+              value={promoTipo}
+              options={[
+                { value: 'percent', label: 'Porcentaje (%)' },
+                { value: 'fixed', label: 'Monto fijo ($)' },
+              ]}
+              onChange={(value) => setPromoTipo(value === 'fixed' ? 'fixed' : 'percent')}
+              title="Tipo de descuento"
+            />
+            <TextField label="Valor" placeholder="10" value={promoValor} onChangeText={setPromoValor} keyboardType="decimal-pad" />
+            <ComboField
+              label="Aplica a"
+              value={promoAplica}
+              options={[
+                { value: 'all', label: 'Todos los servicios' },
+                { value: 'first_service', label: 'Primer servicio' },
+              ]}
+              onChange={(value) => setPromoAplica(value === 'first_service' ? 'first_service' : 'all')}
+              title="Aplica a"
+            />
+            <Text style={styles.cardSub}>Tipos de servicio</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md }}>
+              {[
+                { code: 'EMERGENCY', label: 'Urgencia' },
+                { code: 'SCHEDULED', label: 'Cita' },
+                { code: 'QUOTE', label: 'Presupuesto' },
+              ].map((option) => {
+                const active = promoServices.includes(option.code);
+                return (
+                  <Pressable
+                    key={option.code}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: active }}
+                    onPress={() => togglePromoService(option.code)}
+                    style={[styles.addButton, active && { backgroundColor: colors.brand, borderColor: colors.brand }]}
+                  >
+                    <Text style={[styles.addText, active && { color: colors.surface }]}>
+                      {active ? '✓ ' : ''}{option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TextField label="Vigente desde (AAAA-MM-DD, opcional)" placeholder="2026-11-30" value={promoDesde} onChangeText={setPromoDesde} />
+            <TextField label="Vigente hasta (AAAA-MM-DD, opcional)" placeholder="2026-12-31" value={promoHasta} onChangeText={setPromoHasta} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md }}>
+              <Switch value={promoActiva} onValueChange={setPromoActiva} />
+              <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>Activa</Text>
+            </View>
+            <PrimaryButton title="Guardar promoción" onPress={() => void savePromo()} loading={savingPromo} />
           </View>
         ) : null}
 
