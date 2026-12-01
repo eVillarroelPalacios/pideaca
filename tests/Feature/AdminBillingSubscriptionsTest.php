@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Group;
 use App\Models\MembershipPlan;
 use App\Models\MembershipSubscription;
+use App\Models\Provider;
+use App\Models\SubGroup;
 use App\Models\TypeUser;
 use App\Models\User;
 use App\Models\UserStatus;
@@ -46,6 +49,31 @@ class AdminBillingSubscriptionsTest extends TestCase
             'billing_days' => 30,
             'grace_days' => 10,
             'active' => true,
+        ]);
+    }
+
+    private function makeProvider(string $name, string $email, string $group, string $sub): Provider
+    {
+        $user = $this->makeUser('Prestador', $name, $email);
+        $provider = Provider::create([
+            'user_id' => $user->id,
+            'business_name' => $name.' SRL',
+            'is_active' => true,
+        ]);
+        $g = Group::firstOrCreate(['description' => $group]);
+        $s = SubGroup::firstOrCreate(['description' => $sub, 'group_id' => $g->id]);
+        $provider->subgroups()->attach($s->id);
+
+        return $provider;
+    }
+
+    private function setCountry(User $user, string $iso): void
+    {
+        $cid = \App\Models\Country::firstOrCreate(['iso_code' => $iso], ['name' => $iso])->id;
+        \App\Models\Address::create([
+            'user_id' => $user->id, 'country_id' => $cid,
+            'street' => 'Calle', 'number' => '1',
+            'is_primary' => true, 'sort_order' => 0,
         ]);
     }
 
@@ -229,5 +257,28 @@ class AdminBillingSubscriptionsTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.user.name', 'Uno');
+    }
+
+    public function test_solo_prestadores_sin_plan_activo(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+
+        // Hogar + AR, sin suscripcion: aparece.
+        $libre = $this->makeProvider('Libre Hogar', 'libre@example.com', 'Hogar', 'Plomeros');
+        $this->setCountry($libre->user, 'AR');
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=libre&country=AR')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        // Al suscribirlo deja de aparecer en el buscador.
+        $plan = $this->makePlan();
+        $this->actingAs($admin)->postJson('/admin/billing/subscribe', [
+            'user_id' => $libre->user->id, 'plan_id' => $plan->id,
+        ])->assertCreated();
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=libre&country=AR')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
     }
 }

@@ -166,9 +166,8 @@
                 <input type="text" id="dn-sub-search" class="field-input" placeholder="Buscar por nombre, email o teléfono…" autocomplete="off" oninput="dnSubSearch()" onkeydown="if(event.key==='Escape'){dnSubHide();}" />
                 <input type="hidden" id="dn-sub-user" value="" />
                 <div id="dn-sub-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid #d1d5db;border-radius:4px;margin-top:4px;box-shadow:0 8px 24px rgba(15,23,42,.12);max-height:240px;overflow-y:auto;"></div>
-                <div id="dn-sub-current" style="display:none;font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:6px 10px;margin-top:6px;"></div>
             </div>
-            <div><label class="field-label" for="dn-sub-plan">Seleccionar plan</label><select id="dn-sub-plan" class="field-input" onchange="dnSubUpdateButton();dnSubCurrentNote();"><option value="">Cargando planes…</option></select></div>
+            <div><label class="field-label" for="dn-sub-plan">Seleccionar plan</label><select id="dn-sub-plan" class="field-input" onchange="dnSubUpdateButton()"><option value="">Cargando planes…</option></select></div>
         </div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center;">
             <button type="button" id="dn-subscribe-btn" onclick="dnSubscribe()" disabled title="Suscribir prestador" aria-label="Suscribir prestador" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;opacity:.55;">Suscribir prestador</button>

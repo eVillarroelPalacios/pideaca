@@ -563,6 +563,9 @@ class AdminBillingController extends Controller
             ->whereHas('provider.subgroups')
             ->whereDoesntHave('provider.subgroups.group', fn ($g) => $g->whereRaw('LOWER(description) LIKE ?', ['comercio%']))
             ->whereHas('primaryAddress.country', fn ($c) => $c->where('iso_code', $country))
+            // Un solo plan vigente: si ya tiene suscripcion activa no aparece
+            // para suscribir (el cambio de plan es dar de baja + suscribir).
+            ->whereDoesntHave('membershipSubscription', fn ($s) => $s->where('status', \App\Models\MembershipSubscription::STATUS_ACTIVE))
             ->where(fn ($w) => $w
                 ->where('name', 'like', $like)
                 ->orWhere('email', 'like', $like)

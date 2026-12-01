@@ -15646,25 +15646,6 @@
         dnSubPicked = u.id;
         dnSubHide();
         dnSubUpdateButton();
-        dnSubCurrentNote();
-    }
-
-    async function dnSubCurrentNote() {
-        var box = document.getElementById('dn-sub-current');
-        if (!box) return;
-        box.style.display = 'none';
-        box.textContent = '';
-        if (!dnSubPicked) return;
-        try {
-            var r = await dnFetch('/admin/billing/subscriptions?user_id=' + dnSubPicked + '&status=active');
-            var found = (r.ok && r.data.success && r.data.data && r.data.data[0]) ? r.data.data[0] : null;
-            if (found) {
-                var planSel = document.getElementById('dn-sub-plan');
-                var planName = planSel && planSel.selectedIndex >= 0 ? planSel.options[planSel.selectedIndex].text : '';
-                box.textContent = 'Actualmente en "' + ((found.plan && found.plan.name) || ('plan #' + found.membership_plan_id)) + '". Al suscribir se cambia a "' + planName + '".';
-                box.style.display = 'block';
-            }
-        } catch (e) { /* silencio: es solo un aviso */ }
     }
 
     async function dnSubCancel(id) {
