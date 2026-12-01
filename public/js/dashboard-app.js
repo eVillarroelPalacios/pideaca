@@ -15405,7 +15405,136 @@
             row.appendChild(btn);
             box.appendChild(row);
         });
+        dnFillSubPlans(r.data.data);
     }
+
+    // ---------- Suscribir prestador: buscador + combo ----------
+
+    var dnSubTimer = null;
+    var dnSubPicked = null;
+
+    function dnSubInitials(name) {
+        var parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+        var initials = (parts[0] ? parts[0].charAt(0) : '?') + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '');
+        return initials.toUpperCase();
+    }
+
+    function dnSubMoney(value, currency) {
+        var n = Number(value || 0);
+        return (currency || 'ARS') + ' ' + n.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+    }
+
+    function dnFillSubPlans(plans) {
+        var sel = document.getElementById('dn-sub-plan');
+        if (!sel) return;
+        var current = sel.value;
+        var active = (plans || []).filter(function (p) { return p.active; });
+        sel.innerHTML = '';
+        if (!active.length) {
+            var empty = document.createElement('option');
+            empty.value = '';
+            empty.textContent = 'Sin planes activos';
+            sel.appendChild(empty);
+        } else {
+            active.forEach(function (p) {
+                var opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.name + ' - ' + dnSubMoney(p.price, p.currency) + ' / mes';
+                sel.appendChild(opt);
+            });
+            if (current && Array.prototype.some.call(sel.options, function (o) { return o.value === String(current); })) {
+                sel.value = current;
+            }
+        }
+        dnSubUpdateButton();
+    }
+
+    function dnSubUpdateButton() {
+        var btn = document.getElementById('dn-subscribe-btn');
+        if (!btn) return;
+        var ok = !!document.getElementById('dn-sub-user').value && !!document.getElementById('dn-sub-plan').value;
+        btn.disabled = !ok;
+        btn.style.opacity = ok ? '1' : '.55';
+        btn.style.cursor = ok ? 'pointer' : 'not-allowed';
+    }
+
+    function dnSubSearch() {
+        var input = document.getElementById('dn-sub-search');
+        if (dnSubTimer) clearTimeout(dnSubTimer);
+        dnSubTimer = setTimeout(function () {
+            var q = input.value.trim();
+            document.getElementById('dn-sub-user').value = '';
+            dnSubPicked = null;
+            dnSubUpdateButton();
+            if (q.length < 2) { dnSubHide(); return; }
+            dnFetch('/admin/billing/providers/search?q=' + encodeURIComponent(q)).then(function (r) {
+                if (input.value.trim() !== q) return;
+                dnSubRender((r.ok && r.data.success && r.data.data) ? r.data.data : []);
+            });
+        }, 300);
+    }
+
+    function dnSubRender(list) {
+        var box = document.getElementById('dn-sub-results');
+        box.innerHTML = '';
+        if (!list.length) {
+            box.style.display = 'none';
+            return;
+        }
+        list.forEach(function (u) {
+            var row = document.createElement('button');
+            row.type = 'button';
+            row.style.cssText = 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:none;border-bottom:1px solid #f1f5f9;padding:8px 10px;cursor:pointer;font-size:12.5px;';
+            row.onmouseover = function () { row.style.background = '#fff7ed'; };
+            row.onmouseout = function () { row.style.background = '#fff'; };
+            var avatar = document.createElement('span');
+            avatar.style.cssText = 'width:30px;height:30px;flex:none;border-radius:50%;background:#0c2a4d;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;';
+            avatar.textContent = dnSubInitials(u.name);
+            var main = document.createElement('span');
+            main.style.cssText = 'min-width:0;flex:1;';
+            var nm = document.createElement('div');
+            nm.style.cssText = 'font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            nm.textContent = u.name || ('Usuario #' + u.id);
+            var em = document.createElement('div');
+            em.style.cssText = 'color:#64748b;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            em.textContent = (u.email || 'sin correo') + (u.business_name ? ' · ' + u.business_name : '');
+            main.appendChild(nm);
+            main.appendChild(em);
+            var badge = document.createElement('span');
+            badge.style.cssText = 'flex:none;font-size:10.5px;font-weight:700;color:#6b7280;background:#f1f5f9;border-radius:9999px;padding:2px 8px;';
+            badge.textContent = 'ID: ' + u.id;
+            row.appendChild(avatar);
+            row.appendChild(main);
+            row.appendChild(badge);
+            row.onclick = function () { dnSubPick(u); };
+            box.appendChild(row);
+        });
+        box.style.display = 'block';
+    }
+
+    function dnSubPick(u) {
+        document.getElementById('dn-sub-search').value = (u.name || '') + (u.email ? ' (' + u.email + ')' : '');
+        document.getElementById('dn-sub-user').value = u.id;
+        dnSubPicked = u.id;
+        dnSubHide();
+        dnSubUpdateButton();
+    }
+
+    function dnSubHide() {
+        var box = document.getElementById('dn-sub-results');
+        if (box) box.style.display = 'none';
+    }
+
+    function dnGoCreateProvider() {
+        if (typeof showDashSection === 'function') showDashSection('usuarios');
+        else window.location.href = window.APP_BASE + '/?section=usuarios';
+    }
+
+    document.addEventListener('click', function (e) {
+        var wrap = document.getElementById('dn-sub-wrap');
+        var box = document.getElementById('dn-sub-results');
+        if (box && box.style.display === 'block' && wrap && !wrap.contains(e.target)) dnSubHide();
+    });
 
     async function dnSavePlan() {
         var body = {
@@ -15429,10 +15558,14 @@
     }
 
     async function dnSubscribe() {
-        var body = {
-            user_id: parseInt(document.getElementById('dn-sub-user').value, 10),
-            plan_id: parseInt(document.getElementById('dn-sub-plan').value, 10)
-        };
+        var userId = parseInt(document.getElementById('dn-sub-user').value, 10);
+        var planSelect = document.getElementById('dn-sub-plan');
+        var planId = planSelect ? parseInt(planSelect.value, 10) : NaN;
+        if (!userId || !planId) {
+            dnMsg('Elegí un prestador del listado y un plan.', false);
+            return;
+        }
+        var body = { user_id: userId, plan_id: planId };
         var r = await dnFetch('/admin/billing/subscribe', { method: 'POST', headers: dnCsrf(), body: JSON.stringify(body) });
         dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Suscripto.' : 'Error.'), !!(r.ok && r.data && r.data.success));
         if (r.ok) dnLoadInvoices();

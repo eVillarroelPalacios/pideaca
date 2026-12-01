@@ -484,6 +484,52 @@ class AdminBillingController extends Controller
         ]);
     }
 
+    /**
+     * Buscador de prestadores del Hogar para el autocomplete de
+     * "Suscribir prestador". Solo Admin, liviano (top 8) y filtrado por
+     * nombre, email o telefono. Sin DNI/foto: esos datos no existen.
+     */
+    public function searchProviders(Request $request)
+    {
+        if ($denied = $this->deny()) {
+            return $denied;
+        }
+
+        $q = trim((string) $request->query('q', ''));
+
+        if (mb_strlen($q) < 2) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $like = '%'.$q.'%';
+
+        $users = User::query()
+            ->whereHas('typeUser', fn ($t) => $t->where('description', 'Prestador'))
+            ->whereHas('provider.subgroups.group', fn ($g) => $g->whereRaw('LOWER(description) LIKE ?', ['servicios del hogar%']))
+            ->where(fn ($w) => $w
+                ->where('name', 'like', $like)
+                ->orWhere('email', 'like', $like)
+                ->orWhere('phone', 'like', $like))
+            ->with(['provider:id,user_id,business_name', 'provider.subgroups.group'])
+            ->orderBy('name')
+            ->limit(8)
+            ->get()
+            ->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+                'phone' => $u->phone,
+                'business_name' => $u->provider->business_name ?? null,
+                'rubros' => $u->provider
+                    ? $u->provider->subgroups->map(fn ($s) => $s->description)->filter()->take(2)->values()->all()
+                    : [],
+            ])
+            ->values()
+            ->all();
+
+        return response()->json(['success' => true, 'data' => $users]);
+    }
+
     public function storePlan(Request $request)
     {
         if ($denied = $this->deny()) {

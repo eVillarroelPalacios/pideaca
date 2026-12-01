@@ -157,10 +157,18 @@
         <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="dnSavePlan()" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar plan</button></div>
         <h4 style="font-size:14px;color:#0f172a;margin:18px 0 10px;">Suscribir prestador</h4>
         <div class="profile-field-grid">
-            <div><label class="field-label">ID usuario</label><input type="number" id="dn-sub-user" class="field-input" /></div>
-            <div><label class="field-label">ID plan</label><input type="number" id="dn-sub-plan" class="field-input" /></div>
+            <div style="position:relative;" id="dn-sub-wrap">
+                <label class="field-label" for="dn-sub-search">Buscar prestador</label>
+                <input type="text" id="dn-sub-search" class="field-input" placeholder="Buscar por nombre, email o teléfono…" autocomplete="off" oninput="dnSubSearch()" onkeydown="if(event.key==='Escape'){dnSubHide();}" />
+                <input type="hidden" id="dn-sub-user" value="" />
+                <div id="dn-sub-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid #d1d5db;border-radius:4px;margin-top:4px;box-shadow:0 8px 24px rgba(15,23,42,.12);max-height:240px;overflow-y:auto;"></div>
+            </div>
+            <div><label class="field-label" for="dn-sub-plan">Seleccionar plan</label><select id="dn-sub-plan" class="field-input" onchange="dnSubUpdateButton()"><option value="">Cargando planes…</option></select></div>
         </div>
-        <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="dnSubscribe()" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Suscribir</button></div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center;">
+            <button type="button" onclick="dnGoCreateProvider()" title="Crear nuevo prestador" aria-label="Crear nuevo prestador" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">+ Crear nuevo prestador</button>
+            <button type="button" id="dn-subscribe-btn" onclick="dnSubscribe()" disabled title="Suscribir prestador" aria-label="Suscribir prestador" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;opacity:.55;">Suscribir prestador</button>
+        </div>
     </div>
 
     <div class="dn-panel" data-dnpanel="facturas" style="display:none;">
