@@ -75,9 +75,10 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     steps: [
       'Backoffice de pagos: comisiones, liquidaciones y cobros.',
       'Verificá los cobros pendientes de acreditación.',
+      'Planes Hogar: creá planes, suscribí prestadores y marcá facturas como pagadas.',
       'Emití liquidaciones a comercios y repartidores.',
     ],
-    tip: 'Solo administradores: todo queda auditado.',
+    tip: 'En la web tenés el flujo completo (búsqueda por país y lista de suscriptos).',
   },
   'mi-dinero': {
     title: 'Mi Dinero',
@@ -214,6 +215,7 @@ export const HELP_FAQ: { q: string; a: string }[] = [
   { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos. Si no avanza, escribí por Consultas.' },
   { q: '¿Cómo cobro lo que gané?', a: 'En Billetera pedí el retiro a tu cuenta cargada. Verificá CBU/alias antes.' },
   { q: 'No me llegan pedidos (repartidor)', a: 'Verificá: vehículo configurado, zona con comercios y estado EN LÍNEA.' },
+  { q: '¿Dónde veo mis facturas del plan Hogar?', a: 'En Mi cuenta → Mis Pagos: tu plan, el estado de tu cuenta y cada factura con su vencimiento.' },
   { q: '¿Por qué no puedo pedir una urgencia a un prestador?', a: 'El botón de urgencia solo se prende dentro de su horario de atención. Fuera de horario pedí cita o presupuesto.' },
   { q: '¿Qué es el PIN de entrega?', a: 'Un código de 4 dígitos que solo ves vos en Mis Pedidos. El repartidor te lo pide para confirmar la entrega; si lo olvidaste, generá uno nuevo desde el pedido.' },
   { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte a tu Mercado Pago.' },

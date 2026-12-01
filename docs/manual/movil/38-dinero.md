@@ -12,8 +12,10 @@ la ventana web Dinero, con las mismas reglas del servidor.
 ## Cómo se usa
 
 1. Crear la regla de comisión por módulo (Mercado, Hogar, etc.).
-2. Gestionar liquidaciones y verificar cobros pendientes.
-3. Revisar retiros de repartidores y conciliar movimientos.
+2. Gestionar planes Hogar, suscripciones y facturas (versión básica:
+   el flujo completo con buscador por país vive en la web).
+3. Gestionar liquidaciones y verificar cobros pendientes.
+4. Revisar retiros de repartidores y conciliar movimientos.
 
 ## Referencia técnica
 

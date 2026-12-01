@@ -5,9 +5,9 @@
 ## Qué es
 
 La ficha personal del usuario con sidebar por rol: datos del negocio,
-horarios, servicios, publicidad, categorías, dirección, usuarios,
-contraseñas y billetera. Arranca en el panel que corresponde a su rol
-(negocio, dirección, vehículo o cuenta).
+horarios, servicios, promociones, pagos, publicidad, categorías,
+dirección, usuarios, contraseñas y billetera. Arranca en el panel que
+corresponde a su rol (negocio, dirección, vehículo o cuenta).
 
 ## Cómo se usa
 
@@ -23,7 +23,7 @@ contraseñas y billetera. Arranca en el panel que corresponde a su rol
 5. El panel **Mis Pagos** (solo prestador de Hogar titular) muestra el
    plan vigente, el estado de la cuenta (al día / deuda) y las facturas
    con su detalle; es de solo lectura.
-5. El panel **Billetera** trae además la tarjeta **Cobros directos con
+6. El panel **Billetera** trae además la tarjeta **Cobros directos con
    Mercado Pago** (solo si el usuario tiene vidriera): conecta la cuenta
    para el split automático, que descuenta solo la comisión.
 

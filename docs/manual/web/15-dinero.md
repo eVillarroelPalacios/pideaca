@@ -13,11 +13,19 @@ conciliación, planes y facturas.
 1. **Comisiones**: se define % y mínimo por módulo, país y moneda
    (vacío = todos). Rige para cobros futuros; lo ya cobrado conserva su
    foto. **Guardar regla** la deja activa (o no).
-2. El resto de las solapas (Matriz, Liquidaciones, Cobros, Efectivo,
-   Conciliación, Planes, Facturas) liquidan y concilian el dinero de
+2. **Planes Hogar**: se crean con nombre, moneda (ARS/EUR), precio,
+   período y gracia. Para suscribir: pestaña de país (Argentina/España),
+   buscar al prestador del Hogar por nombre/email/teléfono, elegir plan
+   y **Suscribir**. La lista **Prestadores suscriptos** filtra por país,
+   plan y estado; **Dar de baja** cancela (no borra) y deja de facturar
+   períodos nuevos. Un prestador con plan activo no aparece en el
+   buscador: para cambiarlo de plan, dalo de baja y suscribilo al nuevo.
+3. El resto de las solapas (Matriz, Liquidaciones, Cobros, Efectivo,
+   Conciliación, Facturas) liquidan y concilian el dinero de
    comercios, repartidores y suscripciones.
-3. Los comercios y repartidores ven su parte en **Billeteras por país**
-   y piden **Retiros** con comprobante.
+4. Los comercios y repartidores ven su parte en **Billeteras por país**
+   y piden **Retiros** con comprobante; los prestadores del Hogar ven
+   su plan, deuda y facturas en **Mi Perfil → Mis Pagos**.
 
 ## Detrás de escena (referencia técnica)
 
