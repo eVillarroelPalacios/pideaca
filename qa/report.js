@@ -54,6 +54,27 @@ try {
   }
 } catch { /* puerta aun no corrida en esta maquina */ }
 
+// App movil: tsc (puerta fail-fast) + eslint (informativo: hay errores
+// preexistentes en archivos no tocados, se reportan sin frenar).
+let tscState = 'no corrido';
+try {
+  tscState = fs.readFileSync(path.join(LOGS, 'tsc.status'), 'utf-8').trim().toUpperCase() === 'OK'
+    ? 'OK'
+    : 'ROJO';
+} catch { /* sin corrida */ }
+let lintSummary = 'no corrido';
+try {
+  const lint = fs.readFileSync(path.join(LOGS, 'lint.log'), 'utf-8');
+  const m = lint.match(/(\d+)\s+problems?\s*\((\d+)\s+errors?,?\s*(\d+)\s+warnings?\)/i);
+  if (m) {
+    lintSummary = `${m[1]} issues (${m[2]} errores, ${m[3]} warnings)`;
+  } else if (lint.trim() === '') {
+    lintSummary = 'OK (sin issues)';
+  } else {
+    lintSummary = 'ver lint.log';
+  }
+} catch { /* sin corrida */ }
+
 const dot = (ok) => ok
   ? '<span style="color:#16a34a">●</span>'
   : '<span style="color:#dc2626">●</span>';
@@ -73,6 +94,8 @@ ${beFailList.map((t) => `<tr><td>${t}</td><td>ROJO</td></tr>`).join('') || '<tr>
 </table>
 
 <h2>Puerta PIN + disputas: ${pinTotal ? `${pinTotal - pinFailed}/${pinTotal} OK` : 'no corrida'}</h2>
+
+<h2>App móvil (tsc + lint): tsc ${tscState} · eslint: ${lintSummary}</h2>
 
 <h2>Navegador (barrido humo): ${smokeOk}/${smokeRows.length} ventanas OK</h2>
 <table><tr><th></th><th>Ventana</th><th>Detalle</th></tr>

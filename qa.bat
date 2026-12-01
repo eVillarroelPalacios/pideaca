@@ -10,9 +10,9 @@ if exist qa\logs\.lock (
   exit /b 1
 )
 echo running > qa\logs\.lock
-echo [1/4] Tests backend...
+echo [1/5] Tests backend...
 C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --log-junit qa/logs/junit.xml > qa/logs/phpunit.log 2>&1
-echo [2/4] Tests PIN + disputas...
+echo [2/5] Tests PIN + disputas...
 C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --filter OrderDisputePinTest --log-junit qa/logs/junit-pin.xml > qa/logs/phpunit-pin.log 2>&1
 if errorlevel 1 (
   echo La puerta PIN + disputas quedo en ROJO. Revisa qa/logs/phpunit-pin.log.
@@ -20,10 +20,22 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo [3/4] Barrido humo del navegador...
-cd qa
+echo [3/5] App movil (tipos + lint)...
+cd mobile
+call npx tsc --noEmit > ..\qa\logs\tsc.log 2>&1
+if errorlevel 1 (
+  echo La puerta movil (tsc) quedo en ROJO. Revisa qa/logs/tsc.log.
+  cd ..
+  del qa\logs\.lock
+  pause
+  exit /b 1
+)
+echo OK > ..\qa\logs\tsc.status
+call npx expo lint > ..\qa\logs\lint.log 2>&1
+echo [4/5] Barrido humo del navegador...
+cd ..\qa
 call npx playwright test > logs/smoke.log 2>&1
-echo [4/4] Reporte...
+echo [5/5] Reporte...
 node report.js
 del ..\qa\logs\.lock
 start logs/report.html
