@@ -15567,12 +15567,6 @@
         if (box) box.style.display = 'none';
     }
 
-    function dnGoCreateProvider() {
-        try { sessionStorage.setItem('dnProviderCountry', dnSubCountry); } catch (e) {}
-        if (typeof showDashSection === 'function') showDashSection('usuarios');
-        else window.location.href = window.APP_BASE + '/?section=usuarios';
-    }
-
     document.addEventListener('click', function (e) {
         var wrap = document.getElementById('dn-sub-wrap');
         var box = document.getElementById('dn-sub-results');

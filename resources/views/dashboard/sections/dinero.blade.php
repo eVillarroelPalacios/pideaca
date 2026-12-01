@@ -170,7 +170,6 @@
             <div><label class="field-label" for="dn-sub-plan">Seleccionar plan</label><select id="dn-sub-plan" class="field-input" onchange="dnSubUpdateButton()"><option value="">Cargando planes…</option></select></div>
         </div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center;">
-            <button type="button" onclick="dnGoCreateProvider()" title="Crear nuevo prestador" aria-label="Crear nuevo prestador" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">+ Crear nuevo prestador</button>
             <button type="button" id="dn-subscribe-btn" onclick="dnSubscribe()" disabled title="Suscribir prestador" aria-label="Suscribir prestador" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;opacity:.55;">Suscribir prestador</button>
         </div>
     </div>
