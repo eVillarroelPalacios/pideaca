@@ -243,6 +243,7 @@ Route::prefix('admin/billing')->name('admin.billing.')->group(function () {
     Route::get('/invoices', [AdminBillingController::class, 'invoices'])->name('invoices.index');
     Route::post('/invoices/{invoice}/pay', [AdminBillingController::class, 'payInvoice'])->name('invoices.pay');
     Route::post('/subscribe', [AdminBillingController::class, 'subscribe'])->name('subscribe');
+    Route::post('/subscriptions/{subscription}/cancel', [AdminBillingController::class, 'cancelSubscription'])->name('subscriptions.cancel');
     Route::get('/charges', [AdminBillingController::class, 'charges'])->name('charges.index');
     Route::post('/charges', [AdminBillingController::class, 'registerCharge'])->name('charges.store');
     Route::post('/charges/{charge}/verify', [AdminBillingController::class, 'verifyCharge'])->name('charges.verify');

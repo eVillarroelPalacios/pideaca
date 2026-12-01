@@ -76,6 +76,29 @@ class MembershipService
      * Paga una factura. Si el usuario estaba suspendido por mora y no le
      * quedan impagas, se reactiva solo.
      */
+    /**
+     * Da de baja una suscripcion: deja de facturar periodos nuevos.
+     * Las facturas ya emitidas quedan intactas (se siguen cobrando).
+     * Idempotente: si ya estaba cancelada no hace nada.
+     */
+    public function cancelSubscription(MembershipSubscription $subscription): MembershipSubscription
+    {
+        return DB::transaction(function () use ($subscription) {
+            $locked = MembershipSubscription::whereKey($subscription->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === MembershipSubscription::STATUS_CANCELLED) {
+                return $locked;
+            }
+
+            $locked->update([
+                'status' => MembershipSubscription::STATUS_CANCELLED,
+                'cancelled_at' => now(),
+            ]);
+
+            return $locked->fresh();
+        });
+    }
+
     public function payInvoice(MembershipInvoice $invoice, ?string $reference = null): MembershipInvoice
     {
         return DB::transaction(function () use ($invoice, $reference) {

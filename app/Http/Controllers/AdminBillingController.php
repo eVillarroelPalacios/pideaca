@@ -498,6 +498,7 @@ class AdminBillingController extends Controller
             'plan_id' => ['nullable', 'integer', 'exists:membership_plans,id'],
             'status' => ['nullable', 'string', 'in:active,cancelled'],
             'country' => ['nullable', 'string', 'in:AR,ES'],
+            'user_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
 
         $query = MembershipSubscription::with([
@@ -515,6 +516,10 @@ class AdminBillingController extends Controller
 
         if (! empty($data['country'])) {
             $query->whereHas('user.primaryAddress.country', fn ($c) => $c->where('iso_code', $data['country']));
+        }
+
+        if (! empty($data['user_id'])) {
+            $query->where('user_id', (int) $data['user_id']);
         }
 
         return response()->json([
@@ -710,5 +715,18 @@ class AdminBillingController extends Controller
             'message' => 'Suscripción creada con su primera factura.',
             'invoice' => $invoice->load('user:id,name,email'),
         ], 201);
+    }
+
+    public function cancelSubscription(MembershipSubscription $subscription, MembershipService $membership)
+    {
+        if ($denied = $this->deny()) {
+            return $denied;
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Suscripción dada de baja. No se facturarán más períodos.',
+            'subscription' => $membership->cancelSubscription($subscription),
+        ]);
     }
 }

@@ -15528,11 +15528,11 @@
         try {
             r = await dnFetch('/admin/billing/subscriptions' + (params.length ? '?' + params.join('&') : ''));
         } catch (e) {
-            body.innerHTML = '<tr><td colspan="5" style="padding:8px;border:1px solid #e2e8f0;color:#b91c1d;">Error de conexión. <button type="button" onclick="dnLoadSubscriptions()" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;">Reintentar</button></td></tr>';
+            body.innerHTML = '<tr><td colspan="6" style="padding:8px;border:1px solid #e2e8f0;color:#b91c1d;">Error de conexión. <button type="button" onclick="dnLoadSubscriptions()" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;">Reintentar</button></td></tr>';
             return;
         }
         if (!r.ok || !r.data.success || !r.data.data.length) {
-            body.innerHTML = '<tr><td colspan="5" style="padding:8px;border:1px solid #e2e8f0;color:#64748b;">Todavía no hay prestadores suscriptos.</td></tr>';
+            body.innerHTML = '<tr><td colspan="6" style="padding:8px;border:1px solid #e2e8f0;color:#64748b;">Todavía no hay prestadores suscriptos.</td></tr>';
             return;
         }
         body.innerHTML = '';
@@ -15544,22 +15544,35 @@
                 who,
                 (s.plan && s.plan.name) || ('#' + s.membership_plan_id),
                 (s.plan && s.plan.price !== undefined) ? dnSubMoney(s.plan.price, s.plan.currency) : '—',
-                String(s.started_at || '').slice(0, 10).split('-').reverse().join('/') || '—',
-                s.status === 'active' ? 'Activa' : 'Cancelada'
+                String(s.started_at || '').slice(0, 10).split('-').reverse().join('/') || '—'
             ];
-            cells.forEach(function (text, i) {
+            cells.forEach(function (text) {
                 var td = document.createElement('td');
                 td.style.cssText = 'padding:8px;border:1px solid #e2e8f0;';
-                if (i === 4) {
-                    var pill = document.createElement('span');
-                    pill.style.cssText = 'font-size:11px;font-weight:700;padding:2px 8px;border-radius:9999px;background:' + (s.status === 'active' ? '#ecfdf5;color:#047857' : '#f1f5f9;color:#64748b');
-                    pill.textContent = text;
-                    td.appendChild(pill);
-                } else {
-                    td.textContent = text;
-                }
+                td.textContent = text;
                 tr.appendChild(td);
             });
+            var tdState = document.createElement('td');
+            tdState.style.cssText = 'padding:8px;border:1px solid #e2e8f0;';
+            var pill = document.createElement('span');
+            pill.style.cssText = 'font-size:11px;font-weight:700;padding:2px 8px;border-radius:9999px;background:' + (s.status === 'active' ? '#ecfdf5;color:#047857' : '#f1f5f9;color:#64748b');
+            pill.textContent = s.status === 'active' ? 'Activa' : 'Cancelada';
+            tdState.appendChild(pill);
+            tr.appendChild(tdState);
+            var tdAct = document.createElement('td');
+            tdAct.style.cssText = 'padding:8px;border:1px solid #e2e8f0;';
+            if (s.status === 'active') {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = 'Dar de baja';
+                btn.setAttribute('aria-label', 'Dar de baja la suscripción');
+                btn.style.cssText = 'background:#fff;color:#b91c1c;border:1px solid #fecaca;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;';
+                btn.onclick = (function (id) { return function () { dnSubCancel(id); }; })(s.id);
+                tdAct.appendChild(btn);
+            } else {
+                tdAct.textContent = '—';
+            }
+            tr.appendChild(tdAct);
             body.appendChild(tr);
         });
     }
@@ -15633,6 +15646,32 @@
         dnSubPicked = u.id;
         dnSubHide();
         dnSubUpdateButton();
+        dnSubCurrentNote();
+    }
+
+    async function dnSubCurrentNote() {
+        var box = document.getElementById('dn-sub-current');
+        if (!box) return;
+        box.style.display = 'none';
+        box.textContent = '';
+        if (!dnSubPicked) return;
+        try {
+            var r = await dnFetch('/admin/billing/subscriptions?user_id=' + dnSubPicked + '&status=active');
+            var found = (r.ok && r.data.success && r.data.data && r.data.data[0]) ? r.data.data[0] : null;
+            if (found) {
+                var planSel = document.getElementById('dn-sub-plan');
+                var planName = planSel && planSel.selectedIndex >= 0 ? planSel.options[planSel.selectedIndex].text : '';
+                box.textContent = 'Actualmente en "' + ((found.plan && found.plan.name) || ('plan #' + found.membership_plan_id)) + '". Al suscribir se cambia a "' + planName + '".';
+                box.style.display = 'block';
+            }
+        } catch (e) { /* silencio: es solo un aviso */ }
+    }
+
+    async function dnSubCancel(id) {
+        if (!confirm('¿Dar de baja esta suscripción? Deja de facturar períodos nuevos; las facturas emitidas se mantienen.')) return;
+        var r = await dnFetch('/admin/billing/subscriptions/' + id + '/cancel', { method: 'POST', headers: dnCsrf() });
+        dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Dada de baja.' : 'Error.'), !!(r.ok && r.data && r.data.success));
+        if (r.ok) dnLoadSubscriptions();
     }
 
     function dnSubHide() {

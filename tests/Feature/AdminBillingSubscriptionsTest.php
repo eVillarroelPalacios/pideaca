@@ -151,4 +151,83 @@ class AdminBillingSubscriptionsTest extends TestCase
         $this->actingAs($admin)->getJson('/admin/billing/subscriptions?country=XX')
             ->assertStatus(422);
     }
+
+    public function test_dar_de_baja_cancela_sin_borrar(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+        $plan = $this->makePlan();
+        $user = $this->makeUser('Prestador', 'Baja', 'baja@example.com');
+
+        $sub = \App\Models\MembershipSubscription::create([
+            'user_id' => $user->id, 'membership_plan_id' => $plan->id,
+            'status' => \App\Models\MembershipSubscription::STATUS_ACTIVE,
+            'started_at' => now(),
+        ]);
+
+        $this->actingAs($this->makeUser('Prestador', 'Otro', 'otro@example.com'))
+            ->postJson("/admin/billing/subscriptions/{$sub->id}/cancel")
+            ->assertStatus(403);
+
+        $this->actingAs($admin)
+            ->postJson("/admin/billing/subscriptions/{$sub->id}/cancel")
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $fresh = $sub->fresh();
+        $this->assertSame(\App\Models\MembershipSubscription::STATUS_CANCELLED, $fresh->status);
+        $this->assertNotNull($fresh->cancelled_at);
+
+        // Idempotente.
+        $this->actingAs($admin)->postJson("/admin/billing/subscriptions/{$sub->id}/cancel")
+            ->assertOk();
+
+        // Ya no sale en activas, sigue en todas.
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions?status=active')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_cambiar_de_plan_migra_la_suscripcion(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+        $planA = $this->makePlan('Plan A');
+        $planB = $this->makePlan('Plan B');
+        $user = $this->makeUser('Prestador', 'Cambio', 'cambio@example.com');
+
+        $this->actingAs($admin)->postJson('/admin/billing/subscribe', [
+            'user_id' => $user->id, 'plan_id' => $planA->id,
+        ])->assertCreated();
+
+        $this->actingAs($admin)->postJson('/admin/billing/subscribe', [
+            'user_id' => $user->id, 'plan_id' => $planB->id,
+        ])->assertCreated();
+
+        // Una sola suscripcion, ahora en el plan B.
+        $this->assertSame(1, \App\Models\MembershipSubscription::where('user_id', $user->id)->count());
+        $this->assertSame($planB->id, (int) \App\Models\MembershipSubscription::where('user_id', $user->id)->first()->membership_plan_id);
+    }
+
+    public function test_filtra_por_usuario(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+        $plan = $this->makePlan();
+        $u1 = $this->makeUser('Prestador', 'Uno', 'uno@example.com');
+        $u2 = $this->makeUser('Prestador', 'Dos', 'dos@example.com');
+
+        foreach ([$u1, $u2] as $u) {
+            \App\Models\MembershipSubscription::create([
+                'user_id' => $u->id, 'membership_plan_id' => $plan->id,
+                'status' => \App\Models\MembershipSubscription::STATUS_ACTIVE,
+                'started_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions?user_id='.$u1->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.user.name', 'Uno');
+    }
 }
