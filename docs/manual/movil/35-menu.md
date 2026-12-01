@@ -18,7 +18,7 @@ calle, número, piso, código postal).
 2. En Mi Perfil se completa la dirección para presupuestos y envíos.
 3. El prestador de Hogar titular gestiona **Mis Promociones**
    (descuentos % o monto, a qué aplica y vigencia) que se muestran en
-   su tarjeta.
+   su tarjeta, y consulta **Mis Pagos** (plan, deuda y facturas).
 4. Cada fila del menú lleva a su pantalla con navegación interna.
 
 ## Referencia técnica

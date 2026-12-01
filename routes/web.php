@@ -29,6 +29,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ProviderDispatchController;
+use App\Http\Controllers\ProviderMembershipController;
 use App\Http\Controllers\ProviderPromoController;
 use App\Http\Controllers\ProviderServiceController;
 use App\Http\Controllers\RecipeController;
@@ -357,6 +358,9 @@ Route::get('/api/v1/provider/promos', [ProviderPromoController::class, 'index'])
 Route::post('/api/v1/provider/promos', [ProviderPromoController::class, 'store'])->name('api.provider.promos.store');
 Route::put('/api/v1/provider/promos/{promo}', [ProviderPromoController::class, 'update'])->name('api.provider.promos.update');
 Route::delete('/api/v1/provider/promos/{promo}', [ProviderPromoController::class, 'destroy'])->name('api.provider.promos.destroy');
+
+// Mis pagos del prestador del Hogar (solo lectura: plan, estado y facturas).
+Route::get('/api/v1/provider/membership', [ProviderMembershipController::class, 'show'])->name('api.provider.membership.show');
 
 // Variantes (Individual / Grande / Familiar): el precio que paga el cliente
 Route::post('/api/v1/provider/products/{product}/variants', [VariantController::class, 'store'])->name('api.provider.variants.store');

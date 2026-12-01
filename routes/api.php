@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\ProviderDispatchController;
 use App\Http\Controllers\Api\V1\ProviderFinancialHealthController;
 use App\Http\Controllers\Api\V1\ProviderInventoryController;
 use App\Http\Controllers\Api\V1\ProviderMarketingController;
+use App\Http\Controllers\Api\V1\ProviderMembershipController;
 use App\Http\Controllers\Api\V1\ProviderOptionController;
 use App\Http\Controllers\Api\V1\ProviderOrdersController;
 use App\Http\Controllers\Api\V1\ProviderPromoController;
@@ -458,6 +459,10 @@ Route::prefix('mobile/v1')->group(function () {
                 Route::put('/{promo}', [ProviderPromoController::class, 'update']);
                 Route::delete('/{promo}', [ProviderPromoController::class, 'destroy']);
             });
+
+            // Mis pagos: plan, estado de cuenta y facturas (solo lectura).
+            Route::get('/membership', [ProviderMembershipController::class, 'show'])
+                ->middleware('throttle:30,1');
 
             // Retencion: campañas automaticas de fidelizacion del comercio.
             Route::prefix('marketing')->group(function () {

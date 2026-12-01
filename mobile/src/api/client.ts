@@ -99,6 +99,7 @@ import type {
   ProviderMarketingRulePayload,
   ProviderMarketingRuleResponse,
   ProviderMarketingRulesResponse,
+  ProviderMembershipResponse,
   ProviderOrdersResponse,
   ProviderPayload,
   ProviderPromo,
@@ -1640,6 +1641,10 @@ export const api = {
     return request<{ success: boolean; message: string }>(`/provider/promos/${id}`, {
       method: 'DELETE',
     });
+  },
+
+  providerMembership(): Promise<ProviderMembershipResponse> {
+    return request<ProviderMembershipResponse>('/provider/membership');
   },
 
   providerWithdrawals(): Promise<ProviderWithdrawalsResponse> {

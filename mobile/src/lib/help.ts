@@ -17,7 +17,7 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     steps: [
       'Completá tu dirección (país, provincia, calle y número).',
       'Verificá que tu correo y teléfono estén bien.',
-      'Como prestador de Hogar titular, en Mis Promociones creá tus descuentos.',
+      'Como prestador de Hogar titular, en Mis Promociones creá tus descuentos y en Mis Pagos ves tu plan y tus facturas.',
       'Desde AcountSidebar cambiás de sección o de cuenta.',
       'Si sos cliente, empezá por "¿Qué querés hacer hoy?".',
     ],

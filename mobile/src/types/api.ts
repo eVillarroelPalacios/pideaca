@@ -423,6 +423,43 @@ export type ProviderPromoPayload = {
   activa?: boolean;
 };
 
+export type ProviderMembershipSubscription = {
+  id: number;
+  status: string;
+  started_at: string | null;
+  cancelled_at: string | null;
+  plan: {
+    id: number;
+    name: string;
+    price: number;
+    currency: string;
+    billing_days: number;
+    grace_days: number;
+  } | null;
+};
+
+export type ProviderMembershipInvoice = {
+  id: number;
+  amount: number;
+  currency: string;
+  period_start: string | null;
+  period_end: string | null;
+  due_date: string | null;
+  status: string;
+  payment_reference: string | null;
+};
+
+export type ProviderMembershipResponse = {
+  success: boolean;
+  subscription: ProviderMembershipSubscription | null;
+  invoices: ProviderMembershipInvoice[];
+  account: {
+    status: 'ok' | 'pending' | 'overdue' | string;
+    debt: number;
+    suspended: boolean;
+  };
+};
+
 export type ProviderPromosResponse = {
   success: boolean;
   promos: ProviderPromo[];
@@ -1296,6 +1333,7 @@ export type ProfileFlags = {
   is_cliente: boolean;
   is_repartidor: boolean;
   can_configure_business: boolean;
+  can_see_membership: boolean;
   can_see_address: boolean;
   can_manage_users: boolean;
   can_see_trusted_drivers: boolean;

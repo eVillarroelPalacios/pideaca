@@ -349,6 +349,12 @@
                                 <span>Mis Promociones</span>
                             </a>
                             @endif
+                            @if($user->provider && !$esComercio)
+                            <a href="#" onclick="event.preventDefault();showProfilePanel('pagos')" class="sidebar-link" data-panel="pagos" id="sidebar-link-pagos">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+                                <span>Mis Pagos</span>
+                            </a>
+                            @endif
                             @if($user->provider && $esComercio)
                             <a href="#" onclick="event.preventDefault();showProfilePanel('repartidores')" class="sidebar-link" data-panel="repartidores" id="sidebar-link-repartidores">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 18h6l3-9h3l2 5h2"/><path d="M9 9h5"/><path d="M14 5h3"/></svg>
@@ -560,6 +566,19 @@
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
                                             </button>
                                         </div>
+                                    </div>
+                                </div>
+                                @endif
+
+                                @if($user->provider && !$esComercio)
+                                <div class="profile-panel" data-panel="pagos">
+                                    <div class="pcard">
+                                        <h3 class="pcard-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg> Mis Pagos</h3>
+                                        <p class="pcard-sub">Tu plan de membresía, el estado de tu cuenta y tus facturas. Para pagar coordiná con el equipo PideAca.</p>
+                                        <div id="payments-loading" style="text-align:center;padding:20px;color:#94a3b8;font-size:12px;">Cargando pagos…</div>
+                                        <div id="payments-empty" style="display:none;text-align:center;padding:24px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:1rem;">Todavía no tenés movimientos: cuando te suscribas a un plan van a aparecer acá.</div>
+                                        <div id="payments-summary" style="display:none;margin-bottom:12px;"></div>
+                                        <div id="payments-list" style="display:none;flex-direction:column;gap:10px;"></div>
                                     </div>
                                 </div>
                                 @endif

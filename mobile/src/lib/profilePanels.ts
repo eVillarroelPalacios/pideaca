@@ -13,6 +13,7 @@ export type PanelKey =
   | 'horarios'
   | 'servicios'
   | 'promociones'
+  | 'pagos'
   | 'repartidores'
   | 'retiros'
   | 'imagenes'
@@ -34,6 +35,7 @@ export const PANEL_META: ProfilePanel[] = [
   { key: 'horarios', label: 'Horarios de Atención', icon: '🕒' },
   { key: 'servicios', label: 'Mis Servicios', icon: '🧰' },
   { key: 'promociones', label: 'Mis Promociones', icon: '🎁' },
+  { key: 'pagos', label: 'Mis Pagos', icon: '🧾' },
   { key: 'repartidores', label: 'Repartidores de confianza', icon: '🛵' },
   { key: 'retiros', label: 'Retiros de repartidores', icon: '💸' },
   { key: 'imagenes', label: 'Publicidad', icon: '🖼️' },
@@ -100,6 +102,9 @@ export function visiblePanels(
     }
     if (panel.key === 'promociones') {
       return flags.can_manage_promos ?? flags.can_configure_business;
+    }
+    if (panel.key === 'pagos') {
+      return flags.can_see_membership ?? flags.can_configure_business;
     }
     if (panel.key === 'retiros') {
       return flags.can_see_withdrawals ?? flags.can_configure_business;

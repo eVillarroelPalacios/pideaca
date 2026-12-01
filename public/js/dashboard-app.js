@@ -13072,7 +13072,7 @@
         // Guard de paneles de negocio: el secundario no los ve ni los edita,
         // se lo lleva a su primera página autorizada. Con impersonación se
         // evalúa el rol de la cuenta administrada.
-        var panelesNegocio = ['negocio', 'horarios', 'servicios', 'promociones', 'repartidores', 'retiros', 'imagenes', 'categorias'];
+        var panelesNegocio = ['negocio', 'horarios', 'servicios', 'promociones', 'pagos', 'repartidores', 'retiros', 'imagenes', 'categorias'];
         if (!umManagedCanConfigureBusiness() && panelesNegocio.indexOf(key) !== -1) {
             if (firstAuthorizedSection && document.getElementById('dash-' + firstAuthorizedSection)) {
                 showDashSection(firstAuthorizedSection);
@@ -13128,6 +13128,7 @@
         if (key === 'retiros' && typeof pvWdLoad === 'function') pvWdLoad();
         if (key === 'imagenes' && typeof loadProviderImages === 'function') loadProviderImages();
         if (key === 'promociones') fdPromosLoad();
+        if (key === 'pagos') fdPaymentsLoad();
         setProfileSidebarActive(key);
         document.querySelectorAll('.profile-panel').forEach(function(p) {
             p.classList.toggle('active', p.dataset.panel === key);
@@ -13546,6 +13547,90 @@
                 fdPromosLoad();
             })
             .catch(function () { showMsg('promos-msg', 'Error de conexión.', false); });
+    }
+
+    // ---------- Mis Pagos (solo lectura: plan, estado y facturas) ----------
+
+    function fdPaymentsMoney(value, currency) {
+        var n = Number(value || 0);
+        return (currency || 'ARS') + ' ' + n.toLocaleString('es-AR', { maximumFractionDigits: 0 });
+    }
+
+    function fdPaymentsDate(iso) {
+        var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
+    }
+
+    function fdPaymentsStatusLabel(status) {
+        if (status === 'paid') return 'Pagada';
+        if (status === 'overdue') return 'Vencida';
+        if (status === 'pending') return 'Pendiente';
+        return status === 'cancelled' ? 'Cancelada' : String(status || '—');
+    }
+
+    function fdPaymentsLoad() {
+        var loading = document.getElementById('payments-loading');
+        var empty = document.getElementById('payments-empty');
+        var summary = document.getElementById('payments-summary');
+        var list = document.getElementById('payments-list');
+        if (!list) return;
+        if (loading) loading.style.display = 'block';
+        if (empty) empty.style.display = 'none';
+        if (summary) summary.style.display = 'none';
+        list.style.display = 'none';
+        list.innerHTML = '';
+
+        fetch(window.APP_BASE + '/api/v1/provider/membership', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (loading) loading.style.display = 'none';
+                if (!j || !j.success) {
+                    if (empty) { empty.textContent = 'No pudimos cargar tus pagos.'; empty.style.display = 'block'; }
+                    return;
+                }
+                var sub = j.subscription;
+                var invoices = j.invoices || [];
+                var account = j.account || { status: 'ok', debt: 0 };
+                if (!sub && !invoices.length) {
+                    if (empty) { empty.textContent = 'Todavía no tenés movimientos: cuando te suscribas a un plan van a aparecer acá.'; empty.style.display = 'block'; }
+                    return;
+                }
+                if (summary) {
+                    var stateText = account.status === 'overdue' ? 'Vencida' : (account.status === 'pending' ? 'Pendiente' : 'Al día');
+                    var stateColor = account.status === 'ok' ? '#047857' : '#b91c1d';
+                    var stateBg = account.status === 'ok' ? '#ecfdf5' : '#fef2f2';
+                    summary.innerHTML = '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">'
+                        + '<div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Plan actual</div>'
+                        + '<div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:2px;">' + escapeHtml((sub && sub.plan && sub.plan.name) || 'Sin plan') + '</div>'
+                        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">'
+                        + '<span style="font-size:12px;font-weight:700;padding:2px 10px;border-radius:9999px;background:' + stateBg + ';color:' + stateColor + ';">' + escapeHtml(stateText) + '</span>'
+                        + '<span style="font-size:12px;color:#64748b;">Deuda: <strong>' + escapeHtml(fdPaymentsMoney(account.debt, (sub && sub.plan && sub.plan.currency) || 'ARS')) + '</strong></span>'
+                        + '</div>'
+                        + '<div style="font-size:11.5px;color:#64748b;margin-top:6px;">Para pagar coordiná con el equipo PideAca.</div>'
+                        + '</div>';
+                    summary.style.display = 'block';
+                }
+                if (!invoices.length) {
+                    list.innerHTML = '<div style="font-size:12px;color:#64748b;">Sin facturas todavía.</div>';
+                } else {
+                    list.innerHTML = invoices.map(function (inv) {
+                        var st = inv.status || '';
+                        var paid = st === 'paid';
+                        return '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;">'
+                            + '<div style="min-width:0;flex:1;">'
+                            + '<div style="font-size:13px;font-weight:700;color:#0f172a;">Factura #' + Number(inv.id) + ' · ' + escapeHtml(fdPaymentsMoney(inv.amount, inv.currency)) + '</div>'
+                            + '<div style="font-size:11.5px;color:#64748b;">Período ' + escapeHtml(fdPaymentsDate(inv.period_start)) + ' → ' + escapeHtml(fdPaymentsDate(inv.period_end)) + ' · Vence ' + escapeHtml(fdPaymentsDate(inv.due_date)) + (inv.payment_reference ? ' · ' + escapeHtml(inv.payment_reference) : '') + '</div>'
+                            + '</div>'
+                            + '<span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:9999px;background:' + (paid ? '#ecfdf5;color:#047857' : (st === 'overdue' ? '#fef2f2;color:#b91c1d' : '#fffbeb;color:#92400e')) + ';">' + escapeHtml(fdPaymentsStatusLabel(st)) + '</span>'
+                            + '</div>';
+                    }).join('');
+                }
+                list.style.display = 'flex';
+            })
+            .catch(function () {
+                if (loading) loading.style.display = 'none';
+                if (empty) { empty.textContent = 'Error de conexión.'; empty.style.display = 'block'; }
+            });
     }
 
     // ---------- Tab 2: Horarios ----------

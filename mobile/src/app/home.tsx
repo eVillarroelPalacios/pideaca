@@ -38,6 +38,7 @@ import type {
   ProfileServiceRow,
   ProfileServiceTypesResponse,
   ProfileSubgroupsResponse,
+  ProviderMembershipResponse,
   ProviderPromo,
   ProviderWithdrawal,
   TrustedDriversResponse,
@@ -204,6 +205,26 @@ export default function HomeScreen() {
   const [promoDesde, setPromoDesde] = useState('');
   const [promoHasta, setPromoHasta] = useState('');
   const [savingPromo, setSavingPromo] = useState(false);
+
+  // Mis Pagos (solo lectura: plan, estado de cuenta y facturas).
+  const [membership, setMembership] = useState<ProviderMembershipResponse | null>(null);
+  const [membershipLoaded, setMembershipLoaded] = useState(false);
+  const [membershipBusy, setMembershipBusy] = useState(false);
+  const [membershipError, setMembershipError] = useState<string | null>(null);
+
+  async function loadMembership() {
+    setMembershipBusy(true);
+    setMembershipError(null);
+    try {
+      const response = await api.providerMembership();
+      setMembership(response);
+      setMembershipLoaded(true);
+    } catch (caught) {
+      setMembershipError(caught instanceof ApiError ? caught.message : 'No pudimos cargar tus pagos.');
+    } finally {
+      setMembershipBusy(false);
+    }
+  }
 
   async function loadPromos() {
     setPromosBusy(true);
@@ -1306,11 +1327,20 @@ export default function HomeScreen() {
   const readOnlyAddress = sharedAddress || !flags?.is_principal;
   const canConfigureBusiness = flags?.can_configure_business ?? false;
   const canManagePromos = flags?.can_manage_promos ?? canConfigureBusiness;
+  const canSeeMembership = flags?.can_see_membership ?? canConfigureBusiness;
 
   // Carga perezosa de Mis Promociones al abrir el panel.
   useEffect(() => {
     if (activePanel === 'promociones' && canManagePromos && !promosLoaded && !promosBusy) {
       void loadPromos();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePanel]);
+
+  // Carga perezosa de Mis Pagos al abrir el panel.
+  useEffect(() => {
+    if (activePanel === 'pagos' && canSeeMembership && !membershipLoaded && !membershipBusy) {
+      void loadMembership();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePanel]);
@@ -1634,6 +1664,72 @@ export default function HomeScreen() {
             <TextField label="Vigente desde (AAAA-MM-DD, opcional)" placeholder="2026-11-30" value={promoDesde} onChangeText={setPromoDesde} />
             <TextField label="Vigente hasta (AAAA-MM-DD, opcional)" placeholder="2026-12-31" value={promoHasta} onChangeText={setPromoHasta} />
             <PrimaryButton title="Guardar promoción" onPress={() => void savePromo()} loading={savingPromo} />
+          </View>
+        ) : null}
+
+        {activePanel === 'pagos' && canSeeMembership ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>🧾 Mis Pagos</Text>
+            <Text style={styles.cardSub}>Tu plan, el estado de tu cuenta y tus facturas. Para pagar coordiná con el equipo PideAca.</Text>
+            {membershipError ? <ErrorBanner message={membershipError} /> : null}
+            {!membershipLoaded && !membershipError ? (
+              <Text style={styles.emptyText}>Cargando pagos…</Text>
+            ) : null}
+            {membershipLoaded && membership ? (
+              <View>
+                <View style={[styles.serviceCard, { borderColor: colors.brand }]}>
+                  <Text style={styles.serviceName}>
+                    {membership.subscription?.plan?.name ?? 'Sin plan'}
+                  </Text>
+                  <Text style={styles.serviceDescription}>
+                    {membership.subscription?.plan
+                      ? `${money(membership.subscription.plan.price)} ${membership.subscription.plan.currency} / mes`
+                      : 'Cuando te suscribas a un plan va a aparecer acá.'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm, flexWrap: 'wrap' }}>
+                    <View style={[styles.statusBadge, membership.account.status === 'ok' && styles.statusBadgeOpen]}>
+                      <Text style={[styles.statusText, membership.account.status === 'ok' && styles.statusTextOpen]}>
+                        {membership.account.status === 'ok'
+                          ? '✓ Al día'
+                          : membership.account.status === 'pending'
+                            ? '⏳ Pendiente'
+                            : '⚠ Vencida'}
+                      </Text>
+                    </View>
+                    {membership.account.debt > 0 ? (
+                      <Text style={[styles.serviceDescription, { fontWeight: '700' }]}>
+                        Deuda: {money(membership.account.debt)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {membership.account.suspended ? (
+                    <Text style={[styles.serviceDescription, { color: colors.danger, fontWeight: '700', marginTop: spacing.sm }]}>
+                      Tu cuenta está suspendida por mora. Regularizá tu deuda para seguir operando.
+                    </Text>
+                  ) : null}
+                </View>
+                <Text style={[styles.cardTitle, { fontSize: 14, marginTop: spacing.md }]}>Facturas</Text>
+                {membership.invoices.length === 0 ? (
+                  <Text style={styles.emptyText}>Sin facturas todavía.</Text>
+                ) : (
+                  membership.invoices.map((inv) => (
+                    <View key={inv.id} style={styles.serviceCard}>
+                      <Text style={styles.serviceName}>
+                        Factura #{inv.id} · {money(inv.amount)} {inv.currency}
+                      </Text>
+                      <Text style={styles.serviceDescription}>
+                        Período {inv.period_start?.slice(0, 10) ?? '…'} → {inv.period_end?.slice(0, 10) ?? '…'}
+                        {' · '}Vence {inv.due_date?.slice(0, 10) ?? '…'}
+                        {inv.payment_reference ? ` · ${inv.payment_reference}` : ''}
+                      </Text>
+                      <Text style={[styles.serviceDescription, { fontWeight: '700', marginTop: 2 }]}>
+                        {inv.status === 'paid' ? '✓ Pagada' : inv.status === 'overdue' ? '⚠ Vencida' : inv.status === 'cancelled' ? 'Cancelada' : '⏳ Pendiente'}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -2288,8 +2384,14 @@ const styles = StyleSheet.create({
   statusBadge: {
     backgroundColor: colors.background,
   },
+  statusBadgeOpen: {
+    backgroundColor: colors.successSoft,
+  },
   statusText: {
     color: colors.muted,
+  },
+  statusTextOpen: {
+    color: colors.success,
   },
   principalBadge: {
     backgroundColor: colors.successSoft,

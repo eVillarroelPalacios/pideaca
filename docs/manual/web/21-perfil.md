@@ -20,6 +20,9 @@ contraseñas y billetera. Arranca en el panel que corresponde a su rol
    descuentos (% o monto, a qué aplica y vigencia) que se muestran
    solos en la tarjeta del prestador; sin promos vale el texto libre
    de Promoción en Datos del Negocio.
+5. El panel **Mis Pagos** (solo prestador de Hogar titular) muestra el
+   plan vigente, el estado de la cuenta (al día / deuda) y las facturas
+   con su detalle; es de solo lectura.
 5. El panel **Billetera** trae además la tarjeta **Cobros directos con
    Mercado Pago** (solo si el usuario tiene vidriera): conecta la cuenta
    para el split automático, que descuenta solo la comisión.
