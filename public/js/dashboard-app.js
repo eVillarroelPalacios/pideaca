@@ -15488,7 +15488,76 @@
                 sel.value = current;
             }
         }
+        dnFillSubsPlans(plans);
         dnSubUpdateButton();
+    }
+
+    function dnFillSubsPlans(plans) {
+        var sel = document.getElementById('dn-subs-plan');
+        if (!sel) return;
+        var current = sel.value;
+        sel.innerHTML = '';
+        var all = document.createElement('option');
+        all.value = '';
+        all.textContent = 'Todos';
+        sel.appendChild(all);
+        (plans || []).forEach(function (p) {
+            var opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.name + ' (' + (p.currency || '') + ')';
+            sel.appendChild(opt);
+        });
+        if (current && Array.prototype.some.call(sel.options, function (o) { return o.value === String(current); })) {
+            sel.value = current;
+        }
+    }
+
+    async function dnLoadSubscriptions() {
+        var body = document.getElementById('dn-subs-body');
+        if (!body) return;
+        var planSel = document.getElementById('dn-subs-plan');
+        var statusSel = document.getElementById('dn-subs-status');
+        var params = [];
+        if (planSel && planSel.value) params.push('plan_id=' + encodeURIComponent(planSel.value));
+        if (statusSel && statusSel.value) params.push('status=' + encodeURIComponent(statusSel.value));
+        var r;
+        try {
+            r = await dnFetch('/admin/billing/subscriptions' + (params.length ? '?' + params.join('&') : ''));
+        } catch (e) {
+            body.innerHTML = '<tr><td colspan="5" style="padding:8px;border:1px solid #e2e8f0;color:#b91c1d;">Error de conexión. <button type="button" onclick="dnLoadSubscriptions()" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;">Reintentar</button></td></tr>';
+            return;
+        }
+        if (!r.ok || !r.data.success || !r.data.data.length) {
+            body.innerHTML = '<tr><td colspan="5" style="padding:8px;border:1px solid #e2e8f0;color:#64748b;">Todavía no hay prestadores suscriptos.</td></tr>';
+            return;
+        }
+        body.innerHTML = '';
+        r.data.data.forEach(function (s) {
+            var tr = document.createElement('tr');
+            var who = (s.user && (s.user.name || s.user.email)) || ('#' + s.user_id);
+            if (s.user && s.user.email) who += ' (' + s.user.email + ')';
+            var cells = [
+                who,
+                (s.plan && s.plan.name) || ('#' + s.membership_plan_id),
+                (s.plan && s.plan.price !== undefined) ? dnSubMoney(s.plan.price, s.plan.currency) : '—',
+                String(s.started_at || '').slice(0, 10).split('-').reverse().join('/') || '—',
+                s.status === 'active' ? 'Activa' : 'Cancelada'
+            ];
+            cells.forEach(function (text, i) {
+                var td = document.createElement('td');
+                td.style.cssText = 'padding:8px;border:1px solid #e2e8f0;';
+                if (i === 4) {
+                    var pill = document.createElement('span');
+                    pill.style.cssText = 'font-size:11px;font-weight:700;padding:2px 8px;border-radius:9999px;background:' + (s.status === 'active' ? '#ecfdf5;color:#047857' : '#f1f5f9;color:#64748b');
+                    pill.textContent = text;
+                    td.appendChild(pill);
+                } else {
+                    td.textContent = text;
+                }
+                tr.appendChild(td);
+            });
+            body.appendChild(tr);
+        });
     }
 
     function dnSubUpdateButton() {
@@ -15605,7 +15674,7 @@
         var body = { user_id: userId, plan_id: planId };
         var r = await dnFetch('/admin/billing/subscribe', { method: 'POST', headers: dnCsrf(), body: JSON.stringify(body) });
         dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Suscripto.' : 'Error.'), !!(r.ok && r.data && r.data.success));
-        if (r.ok) dnLoadInvoices();
+        if (r.ok) { dnLoadInvoices(); dnLoadSubscriptions(); }
     }
 
     async function dnLoadInvoices() {
@@ -15660,6 +15729,7 @@
         dnLoadSettlements();
         dnLoadPlans();
         dnLoadInvoices();
+        dnLoadSubscriptions();
     }
 
     document.addEventListener('click', function (event) {

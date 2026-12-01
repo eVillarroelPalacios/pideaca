@@ -236,6 +236,7 @@ Route::prefix('admin/billing')->name('admin.billing.')->group(function () {
     Route::get('/ledger', [AdminBillingController::class, 'ledger'])->name('ledger.index');
     Route::get('/status', [AdminBillingController::class, 'operatingStatus'])->name('status');
     Route::get('/plans', [AdminBillingController::class, 'plans'])->name('plans.index');
+    Route::get('/subscriptions', [AdminBillingController::class, 'subscriptions'])->name('subscriptions.index');
     Route::get('/providers/search', [AdminBillingController::class, 'searchProviders'])->name('providers.search');
     Route::post('/plans', [AdminBillingController::class, 'storePlan'])->name('plans.store');
     Route::put('/plans/{plan}', [AdminBillingController::class, 'updatePlan'])->name('plans.update');

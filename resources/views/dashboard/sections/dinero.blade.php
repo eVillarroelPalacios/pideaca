@@ -172,6 +172,16 @@
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center;">
             <button type="button" id="dn-subscribe-btn" onclick="dnSubscribe()" disabled title="Suscribir prestador" aria-label="Suscribir prestador" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;opacity:.55;">Suscribir prestador</button>
         </div>
+        <h4 style="font-size:14px;color:#0f172a;margin:18px 0 10px;">Prestadores suscriptos</h4>
+        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:flex-end;">
+            <div><label class="field-label" for="dn-subs-plan">Plan</label><select id="dn-subs-plan" class="field-input" onchange="dnLoadSubscriptions()"><option value="">Todos</option></select></div>
+            <div><label class="field-label" for="dn-subs-status">Estado</label><select id="dn-subs-status" class="field-input" onchange="dnLoadSubscriptions()"><option value="active">Activas</option><option value="">Todas</option><option value="cancelled">Canceladas</option></select></div>
+            <div><label class="field-label">&nbsp;</label><button type="button" onclick="dnLoadSubscriptions()" style="background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:4px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;">Actualizar</button></div>
+        </div>
+        <div style="overflow-x:auto;"><table style="width:100%;font-size:12.5px;border-collapse:collapse;">
+            <thead><tr style="background:#f8fafc;text-align:left;"><th style="padding:8px;border:1px solid #e2e8f0;">Prestador</th><th style="padding:8px;border:1px solid #e2e8f0;">Plan</th><th style="padding:8px;border:1px solid #e2e8f0;">Precio</th><th style="padding:8px;border:1px solid #e2e8f0;">Desde</th><th style="padding:8px;border:1px solid #e2e8f0;">Estado</th></tr></thead>
+            <tbody id="dn-subs-body"><tr><td colspan="5" style="padding:8px;border:1px solid #e2e8f0;color:#64748b;">Cargando…</td></tr></tbody>
+        </table></div>
     </div>
 
     <div class="dn-panel" data-dnpanel="facturas" style="display:none;">

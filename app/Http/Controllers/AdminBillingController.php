@@ -485,6 +485,40 @@ class AdminBillingController extends Controller
     }
 
     /**
+     * Prestadores suscriptos a planes Hogar (para la lista de
+     * "Suscribir prestador"). Filtros opcionales por plan y estado.
+     */
+    public function subscriptions(Request $request)
+    {
+        if ($denied = $this->deny()) {
+            return $denied;
+        }
+
+        $data = $request->validate([
+            'plan_id' => ['nullable', 'integer', 'exists:membership_plans,id'],
+            'status' => ['nullable', 'string', 'in:active,cancelled'],
+        ]);
+
+        $query = MembershipSubscription::with([
+            'user:id,name,email',
+            'plan:id,name,price,currency',
+        ])->orderByDesc('id');
+
+        if (! empty($data['plan_id'])) {
+            $query->where('membership_plan_id', (int) $data['plan_id']);
+        }
+
+        if (! empty($data['status'])) {
+            $query->where('status', $data['status']);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $query->limit(200)->get(),
+        ]);
+    }
+
+    /**
      * Buscador de prestadores del Hogar para el autocomplete de
      * "Suscribir prestador". Solo Admin, liviano (top 8) y filtrado por
      * nombre, email o telefono + pais (AR/ES segun la direccion
