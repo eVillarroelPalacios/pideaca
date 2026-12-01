@@ -547,7 +547,7 @@ class AdminBillingController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'currency' => ['nullable', 'string', 'size:3'],
+            'currency' => ['nullable', 'string', 'in:ARS,EUR'],
             'price' => ['required', 'numeric', 'min:0'],
             'billing_days' => ['nullable', 'integer', 'min:1'],
             'grace_days' => ['nullable', 'integer', 'min:1'],
@@ -579,7 +579,7 @@ class AdminBillingController extends Controller
 
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:100'],
-            'currency' => ['sometimes', 'string', 'size:3'],
+            'currency' => ['sometimes', 'string', 'in:ARS,EUR'],
             'price' => ['sometimes', 'numeric', 'min:0'],
             'billing_days' => ['sometimes', 'integer', 'min:1'],
             'grace_days' => ['sometimes', 'integer', 'min:1'],

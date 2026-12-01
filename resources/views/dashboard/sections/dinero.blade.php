@@ -148,7 +148,7 @@
         <div id="dn-plans-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;font-size:12.5px;color:#64748b;">Cargando…</div>
         <div class="profile-field-grid">
             <div><label class="field-label">Nombre</label><input type="text" id="dn-plan-name" class="field-input" placeholder="Hogar Mensual" /></div>
-            <div><label class="field-label">Moneda</label><input type="text" id="dn-plan-currency" class="field-input" value="ARS" maxlength="3" /></div>
+            <div><label class="field-label">Moneda</label><select id="dn-plan-currency" class="field-input"><option value="ARS">ARS - Argentina</option><option value="EUR">EUR - España</option></select></div>
             <div><label class="field-label">Precio</label><input type="number" id="dn-plan-price" class="field-input" min="0" step="0.01" /></div>
             <div><label class="field-label">Días período</label><input type="number" id="dn-plan-days" class="field-input" value="30" min="1" /></div>
             <div><label class="field-label">Días gracia</label><input type="number" id="dn-plan-grace" class="field-input" value="15" min="1" /></div>
