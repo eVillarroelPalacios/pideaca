@@ -15451,6 +15451,7 @@
         dnSubPicked = null;
         dnSubHide();
         dnFillSubPlans(window.__dnPlansCache || []);
+        dnLoadSubscriptions();
     }
 
     function dnSubInitials(name) {
@@ -15496,12 +15497,13 @@
         var sel = document.getElementById('dn-subs-plan');
         if (!sel) return;
         var current = sel.value;
+        var wanted = dnSubCountryCurrency[dnSubCountry] || 'ARS';
         sel.innerHTML = '';
         var all = document.createElement('option');
         all.value = '';
         all.textContent = 'Todos';
         sel.appendChild(all);
-        (plans || []).forEach(function (p) {
+        (plans || []).filter(function (p) { return String(p.currency || '').toUpperCase() === wanted; }).forEach(function (p) {
             var opt = document.createElement('option');
             opt.value = p.id;
             opt.textContent = p.name + ' (' + (p.currency || '') + ')';
@@ -15515,9 +15517,11 @@
     async function dnLoadSubscriptions() {
         var body = document.getElementById('dn-subs-body');
         if (!body) return;
+        var scope = document.getElementById('dn-subs-scope');
+        if (scope) scope.textContent = '· ' + dnSubCountryNames[dnSubCountry];
         var planSel = document.getElementById('dn-subs-plan');
         var statusSel = document.getElementById('dn-subs-status');
-        var params = [];
+        var params = ['country=' + dnSubCountry];
         if (planSel && planSel.value) params.push('plan_id=' + encodeURIComponent(planSel.value));
         if (statusSel && statusSel.value) params.push('status=' + encodeURIComponent(statusSel.value));
         var r;

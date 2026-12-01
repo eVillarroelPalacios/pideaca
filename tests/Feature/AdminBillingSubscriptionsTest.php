@@ -14,15 +14,26 @@ class AdminBillingSubscriptionsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function makeUser(string $type, string $name, string $email): User
+    private function makeUser(string $type, string $name, string $email, ?string $country = null): User
     {
-        return User::create([
+        $user = User::create([
             'name' => $name,
             'email' => $email,
             'type_user_id' => TypeUser::firstOrCreate(['description' => $type])->id,
             'user_status_id' => UserStatus::firstOrCreate(['status' => 'Activo'])->id,
             'password' => 'secret123',
         ]);
+
+        if ($country) {
+            $cid = \App\Models\Country::firstOrCreate(['iso_code' => $country], ['name' => $country])->id;
+            \App\Models\Address::create([
+                'user_id' => $user->id, 'country_id' => $cid,
+                'street' => 'Calle', 'number' => '1',
+                'is_primary' => true, 'sort_order' => 0,
+            ]);
+        }
+
+        return $user;
     }
 
     private function makePlan(string $name = 'Plan Hogar Mensual'): MembershipPlan
@@ -103,5 +114,41 @@ class AdminBillingSubscriptionsTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.user.name', 'Nuevo');
+    }
+
+    public function test_filtra_por_pais_del_suscripto(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+        $plan = $this->makePlan();
+
+        $ar = $this->makeUser('Prestador', 'Sus AR', 'susar@example.com', 'AR');
+        $es = $this->makeUser('Prestador', 'Sus ES', 'suses@example.com', 'ES');
+        $sinPais = $this->makeUser('Prestador', 'Sus Sin', 'sussin@example.com');
+
+        foreach ([$ar, $es, $sinPais] as $u) {
+            \App\Models\MembershipSubscription::create([
+                'user_id' => $u->id, 'membership_plan_id' => $plan->id,
+                'status' => \App\Models\MembershipSubscription::STATUS_ACTIVE,
+                'started_at' => now(),
+            ]);
+        }
+
+        // Sin filtro de pais: los tres.
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions?country=AR')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.user.name', 'Sus AR');
+
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions?country=ES')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.user.name', 'Sus ES');
+
+        $this->actingAs($admin)->getJson('/admin/billing/subscriptions?country=XX')
+            ->assertStatus(422);
     }
 }

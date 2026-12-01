@@ -497,6 +497,7 @@ class AdminBillingController extends Controller
         $data = $request->validate([
             'plan_id' => ['nullable', 'integer', 'exists:membership_plans,id'],
             'status' => ['nullable', 'string', 'in:active,cancelled'],
+            'country' => ['nullable', 'string', 'in:AR,ES'],
         ]);
 
         $query = MembershipSubscription::with([
@@ -510,6 +511,10 @@ class AdminBillingController extends Controller
 
         if (! empty($data['status'])) {
             $query->where('status', $data['status']);
+        }
+
+        if (! empty($data['country'])) {
+            $query->whereHas('user.primaryAddress.country', fn ($c) => $c->where('iso_code', $data['country']));
         }
 
         return response()->json([

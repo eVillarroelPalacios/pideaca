@@ -172,7 +172,7 @@
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center;">
             <button type="button" id="dn-subscribe-btn" onclick="dnSubscribe()" disabled title="Suscribir prestador" aria-label="Suscribir prestador" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;opacity:.55;">Suscribir prestador</button>
         </div>
-        <h4 style="font-size:14px;color:#0f172a;margin:18px 0 10px;">Prestadores suscriptos</h4>
+        <h4 style="font-size:14px;color:#0f172a;margin:18px 0 10px;">Prestadores suscriptos <span id="dn-subs-scope" style="font-size:11px;font-weight:600;color:#6b7280;">· Argentina</span></h4>
         <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:flex-end;">
             <div><label class="field-label" for="dn-subs-plan">Plan</label><select id="dn-subs-plan" class="field-input" onchange="dnLoadSubscriptions()"><option value="">Todos</option></select></div>
             <div><label class="field-label" for="dn-subs-status">Estado</label><select id="dn-subs-status" class="field-input" onchange="dnLoadSubscriptions()"><option value="active">Activas</option><option value="">Todas</option><option value="cancelled">Canceladas</option></select></div>
