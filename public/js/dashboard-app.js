@@ -55,6 +55,9 @@
         // Auto-refresh selectivo: solo se sondea la seccion visible.
         // Al cambiar de ventana se detiene el anterior y arranca el nuevo.
         try { if (typeof fdStartPolling === 'function') fdStartPolling(key); } catch (e) {}
+        // Dinero carga sus datos al entrar a la seccion (no depende del
+        // historial de navegacion): sin esto la lista quedaba en "Cargando…".
+        try { if (key === 'dinero' && typeof dnInitDinero === 'function') dnInitDinero(); } catch (e) { console.error('Error al iniciar Dinero:', e); }
 
         // Cada seccion deja una entrada en el historial: el boton Atras del
         // navegador recorre el panel del usuario en vez de salir al sitio.
@@ -15133,9 +15136,16 @@
     }
 
     async function dnFetch(url, options) {
-        var res = await fetch(window.APP_BASE + url, Object.assign({
-            headers: Object.assign({ 'Accept': 'application/json' }, (options && options.headers) || {})
-        }, options || {}));
+        var res;
+        try {
+            res = await fetch(window.APP_BASE + url, Object.assign({
+                headers: Object.assign({ 'Accept': 'application/json' }, (options && options.headers) || {})
+            }, options || {}));
+        } catch (e) {
+            // Sin red / Apache caido: no lanzar (evita "Cargando…" eterno y
+            // rechazos sin manejar); cada loader muestra su propio aviso.
+            return { ok: false, data: {}, networkError: true };
+        }
         var data = await res.json().catch(function () { return {}; });
         return { ok: res.ok, data: data };
     }
@@ -15378,13 +15388,20 @@
     }
 
     async function dnLoadPlans() {
-        var r = await dnFetch('/admin/billing/plans');
         var box = document.getElementById('dn-plans-list');
         if (!box) return;
+        var r;
+        try {
+            r = await dnFetch('/admin/billing/plans');
+        } catch (e) {
+            box.textContent = 'Error de conexión. Entrá de nuevo a la sección para reintentar.';
+            return;
+        }
         if (!r.ok || !r.data.success || !r.data.data.length) {
             box.textContent = 'Sin planes. Creá el primero abajo.';
             return;
         }
+        window.__dnPlansCache = r.data.data;
         box.innerHTML = '';
         r.data.data.forEach(function (p) {
             var row = document.createElement('div');
@@ -15433,7 +15450,7 @@
         document.getElementById('dn-sub-user').value = '';
         dnSubPicked = null;
         dnSubHide();
-        dnSubFillPlans();
+        dnFillSubPlans(window.__dnPlansCache || []);
     }
 
     function dnSubInitials(name) {
@@ -15495,7 +15512,7 @@
             dnFetch('/admin/billing/providers/search?q=' + encodeURIComponent(q) + '&country=' + dnSubCountry).then(function (r) {
                 if (input.value.trim() !== q) return;
                 dnSubRender((r.ok && r.data.success && r.data.data) ? r.data.data : []);
-            });
+            }).catch(function () { dnSubHide(); });
         }, 300);
     }
 
