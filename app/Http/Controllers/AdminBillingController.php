@@ -512,7 +512,12 @@ class AdminBillingController extends Controller
 
         $users = User::query()
             ->whereHas('typeUser', fn ($t) => $t->where('description', 'Prestador'))
-            ->whereHas('provider.subgroups.group', fn ($g) => $g->whereRaw('LOWER(description) LIKE ?', ['servicios del hogar%']))
+            // Solo Hogar: tiene al menos un rubro y ninguno es del grupo
+            // Comercio (misma regla que ProviderCommerce::isComercio,
+            // invertida). Vale "Hogar", "Servicios del Hogar..." o cualquier
+            // otro grupo no-comercio.
+            ->whereHas('provider.subgroups')
+            ->whereDoesntHave('provider.subgroups.group', fn ($g) => $g->whereRaw('LOWER(description) LIKE ?', ['comercio%']))
             ->whereHas('primaryAddress.country', fn ($c) => $c->where('iso_code', $country))
             ->where(fn ($w) => $w
                 ->where('name', 'like', $like)

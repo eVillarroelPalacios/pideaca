@@ -133,6 +133,46 @@ class AdminBillingProviderSearchTest extends TestCase
             ->assertJsonPath('data.0.name', 'Pedro ES');
     }
 
+    public function test_acepta_grupo_hogar_simple_y_excluye_comercio_mixto(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+
+        // Grupo llamado solo "Hogar": tambien es Hogar.
+        $hogarSimple = $this->makeProvider('Lucas Hogar', 'lucashogar@example.com', 'Hogar', 'Plomeros');
+        $this->setCountry($hogarSimple->user, 'AR');
+
+        // Con rubro de Comercio (aunque tenga otro): excluido.
+        $mixto = $this->makeProvider('Mixto Comercio', 'mixto@example.com', 'Hogar', 'Plomeros');
+        $comercioGroup = Group::firstOrCreate(['description' => 'Comercio & Gastronomía']);
+        $comercioSub = SubGroup::firstOrCreate(['description' => 'Pizzerías X', 'group_id' => $comercioGroup->id]);
+        $mixto->subgroups()->attach($comercioSub->id);
+        $this->setCountry($mixto->user, 'AR');
+
+        // Sin ningun rubro: excluido.
+        $sinRubro = $this->makeUser('Prestador', 'Sin Rubro', 'sinrubro@example.com');
+        Provider::create(['user_id' => $sinRubro->id, 'business_name' => 'Sin Rubro', 'is_active' => true]);
+        $addr = new \App\Models\Address(['country_id' => Country::firstOrCreate(['iso_code' => 'AR'], ['name' => 'Argentina'])->id, 'street' => 'X', 'number' => '1', 'is_primary' => true, 'sort_order' => 0]);
+        $sinRubro->addresses()->save($addr);
+
+        $res = $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=&country=AR');
+
+        // q vacio (< 2 chars) devuelve lista vacia por diseno.
+        $res->assertOk()->assertJsonCount(0, 'data');
+
+        $res = $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=lucas&country=AR')
+            ->assertOk();
+
+        $this->assertSame('Lucas Hogar', $res->json('data.0.name'));
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=mixto&country=AR')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=sinrubro&country=AR')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
     public function test_pais_invalido_es_422(): void
     {
         $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
