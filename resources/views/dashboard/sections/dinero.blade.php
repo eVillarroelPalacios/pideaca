@@ -157,8 +157,8 @@
         <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="dnSavePlan()" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar plan</button></div>
         <h4 style="font-size:14px;color:#0f172a;margin:18px 0 10px;">Suscribir prestador</h4>
         <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;" role="tablist" aria-label="País">
-            <button type="button" id="dn-sub-country-AR" onclick="dnSubCountry('AR')" role="tab" aria-selected="true" style="padding:6px 14px;border:1.5px solid #D24C19;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#D24C19;color:#fff;">🇦🇷 Argentina</button>
-            <button type="button" id="dn-sub-country-ES" onclick="dnSubCountry('ES')" role="tab" aria-selected="false" style="padding:6px 14px;border:1.5px solid #d1d5db;border-radius:9999px;font-size:12px;font-weight:600;cursor:pointer;background:#fff;color:#374151;">🇪🇸 España</button>
+            <button type="button" id="dn-sub-country-AR" onclick="dnSubSetCountry('AR')" role="tab" aria-selected="true" style="padding:6px 14px;border:1.5px solid #D24C19;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#D24C19;color:#fff;">🇦🇷 Argentina</button>
+            <button type="button" id="dn-sub-country-ES" onclick="dnSubSetCountry('ES')" role="tab" aria-selected="false" style="padding:6px 14px;border:1.5px solid #d1d5db;border-radius:9999px;font-size:12px;font-weight:600;cursor:pointer;background:#fff;color:#374151;">🇪🇸 España</button>
         </div>
         <div class="profile-field-grid">
             <div style="position:relative;" id="dn-sub-wrap">
