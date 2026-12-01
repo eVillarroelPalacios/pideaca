@@ -15412,6 +15412,29 @@
 
     var dnSubTimer = null;
     var dnSubPicked = null;
+    var dnSubCountry = 'AR';
+    var dnSubCountryNames = { AR: 'Argentina', ES: 'España' };
+    var dnSubCountryCurrency = { AR: 'ARS', ES: 'EUR' };
+
+    function dnSubSetCountry(code) {
+        dnSubCountry = (code === 'ES') ? 'ES' : 'AR';
+        ['AR', 'ES'].forEach(function (c) {
+            var btn = document.getElementById('dn-sub-country-' + c);
+            if (!btn) return;
+            var on = c === dnSubCountry;
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            btn.style.cssText = 'padding:6px 14px;border:1.5px solid ' + (on ? '#D24C19' : '#d1d5db') + ';border-radius:9999px;font-size:12px;font-weight:' + (on ? '700' : '600') + ';cursor:pointer;background:' + (on ? '#D24C19' : '#fff') + ';color:' + (on ? '#fff' : '#374151') + ';';
+        });
+        var label = document.getElementById('dn-sub-search-label');
+        if (label) label.textContent = 'Buscar prestador (' + dnSubCountryNames[dnSubCountry] + ')';
+        // Reinicia la seleccion para no mezclar paises.
+        var input = document.getElementById('dn-sub-search');
+        if (input) input.value = '';
+        document.getElementById('dn-sub-user').value = '';
+        dnSubPicked = null;
+        dnSubHide();
+        dnSubFillPlans();
+    }
 
     function dnSubInitials(name) {
         var parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
@@ -15428,12 +15451,14 @@
         var sel = document.getElementById('dn-sub-plan');
         if (!sel) return;
         var current = sel.value;
-        var active = (plans || []).filter(function (p) { return p.active; });
+        // Solo planes activos del pais seleccionado (por moneda).
+        var wanted = dnSubCountryCurrency[dnSubCountry] || 'ARS';
+        var active = (plans || []).filter(function (p) { return p.active && String(p.currency || '').toUpperCase() === wanted; });
         sel.innerHTML = '';
         if (!active.length) {
             var empty = document.createElement('option');
             empty.value = '';
-            empty.textContent = 'Sin planes activos';
+            empty.textContent = 'Sin planes activos en ' + dnSubCountryNames[dnSubCountry];
             sel.appendChild(empty);
         } else {
             active.forEach(function (p) {
@@ -15467,7 +15492,7 @@
             dnSubPicked = null;
             dnSubUpdateButton();
             if (q.length < 2) { dnSubHide(); return; }
-            dnFetch('/admin/billing/providers/search?q=' + encodeURIComponent(q)).then(function (r) {
+            dnFetch('/admin/billing/providers/search?q=' + encodeURIComponent(q) + '&country=' + dnSubCountry).then(function (r) {
                 if (input.value.trim() !== q) return;
                 dnSubRender((r.ok && r.data.success && r.data.data) ? r.data.data : []);
             });
@@ -15501,8 +15526,8 @@
             main.appendChild(nm);
             main.appendChild(em);
             var badge = document.createElement('span');
-            badge.style.cssText = 'flex:none;font-size:10.5px;font-weight:700;color:#6b7280;background:#f1f5f9;border-radius:9999px;padding:2px 8px;';
-            badge.textContent = 'ID: ' + u.id;
+            badge.style.cssText = 'flex:none;font-size:10.5px;font-weight:700;color:#0c2a4d;background:#e0ecff;border-radius:9999px;padding:2px 8px;';
+            badge.textContent = (u.country || dnSubCountry) + ' · ID: ' + u.id;
             row.appendChild(avatar);
             row.appendChild(main);
             row.appendChild(badge);
@@ -15526,6 +15551,7 @@
     }
 
     function dnGoCreateProvider() {
+        try { sessionStorage.setItem('dnProviderCountry', dnSubCountry); } catch (e) {}
         if (typeof showDashSection === 'function') showDashSection('usuarios');
         else window.location.href = window.APP_BASE + '/?section=usuarios';
     }

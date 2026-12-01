@@ -156,9 +156,13 @@
         </div>
         <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="dnSavePlan()" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar plan</button></div>
         <h4 style="font-size:14px;color:#0f172a;margin:18px 0 10px;">Suscribir prestador</h4>
+        <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;" role="tablist" aria-label="País">
+            <button type="button" id="dn-sub-country-AR" onclick="dnSubCountry('AR')" role="tab" aria-selected="true" style="padding:6px 14px;border:1.5px solid #D24C19;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#D24C19;color:#fff;">🇦🇷 Argentina</button>
+            <button type="button" id="dn-sub-country-ES" onclick="dnSubCountry('ES')" role="tab" aria-selected="false" style="padding:6px 14px;border:1.5px solid #d1d5db;border-radius:9999px;font-size:12px;font-weight:600;cursor:pointer;background:#fff;color:#374151;">🇪🇸 España</button>
+        </div>
         <div class="profile-field-grid">
             <div style="position:relative;" id="dn-sub-wrap">
-                <label class="field-label" for="dn-sub-search">Buscar prestador</label>
+                <label class="field-label" for="dn-sub-search" id="dn-sub-search-label">Buscar prestador (Argentina)</label>
                 <input type="text" id="dn-sub-search" class="field-input" placeholder="Buscar por nombre, email o teléfono…" autocomplete="off" oninput="dnSubSearch()" onkeydown="if(event.key==='Escape'){dnSubHide();}" />
                 <input type="hidden" id="dn-sub-user" value="" />
                 <div id="dn-sub-results" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid #d1d5db;border-radius:4px;margin-top:4px;box-shadow:0 8px 24px rgba(15,23,42,.12);max-height:240px;overflow-y:auto;"></div>

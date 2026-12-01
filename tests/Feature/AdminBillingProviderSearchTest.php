@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Address;
+use App\Models\Country;
 use App\Models\Group;
 use App\Models\Provider;
 use App\Models\SubGroup;
@@ -53,6 +55,20 @@ class AdminBillingProviderSearchTest extends TestCase
         return $provider;
     }
 
+    private function setCountry(User $user, string $iso): void
+    {
+        $country = Country::firstOrCreate(['iso_code' => $iso], ['name' => $iso === 'AR' ? 'Argentina' : 'España']);
+
+        Address::create([
+            'user_id' => $user->id,
+            'country_id' => $country->id,
+            'street' => 'Calle Test',
+            'number' => '123',
+            'is_primary' => true,
+            'sort_order' => 0,
+        ]);
+    }
+
     public function test_rechaza_invitados_y_no_admin(): void
     {
         $this->getJson('/admin/billing/providers/search?q=carlos')
@@ -76,21 +92,53 @@ class AdminBillingProviderSearchTest extends TestCase
     {
         $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
 
-        $this->makeProvider('Carlos Gómez', 'carlosgomez@example.com', 'Servicios del Hogar & Bienestar', 'Plomeros');
+        $hogar = $this->makeProvider('Carlos Gómez', 'carlosgomez@example.com', 'Servicios del Hogar & Bienestar', 'Plomeros');
+        $this->setCountry($hogar->user, 'AR');
         // Comercio: no debe aparecer.
         $this->makeProvider('Carlos Pizzas', 'carlospizzas@example.com', 'Comercio & Gastronomía', 'Pizzerías');
         // Cliente con nombre parecido: tampoco.
         $this->makeUser('Cliente', 'Carlos Cliente', 'carloscliente@example.com');
 
-        $res = $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=carlos')
+        $res = $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=carlos&country=AR')
             ->assertOk();
 
         $data = $res->json('data');
         $this->assertCount(1, $data);
         $this->assertSame('Carlos Gómez', $data[0]['name']);
         $this->assertSame('carlosgomez@example.com', $data[0]['email']);
+        $this->assertSame('AR', $data[0]['country']);
         $this->assertArrayHasKey('id', $data[0]);
         $this->assertArrayHasKey('business_name', $data[0]);
+    }
+
+    public function test_filtra_por_pais_y_excluye_sin_direccion(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+
+        $ar = $this->makeProvider('Pedro AR', 'pedroar@example.com', 'Servicios del Hogar & Bienestar', 'Plomeros');
+        $this->setCountry($ar->user, 'AR');
+        $es = $this->makeProvider('Pedro ES', 'pedroes@example.com', 'Servicios del Hogar & Bienestar', 'Plomeros');
+        $this->setCountry($es->user, 'ES');
+        // Sin direccion principal: no aparece en ningun pais.
+        $this->makeProvider('Pedro SinDir', 'pedrosindir@example.com', 'Servicios del Hogar & Bienestar', 'Plomeros');
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=pedro&country=AR')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Pedro AR');
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=pedro&country=ES')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Pedro ES');
+    }
+
+    public function test_pais_invalido_es_422(): void
+    {
+        $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
+
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=carlos&country=XX')
+            ->assertStatus(422);
     }
 
     public function test_filtra_por_email_y_telefono(): void
@@ -101,12 +149,13 @@ class AdminBillingProviderSearchTest extends TestCase
         $user->update(['phone' => '1122334455']);
         $provider = Provider::create(['user_id' => $user->id, 'business_name' => 'Roberto', 'is_active' => true]);
         $this->attachRubro($provider, 'Servicios del Hogar & Bienestar', 'Gasistas');
+        $this->setCountry($user, 'AR');
 
-        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=roberto@example')
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=roberto@example&country=AR')
             ->assertOk()
             ->assertJsonCount(1, 'data');
 
-        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=223344')
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=223344&country=AR')
             ->assertOk()
             ->assertJsonCount(1, 'data');
     }
@@ -116,10 +165,11 @@ class AdminBillingProviderSearchTest extends TestCase
         $admin = $this->makeUser('Admin', 'Adm', 'adm@example.com');
 
         for ($i = 0; $i < 10; $i++) {
-            $this->makeProvider("Tope $i", "tope$i@example.com", 'Servicios del Hogar & Bienestar', 'Plomeros');
+            $p = $this->makeProvider("Tope $i", "tope$i@example.com", 'Servicios del Hogar & Bienestar', 'Plomeros');
+            $this->setCountry($p->user, 'AR');
         }
 
-        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=tope')
+        $this->actingAs($admin)->getJson('/admin/billing/providers/search?q=tope&country=AR')
             ->assertOk()
             ->assertJsonCount(8, 'data');
     }

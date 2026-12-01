@@ -487,7 +487,8 @@ class AdminBillingController extends Controller
     /**
      * Buscador de prestadores del Hogar para el autocomplete de
      * "Suscribir prestador". Solo Admin, liviano (top 8) y filtrado por
-     * nombre, email o telefono. Sin DNI/foto: esos datos no existen.
+     * nombre, email o telefono + pais (AR/ES segun la direccion
+     * principal). Sin DNI/foto: esos datos no existen.
      */
     public function searchProviders(Request $request)
     {
@@ -495,7 +496,13 @@ class AdminBillingController extends Controller
             return $denied;
         }
 
-        $q = trim((string) $request->query('q', ''));
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'country' => ['nullable', 'string', 'in:AR,ES'],
+        ]);
+
+        $q = trim((string) ($data['q'] ?? ''));
+        $country = strtoupper((string) ($data['country'] ?? 'AR'));
 
         if (mb_strlen($q) < 2) {
             return response()->json(['success' => true, 'data' => []]);
@@ -506,11 +513,12 @@ class AdminBillingController extends Controller
         $users = User::query()
             ->whereHas('typeUser', fn ($t) => $t->where('description', 'Prestador'))
             ->whereHas('provider.subgroups.group', fn ($g) => $g->whereRaw('LOWER(description) LIKE ?', ['servicios del hogar%']))
+            ->whereHas('primaryAddress.country', fn ($c) => $c->where('iso_code', $country))
             ->where(fn ($w) => $w
                 ->where('name', 'like', $like)
                 ->orWhere('email', 'like', $like)
                 ->orWhere('phone', 'like', $like))
-            ->with(['provider:id,user_id,business_name', 'provider.subgroups.group'])
+            ->with(['provider:id,user_id,business_name', 'provider.subgroups.group', 'primaryAddress.country:id,iso_code'])
             ->orderBy('name')
             ->limit(8)
             ->get()
@@ -520,6 +528,7 @@ class AdminBillingController extends Controller
                 'email' => $u->email,
                 'phone' => $u->phone,
                 'business_name' => $u->provider->business_name ?? null,
+                'country' => $u->primaryAddress?->country?->iso_code,
                 'rubros' => $u->provider
                     ? $u->provider->subgroups->map(fn ($s) => $s->description)->filter()->take(2)->values()->all()
                     : [],
