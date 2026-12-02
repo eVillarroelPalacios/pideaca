@@ -12445,15 +12445,6 @@
         window.location.href = 'mailto:' + (item.email || '') + '?subject=' + subject;
     }
 
-    function applyContactInquiryFilterStyles() {
-        document.querySelectorAll('#ci-filters [data-status]').forEach(function(btn) {
-            var active = btn.getAttribute('data-status') === contactInquiryFilter;
-            btn.style.background = active ? '#D24C19' : '#ffffff';
-            btn.style.borderColor = active ? '#D24C19' : '#d1d5db';
-            btn.style.color = active ? '#ffffff' : '#374151';
-        });
-    }
-
     function updateContactInquiryCounts() {
         var counts = { all: allContactInquiries.length, new: 0, in_progress: 0, resolved: 0 };
         allContactInquiries.forEach(function(item) {
@@ -12461,10 +12452,15 @@
                 counts[item.status] += 1;
             }
         });
-        Object.keys(counts).forEach(function(key) {
-            var el = document.getElementById('ci-count-' + key);
-            if (el) el.textContent = counts[key];
-        });
+        var labels = { all: 'Todas', new: 'Nuevas', in_progress: 'En proceso', resolved: 'Resueltas' };
+        var sel = document.getElementById('ci-filter-status');
+        if (sel) {
+            for (var i = 0; i < sel.options.length; i++) {
+                var v = sel.options[i].value;
+                sel.options[i].text = (labels[v] || v) + ' (' + (counts[v] || 0) + ')';
+            }
+            sel.value = contactInquiryFilter;
+        }
     }
 
     function renderContactInquiries() {
@@ -12475,7 +12471,6 @@
 
         loading.style.display = 'none';
         tbody.innerHTML = '';
-        applyContactInquiryFilterStyles();
         updateContactInquiryCounts();
 
         var items = contactInquiryFilter === 'all'

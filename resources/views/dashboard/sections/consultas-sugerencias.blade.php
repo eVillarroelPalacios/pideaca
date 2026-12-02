@@ -21,11 +21,14 @@
                     </div>
                 </div>
 
-                <div id="ci-filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-                    <button type="button" data-status="all" onclick="setContactInquiryFilter('all')" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:9999px;background:#ffffff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;">Todas <span id="ci-count-all">0</span></button>
-                    <button type="button" data-status="new" onclick="setContactInquiryFilter('new')" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:9999px;background:#ffffff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;">Nuevas <span id="ci-count-new">0</span></button>
-                    <button type="button" data-status="in_progress" onclick="setContactInquiryFilter('in_progress')" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:9999px;background:#ffffff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;">En proceso <span id="ci-count-in_progress">0</span></button>
-                    <button type="button" data-status="resolved" onclick="setContactInquiryFilter('resolved')" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:9999px;background:#ffffff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;">Resueltas <span id="ci-count-resolved">0</span></button>
+                <div id="ci-filters" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+                    <label for="ci-filter-status" style="font-size:12px;font-weight:600;color:#374151;">Estado</label>
+                    <select id="ci-filter-status" onchange="setContactInquiryFilter(this.value)" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:4px;background:#fff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
+                        <option value="all">Todas (0)</option>
+                        <option value="new">Nuevas (0)</option>
+                        <option value="in_progress">En proceso (0)</option>
+                        <option value="resolved">Resueltas (0)</option>
+                    </select>
                 </div>
 
                 <div style="background:white;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;">
@@ -150,7 +153,7 @@
                         <tbody id="ci-visits-top-body">
                         @forelse($visitTop as $t)
                         <tr>
-                            <td><span style="font-size:14px;">{{ $t['flag'] }}</span> <strong>{{ $t['code'] }}</strong> {{ $t['name'] }}</td>
+                            <td><span style="font-size:14px;">{{ $t['flag'] }}</span> {{ $t['name'] }}</td>
                             <td class="mono">{{ $t['ip'] }}</td>
                             <td class="num">{{ number_format($t['visits']) }}</td>
                             <td class="num"><strong>{{ number_format((float) $t['pct'], 1) }}%</strong></td>
@@ -238,7 +241,7 @@
                     var s = '', i, t;
                     for (i = 0; i < top.length; i++) {
                         t = top[i];
-                        s += '<tr><td><span style="font-size:14px;">' + t.flag + '</span> <strong>' + t.code + '</strong> ' + t.name + '</td>'
+                        s += '<tr><td><span style="font-size:14px;">' + t.flag + '</span> ' + t.name + '</td>'
                             + '<td class="mono">' + t.ip + '</td>'
                             + '<td class="num">' + ciFmt(t.visits) + '</td>'
                             + '<td class="num"><strong>' + ciPct1(t.pct) + '%</strong></td></tr>';
