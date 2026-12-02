@@ -102,7 +102,43 @@ class SiteVisitStats
             $cursor = date('Y-m-d', strtotime($cursor.' +1 day'));
         }
 
-        return ['countries' => $countries, 'days' => $series];
+        return ['countries' => $countries, 'days' => $series, 'top' => self::topByCountryIp($from, $to)];
+    }
+
+    /**
+     * Top 10 (pais, IP) del periodo, de mayor a menor. Sin fila "Otros":
+     * son filas reales para la tabla compacta del modal. El % es sobre
+     * el total del periodo (no el global que usa `countries`).
+     */
+    private static function topByCountryIp(string $from, string $to): array
+    {
+        $periodTotal = (int) SiteVisit::query()
+            ->whereDate('visited_on', '>=', $from)
+            ->whereDate('visited_on', '<=', $to)
+            ->count();
+
+        $rows = SiteVisit::query()
+            ->selectRaw("COALESCE(NULLIF(country_code, ''), 'OT') as code, MAX(country_name) as name, COALESCE(NULLIF(ip, ''), '—') as ip, COUNT(*) as visits")
+            ->whereDate('visited_on', '>=', $from)
+            ->whereDate('visited_on', '<=', $to)
+            ->groupBy('code', 'ip')
+            ->orderByDesc('visits')
+            ->limit(10)
+            ->get();
+
+        return $rows->map(function ($row) use ($periodTotal) {
+            $code = strtoupper((string) ($row->code ?: 'OT'));
+            $visits = (int) $row->visits;
+
+            return [
+                'code' => $code,
+                'name' => $row->name ?: (self::KNOWN_NAMES[$code] ?? $code),
+                'flag' => self::flagFor($code),
+                'ip' => (string) ($row->ip ?? '—'),
+                'visits' => $visits,
+                'pct' => $periodTotal > 0 ? round($visits / $periodTotal * 100, 1) : 0.0,
+            ];
+        })->values()->all();
     }
 
     public static function flagFor(string $code): string

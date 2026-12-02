@@ -91,6 +91,85 @@ class SiteVisitsStatsTest extends TestCase
         $this->assertSame(['MX', 'AR'], array_column($stats['ranges']['today']['countries'], 'code'));
     }
 
+    public function test_top10_agrupa_por_pais_e_ip_ordenado_sin_otros(): void
+    {
+        $user = $this->makeUser('Cliente');
+        $user->pages()->sync([$this->consultsPage()->id]);
+
+        // Misma IP en dias distintos = filas separadas que se agrupan.
+        $this->makeVisit('200.1.1.1', 'AR', 'Argentina', today()->toDateString());
+        $this->makeVisit('200.1.1.1', 'AR', 'Argentina', today()->subDay()->toDateString());
+        $this->makeVisit('200.1.1.1', 'AR', 'Argentina', today()->subDays(2)->toDateString());
+        $this->makeVisit('200.1.1.2', 'AR', 'Argentina', today()->toDateString());
+        $this->makeVisit('200.1.1.2', 'AR', 'Argentina', today()->subDay()->toDateString());
+        $this->makeVisit('200.2.2.2', 'ES', 'España', today()->toDateString());
+        // Fuera del rango d7: no cuenta.
+        $this->makeVisit('200.3.3.3', 'MX', 'México', today()->subDays(20)->toDateString());
+
+        $response = $this->actingAs($user)->get('/');
+        $stats = $response->original->getData()['visitStats'];
+        $top = $stats['ranges']['d7']['top'];
+
+        // 6 visitas en rango: 3 + 2 + 1.
+        $this->assertSame(['200.1.1.1', '200.1.1.2', '200.2.2.2'], array_column($top, 'ip'));
+        $this->assertSame(['AR', 'AR', 'ES'], array_column($top, 'code'));
+        $this->assertEqualsWithDelta([50.0, 33.3, 16.7], array_column($top, 'pct'), 0.01);
+        $this->assertSame('🇦🇷', $top[0]['flag']);
+        $this->assertSame('Argentina', $top[0]['name']);
+        $this->assertFalse(collect($top)->contains(fn ($t) => ($t['name'] ?? '') === 'Otros'));
+
+        // El rango "today" solo trae lo de hoy.
+        $this->assertCount(3, $stats['ranges']['today']['top']);
+
+        // El mock viejo (MX de hace 20 dias) no entra en d7 pero si en d30.
+        $this->assertContains('MX', array_column($stats['ranges']['d30']['top'], 'code'));
+    }
+
+    public function test_top10_limita_a_diez_filas(): void
+    {
+        $user = $this->makeUser('Cliente');
+        $user->pages()->sync([$this->consultsPage()->id]);
+
+        for ($i = 1; $i <= 12; $i++) {
+            $this->makeVisit("10.9.0.$i", 'AR', 'Argentina', today()->toDateString());
+        }
+
+        $response = $this->actingAs($user)->get('/');
+        $top = $response->original->getData()['visitStats']['ranges']['d7']['top'];
+
+        $this->assertCount(10, $top);
+    }
+
+    public function test_top_vacio_sin_visitas(): void
+    {
+        $user = $this->makeUser('Cliente');
+        $user->pages()->sync([$this->consultsPage()->id]);
+
+        $response = $this->actingAs($user)->get('/');
+        $stats = $response->original->getData()['visitStats'];
+
+        $this->assertSame([], $stats['ranges']['today']['top']);
+        $this->assertSame([], $stats['ranges']['d7']['top']);
+    }
+
+    public function test_api_incluye_top_sin_romper_countries(): void
+    {
+        $user = $this->makeUser('Cliente');
+        $user->pages()->sync([$this->consultsPage()->id]);
+
+        $this->makeVisit('10.2.0.1', 'AR', 'Argentina', today()->toDateString());
+
+        $data = $this->actingAs($user, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries/visits-stats')
+            ->assertOk()
+            ->json('data');
+
+        // Compatibilidad movil: countries intacto + top aditivo.
+        $this->assertSame(['AR'], array_column($data['ranges']['d7']['countries'], 'code'));
+        $this->assertSame('10.2.0.1', $data['ranges']['d7']['top'][0]['ip']);
+        $this->assertEqualsWithDelta(100.0, (float) $data['ranges']['d7']['top'][0]['pct'], 0.01);
+    }
+
     public function test_dashboard_no_calcula_stats_sin_la_pagina(): void
     {
         $user = $this->makeUser('Cliente');

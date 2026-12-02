@@ -3,19 +3,9 @@
     // a vacio si la seccion se renderiza sin esas variables.
     $visitStats = $visitStats ?? ['total' => 0, 'today' => 0, 'dailyAvg' => 0, 'ranges' => []];
     $visitRanges = $visitStats['ranges'] ?? [];
-    $visitDefault = $visitRanges['d7'] ?? ['countries' => [], 'days' => []];
+    $visitDefault = $visitRanges['d7'] ?? ['countries' => [], 'days' => [], 'top' => []];
     $visitCountries = $visitDefault['countries'] ?? [];
-    $visitDonut = 'conic-gradient(#e5e7eb 0% 100%)';
-    if (! empty($visitCountries)) {
-        $visitStops = [];
-        $visitAcc = 0;
-        foreach ($visitCountries as $vc) {
-            $visitFrom = $visitAcc;
-            $visitAcc += (int) $vc['pct'];
-            $visitStops[] = $vc['color'].' '.$visitFrom.'% '.$visitAcc.'%';
-        }
-        $visitDonut = 'conic-gradient('.implode(', ', $visitStops).')';
-    }
+    $visitTop = $visitDefault['top'] ?? [];
 @endphp
             <section id="dash-consultas-sugerencias" class="dash-section" style="display:none;max-width:1200px;margin:24px auto;padding:0 20px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
@@ -126,19 +116,17 @@
                 .ci-visits-card { background:#fff; width:100%; max-width:920px; border-radius:8px; box-shadow:0 12px 40px rgba(0,0,0,.25); max-height:92vh; overflow-y:auto; }
                 .ci-visits-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; padding:20px; }
                 @media (max-width:768px){ .ci-visits-grid { grid-template-columns:1fr; } }
-                .ci-donut { width:170px; height:170px; border-radius:50%; margin:0 auto; position:relative;
-                    background:conic-gradient(#ea580c 0% 38%, #0c2a4d 38% 64%, #f97316 64% 81%, #1e40af 81% 91%, #9ca3af 91% 100%); }
-                .ci-donut::after { content:''; position:absolute; top:26px; left:26px; right:26px; bottom:26px; background:#fff; border-radius:50%; }
-                .ci-donut-center { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:1; }
-                .ci-bar { height:8px; background:#e5e7eb; border-radius:9999px; overflow:hidden; }
-                .ci-bar > div { height:100%; border-radius:9999px; }
-                .ci-country-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid #f3f4f6; font-size:13px; }
-                .ci-country-row:last-child { border-bottom:none; }
                 .ci-kpi { flex:1 1 140px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:8px; padding:10px 12px; }
                 .ci-kpi-label { font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.5px; margin:0 0 2px; }
                 .ci-kpi-value { font-size:22px; font-weight:800; color:#0c2a4d; margin:0; }
                 .ci-filter { padding:6px 12px; border:1px solid #d1d5db; border-radius:9999px; background:#fff; color:#374151; font-size:12px; font-weight:600; cursor:pointer; }
                 .ci-filter.ci-active { background:#0c2a4d; border-color:#0c2a4d; color:#fff; }
+                .ci-toptable { width:100%; border-collapse:collapse; font-size:12px; }
+                .ci-toptable th { text-align:left; font-size:10.5px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.5px; padding:6px 8px; border-bottom:1px solid #e5e7eb; }
+                .ci-toptable td { padding:5px 8px; border-bottom:1px solid #f3f4f6; color:#1f2937; }
+                .ci-toptable tr:last-child td { border-bottom:none; }
+                .ci-toptable .num { text-align:right; font-variant-numeric:tabular-nums; }
+                .ci-toptable .mono { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:11px; }
             </style>
             <div id="ci-visits-overlay" onclick="if(event.target===this)closeCountryVisitsModal()">
                 <div class="ci-visits-card" role="dialog" aria-modal="true" aria-label="Estadísticas de Visitas por País">
@@ -158,29 +146,24 @@
                         <button type="button" class="ci-filter ci-active" data-range="d7" onclick="ciSetVisitRange('d7')">Últimos 7 días</button>
                         <button type="button" class="ci-filter" data-range="d30" onclick="ciSetVisitRange('d30')">Mensual</button>
                     </div>
-                    <div class="ci-donut" id="ci-visits-donut" style="background:{{ $visitDonut }};"><div class="ci-donut-center"><span style="font-size:22px;font-weight:800;color:#0c2a4d;">100%</span><span style="font-size:11px;color:#6b7280;">visitas</span></div></div>
-                            <div id="ci-visits-bars" style="margin:16px 0 6px;display:flex;flex-direction:column;gap:10px;">
-                                @forelse($visitCountries as $c)
-                                <div>
-                                    <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;"><span>{{ $c['flag'] }} {{ $c['name'] }}</span><span>{{ $c['pct'] }}% ({{ number_format($c['visits']) }} · ~{{ number_format($c['dailyAvg']) }}/día)</span></div>
-                                    <div class="ci-bar"><div style="width:{{ $c['pct'] }}%;background:{{ $c['color'] }};"></div></div>
-                                </div>
-                                @empty
-                                <p style="font-size:13px;color:#6b7280;">Aún no hay visitas registradas.</p>
-                                @endforelse
-                            </div>
-                            <div id="ci-visits-rows" style="margin-top:8px;">
-                                @forelse($visitCountries as $c)
-                                <div class="ci-country-row">
-                                    <span style="font-size:18px;">{{ $c['flag'] }}</span>
-                                    <span style="flex:1;font-weight:600;color:#1f2937;">{{ $c['name'] }}</span>
-                                    <span style="color:#6b7280;">{{ number_format($c['visits']) }} visitas · ~{{ number_format($c['dailyAvg']) }}/día</span>
-                                    <span style="min-width:44px;text-align:right;font-weight:700;color:#0c2a4d;">{{ $c['pct'] }}%</span>
-                                </div>
-                                @empty
-                                <p style="font-size:13px;color:#6b7280;">Aún no hay visitas registradas.</p>
-                                @endforelse
-                            </div>
+                    <p style="font-size:12px;font-weight:700;color:#0c2a4d;margin:0 0 8px;text-transform:uppercase;letter-spacing:.5px;">Top 10 visitas por país e IP</p>
+                    <div style="overflow-x:auto;">
+                    <table class="ci-toptable" id="ci-visits-top">
+                        <thead><tr><th>País</th><th>IP</th><th class="num">Visitas</th><th class="num">%</th></tr></thead>
+                        <tbody id="ci-visits-top-body">
+                        @forelse($visitTop as $t)
+                        <tr>
+                            <td><span style="font-size:14px;">{{ $t['flag'] }}</span> <strong>{{ $t['code'] }}</strong> {{ $t['name'] }}</td>
+                            <td class="mono">{{ $t['ip'] }}</td>
+                            <td class="num">{{ number_format($t['visits']) }}</td>
+                            <td class="num"><strong>{{ number_format((float) $t['pct'], 1) }}%</strong></td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="4" style="color:#6b7280;">Aún no hay visitas registradas.</td></tr>
+                        @endforelse
+                        </tbody>
+                    </table>
+                    </div>
                         </div>
                         <div>
                             <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;">
@@ -253,6 +236,19 @@
                 document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ closeCountryVisitsModal(); } });
                 var CI_VISITS = @json($visitRanges);
                 function ciFmt(n){ try { return Number(n).toLocaleString('es'); } catch(e){ return n; } }
+                function ciPct1(v){ var n = Math.round(Number(v) * 10) / 10; return (isFinite(n) ? n.toFixed(1) : '0.0'); }
+                function ciTopRows(top){
+                    var s = '', i, t;
+                    for (i = 0; i < top.length; i++) {
+                        t = top[i];
+                        s += '<tr><td><span style="font-size:14px;">' + t.flag + '</span> <strong>' + t.code + '</strong> ' + t.name + '</td>'
+                            + '<td class="mono">' + t.ip + '</td>'
+                            + '<td class="num">' + ciFmt(t.visits) + '</td>'
+                            + '<td class="num"><strong>' + ciPct1(t.pct) + '%</strong></td></tr>';
+                    }
+                    if (!top.length) { s = '<tr><td colspan="4" style="color:#6b7280;">Aún no hay visitas registradas.</td></tr>'; }
+                    return s;
+                }
                 function ciVisitBars(days){
                     var W=300,H=110,base=88,n=Math.max(1,days.length),bw=W/n,max=1,i;
                     for(i=0;i<days.length;i++){ if(days[i].visits>max){ max=days[i].visits; } }
@@ -265,21 +261,11 @@
                     return s+'</svg>';
                 }
                 function ciSetVisitRange(key){
-                    var r=(CI_VISITS&&CI_VISITS[key])?CI_VISITS[key]:{countries:[],days:[]};
+                    var r=(CI_VISITS&&CI_VISITS[key])?CI_VISITS[key]:{countries:[],days:[],top:[]};
                     var btns=document.querySelectorAll('#ci-visits-overlay .ci-filter'),i;
                     for(i=0;i<btns.length;i++){ btns[i].classList.toggle('ci-active',btns[i].getAttribute('data-range')===key); }
-                    var stops=[],acc=0,html='',rows='';
-                    for(i=0;i<r.countries.length;i++){
-                        var c=r.countries[i],from=acc; acc+=c.pct;
-                        stops.push(c.color+' '+from+'% '+acc+'%');
-                        html+='<div><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;"><span>'+c.flag+' '+c.name+'</span><span>'+c.pct+'% ('+ciFmt(c.visits)+' · ~'+ciFmt(c.dailyAvg)+'/día)</span></div><div class="ci-bar"><div style="width:'+c.pct+'%;background:'+c.color+';"></div></div></div>';
-                        rows+='<div class="ci-country-row"><span style="font-size:18px;">'+c.flag+'</span><span style="flex:1;font-weight:600;color:#1f2937;">'+c.name+'</span><span style="color:#6b7280;">'+ciFmt(c.visits)+' visitas · ~'+ciFmt(c.dailyAvg)+'/día</span><span style="min-width:44px;text-align:right;font-weight:700;color:#0c2a4d;">'+c.pct+'%</span></div>';
-                    }
-                    if(!r.countries.length){ html='<p style="font-size:13px;color:#6b7280;">Aún no hay visitas registradas.</p>'; rows=html; }
-                    var donut=document.getElementById('ci-visits-donut');
-                    if(donut){ donut.style.background=r.countries.length?('conic-gradient('+stops.join(', ')+')'):'conic-gradient(#e5e7eb 0% 100%)'; }
-                    var bars=document.getElementById('ci-visits-bars'); if(bars){ bars.innerHTML=html; }
-                    var list=document.getElementById('ci-visits-rows'); if(list){ list.innerHTML=rows; }
+                    var table=document.getElementById('ci-visits-top-body');
+                    if(table){ table.innerHTML=ciTopRows(r.top||[]); }
                     var daily=document.getElementById('ci-visits-daily'); if(daily){ daily.innerHTML=ciVisitBars(r.days||[]); }
                     for(i=0;i<4;i++){
                         var lab=document.getElementById('ci-map-l'+i);
