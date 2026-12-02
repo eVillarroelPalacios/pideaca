@@ -170,6 +170,30 @@ class SiteVisitsStatsTest extends TestCase
         $this->assertEqualsWithDelta(100.0, (float) $data['ranges']['d7']['top'][0]['pct'], 0.01);
     }
 
+    public function test_top_resuelve_nombres_y_etiqueta_local(): void
+    {
+        $user = $this->makeUser('Cliente');
+        $user->pages()->sync([$this->consultsPage()->id]);
+
+        // Sin pais: IP local -> "Local"; IP publica desconocida -> "Otros".
+        $this->makeVisit('127.0.0.1', '', '', today()->toDateString());
+        $this->makeVisit('203.0.113.9', '', '', today()->toDateString());
+        // Codigo sin nombre guardado: usa el mapa en español.
+        $this->makeVisit('8.8.8.8', 'US', '', today()->toDateString());
+
+        $top = $this->actingAs($user)->get('/')
+            ->original->getData()['visitStats']['ranges']['today']['top'];
+
+        $byIp = [];
+        foreach ($top as $row) {
+            $byIp[$row['ip']] = $row['name'];
+        }
+
+        $this->assertSame('Local', $byIp['127.0.0.1']);
+        $this->assertSame('Otros', $byIp['203.0.113.9']);
+        $this->assertSame('Estados Unidos', $byIp['8.8.8.8']);
+    }
+
     public function test_dashboard_no_calcula_stats_sin_la_pagina(): void
     {
         $user = $this->makeUser('Cliente');

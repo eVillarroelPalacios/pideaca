@@ -15,7 +15,14 @@ class SiteVisitStats
 {
     private const PALETTE = ['#ea580c', '#0c2a4d', '#f97316', '#1e40af', '#0d9488', '#7c3aed', '#db2777', '#65a30d'];
 
-    private const KNOWN_NAMES = ['MX' => 'México', 'ES' => 'España', 'AR' => 'Argentina', 'CO' => 'Colombia', 'OT' => 'Otros'];
+    private const KNOWN_NAMES = [
+        'MX' => 'México', 'ES' => 'España', 'AR' => 'Argentina', 'CO' => 'Colombia',
+        'US' => 'Estados Unidos', 'BR' => 'Brasil', 'CL' => 'Chile', 'PE' => 'Perú',
+        'VE' => 'Venezuela', 'UY' => 'Uruguay', 'PY' => 'Paraguay', 'BO' => 'Bolivia',
+        'EC' => 'Ecuador', 'IT' => 'Italia', 'FR' => 'Francia', 'DE' => 'Alemania',
+        'GB' => 'Reino Unido', 'PT' => 'Portugal', 'CA' => 'Canadá',
+        'OT' => 'Otros',
+    ];
 
     public static function summary(): array
     {
@@ -129,16 +136,40 @@ class SiteVisitStats
         return $rows->map(function ($row) use ($periodTotal) {
             $code = strtoupper((string) ($row->code ?: 'OT'));
             $visits = (int) $row->visits;
+            $ip = (string) ($row->ip ?? '—');
+
+            // Nombre en español: las IP no enrutables (dev, red local) se
+            // etiquetan "Local"; si no, lo guardado por geolocate, el mapa
+            // local o el codigo como ultimo recurso.
+            if ($code === 'OT' && self::isLocalIp($ip)) {
+                $name = 'Local';
+            } else {
+                $name = $row->name ?: (self::KNOWN_NAMES[$code] ?? null);
+
+                if ($name === null || $name === '') {
+                    $name = $code === 'OT' ? 'Otros' : $code;
+                }
+            }
 
             return [
                 'code' => $code,
-                'name' => $row->name ?: (self::KNOWN_NAMES[$code] ?? $code),
+                'name' => $name,
                 'flag' => self::flagFor($code),
-                'ip' => (string) ($row->ip ?? '—'),
+                'ip' => $ip,
                 'visits' => $visits,
                 'pct' => $periodTotal > 0 ? round($visits / $periodTotal * 100, 1) : 0.0,
             ];
         })->values()->all();
+    }
+
+    /**
+     * IP no enrutable (localhost, privadas, reservadas): trafico de
+     * desarrollo/red local, sin pais posible. Mismo criterio que el
+     * comando visits:geolocate.
+     */
+    private static function isLocalIp(string $ip): bool
+    {
+        return $ip === '' || ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
     }
 
     public static function flagFor(string $code): string
