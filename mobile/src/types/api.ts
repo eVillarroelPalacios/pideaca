@@ -818,9 +818,19 @@ export type VisitDayStat = {
   visits: number;
 };
 
+export type VisitTopRow = {
+  code: string;
+  name: string;
+  flag: string;
+  ip: string;
+  visits: number;
+  pct: number;
+};
+
 export type VisitStatsRange = {
   countries: VisitCountryStat[];
   days: VisitDayStat[];
+  top: VisitTopRow[];
 };
 
 export type VisitStats = {

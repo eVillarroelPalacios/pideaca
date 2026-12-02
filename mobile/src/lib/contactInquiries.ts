@@ -114,3 +114,15 @@ export type CountryVisit = {
   color: string;
   dailyAvg: number;
 };
+
+/**
+ * Fila del Top 10 por país e IP (misma estructura que la web).
+ */
+export type TopVisit = {
+  code: string;
+  name: string;
+  flag: string;
+  ip: string;
+  visits: number;
+  pct: number;
+};

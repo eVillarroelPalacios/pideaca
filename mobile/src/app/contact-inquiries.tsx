@@ -23,6 +23,7 @@ import {
   inquiryStatusStyle,
   inquiryTypeLabel,
   inquiryTypeStyle,
+  type TopVisit,
   VISIT_RANGE_OPTIONS,
   type VisitRangeKey,
 } from '@/lib/contactInquiries';
@@ -131,8 +132,9 @@ export default function ContactInquiriesScreen() {
     };
   }, [visitsVisible]);
 
-  const visitRangeData = visitStats?.ranges[visitRange] ?? { countries: [], days: [] };
+  const visitRangeData = visitStats?.ranges[visitRange] ?? { countries: [], days: [], top: [] };
   const visitRangeCountries: CountryVisit[] = visitRangeData.countries;
+  const visitRangeTop: TopVisit[] = visitRangeData.top ?? [];
   const visitRangeDays = visitRangeData.days;
   const visitDayMax = Math.max(1, ...visitRangeDays.map((day) => day.visits));
 
@@ -442,8 +444,8 @@ export default function ContactInquiriesScreen() {
               </View>
             ) : (
             <FlatList
-              data={visitRangeCountries}
-              keyExtractor={(item) => item.code}
+              data={visitRangeTop}
+              keyExtractor={(item) => `${item.code}:${item.ip}`}
               contentContainerStyle={styles.visitsBody}
               ListHeaderComponent={
                 <View>
@@ -480,13 +482,12 @@ export default function ContactInquiriesScreen() {
                       );
                     })}
                   </View>
-                  <View style={styles.visitsSegments}>
-                    {visitRangeCountries.map((item) => (
-                      <View
-                        key={item.code}
-                        style={{ backgroundColor: item.color, flex: Math.max(item.pct, 1) }}
-                      />
-                    ))}
+                  <Text style={styles.visitsTableTitle}>TOP 10 VISITAS POR PAÍS E IP</Text>
+                  <View style={styles.visitsTableHead}>
+                    <Text style={[styles.visitsTh, { flex: 2 }]}>País</Text>
+                    <Text style={[styles.visitsTh, { flex: 2 }]}>IP</Text>
+                    <Text style={styles.visitsThRight}>Visitas</Text>
+                    <Text style={styles.visitsThRight}>%</Text>
                   </View>
                   <View style={styles.visitsMap}>
                     <Text style={styles.visitsMapLabel}>MAPA MUNDIAL</Text>
@@ -551,21 +552,19 @@ export default function ContactInquiriesScreen() {
                 </View>
               }
               renderItem={({ item }) => (
-                <View>
-                  <View style={styles.visitsBarHead}>
-                    <Text style={styles.visitsCountry}>
-                      {item.flag} {item.name}
-                    </Text>
-                    <Text style={styles.visitsPct}>{item.pct}%</Text>
-                  </View>
-                  <View style={styles.visitsTrack}>
-                    <View
-                      style={[styles.visitsFill, { backgroundColor: item.color, width: `${item.pct}%` }]}
-                    />
-                  </View>
-                  <View style={styles.visitsRowLine}>
-                    <Text style={styles.visitsVisits}>{item.visits.toLocaleString('es-AR')} visitas · ~{item.dailyAvg.toLocaleString('es-AR')}/día</Text>
-                  </View>
+                <View style={styles.visitsTableRow}>
+                  <Text style={[styles.visitsTableCell, { flex: 2 }]} numberOfLines={1}>
+                    {item.flag} {item.name}
+                  </Text>
+                  <Text style={[styles.visitsTableCell, styles.visitsTableMono, { flex: 2 }]} numberOfLines={1}>
+                    {item.ip}
+                  </Text>
+                  <Text style={[styles.visitsTableCell, styles.visitsTableNum]}>
+                    {item.visits.toLocaleString('es-AR')}
+                  </Text>
+                  <Text style={[styles.visitsTableCell, styles.visitsTableNum, styles.visitsTableBold]}>
+                    {`${Number(item.pct).toFixed(1)}%`}
+                  </Text>
                 </View>
               )}
               ListFooterComponent={
@@ -801,6 +800,64 @@ const styles = StyleSheet.create({
     height: 10,
     marginVertical: spacing.sm,
     overflow: 'hidden',
+  },
+  visitsTableTitle: {
+    color: colors.text,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    marginTop: spacing.md,
+    marginBottom: spacing.xs,
+  },
+  visitsTableHead: {
+    borderBottomColor: colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 6,
+  },
+  visitsTh: {
+    color: colors.muted,
+    flex: 1,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  visitsThRight: {
+    color: colors.muted,
+    flex: 1,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textAlign: 'right',
+    textTransform: 'uppercase',
+  },
+  visitsTableRow: {
+    alignItems: 'center',
+    borderBottomColor: '#f3f4f6',
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 5,
+  },
+  visitsTableCell: {
+    color: colors.text,
+    flex: 1,
+    fontSize: 12,
+  },
+  visitsTableMono: {
+    fontFamily: 'monospace',
+    fontSize: 11,
+  },
+  visitsTableNum: {
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right',
+  },
+  visitsTableBold: {
+    fontWeight: '700',
   },
   visitsMap: {
     backgroundColor: colors.background,
