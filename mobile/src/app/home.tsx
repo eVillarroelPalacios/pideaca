@@ -1313,14 +1313,6 @@ export default function HomeScreen() {
     );
   }, [trusted, trustedSearch]);
 
-  if (isLoading || (loading && !profile)) {
-    return <LoadingScreen message="Cargando tu perfil…" />;
-  }
-
-  if (!user) {
-    return <Redirect href="/login" />;
-  }
-
   const flags = profile?.flags ?? null;
   const provider = profile?.provider ?? null;
   const sharedAddress = profile?.address_shared ?? false;
@@ -1329,7 +1321,9 @@ export default function HomeScreen() {
   const canManagePromos = flags?.can_manage_promos ?? canConfigureBusiness;
   const canSeeMembership = flags?.can_see_membership ?? canConfigureBusiness;
 
-  // Carga perezosa de Mis Promociones al abrir el panel.
+  // Carga perezosa de Mis Promociones / Mis Pagos al abrir el panel.
+  // Van ANTES de los return tempranos: todos los hooks deben correr en
+  // cada render (si no, "Rendered more hooks than during the previous render").
   useEffect(() => {
     if (activePanel === 'promociones' && canManagePromos && !promosLoaded && !promosBusy) {
       void loadPromos();
@@ -1337,13 +1331,20 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePanel]);
 
-  // Carga perezosa de Mis Pagos al abrir el panel.
   useEffect(() => {
     if (activePanel === 'pagos' && canSeeMembership && !membershipLoaded && !membershipBusy) {
       void loadMembership();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePanel]);
+
+  if (isLoading || (loading && !profile)) {
+    return <LoadingScreen message="Cargando tu perfil…" />;
+  }
+
+  if (!user) {
+    return <Redirect href="/login" />;
+  }
 
   function handlePanelSelect(key: PanelKey) {
     // Igual que `showProfilePanel` de la web: el Admin gestiona usuarios en
