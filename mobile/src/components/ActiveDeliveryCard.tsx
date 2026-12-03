@@ -11,6 +11,7 @@ import {
 
 import { money } from '@/lib/money';
 import type { TrackLatLng } from '@/lib/orderTracking';
+import { promisedEta, useNowTick } from '@/lib/orderTracking';
 import { colors, radius, spacing } from '@/theme';
 import type { DriverActiveOrder } from '@/types/api';
 
@@ -71,6 +72,8 @@ export function ActiveDeliveryCard({
 
   const currentStep = stepIndex(order.delivery_status);
   const delivered = currentStep === 3;
+  useNowTick();
+  const eta = delivered ? null : promisedEta(order.estimated_delivery_at ?? null);
   const shopName = order.provider.business_name || 'Comercio';
   const pickupLine =
     order.provider.pickup_address?.full_line ||
@@ -112,6 +115,13 @@ export function ActiveDeliveryCard({
           <View style={styles.orderNumberBadge}>
             <Text style={styles.orderNumber}>#{order.order_number}</Text>
           </View>
+          {eta?.at ? (
+            <View style={[styles.etaBadge, eta.overdue && styles.etaOverdue]}>
+              <Text style={[styles.etaText, eta.overdue && styles.etaTextOverdue]}>
+                ⏱ {eta.text}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.gainBlock}>
@@ -301,6 +311,27 @@ const styles = StyleSheet.create({
     color: ACCENT,
     fontSize: 11.5,
     fontWeight: '800',
+  },
+  etaBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#e0f2fe',
+    borderColor: '#bae6fd',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+  },
+  etaOverdue: {
+    backgroundColor: '#fee2e2',
+    borderColor: '#fecaca',
+  },
+  etaText: {
+    color: '#0c4a6e',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  etaTextOverdue: {
+    color: '#b91c1c',
   },
   gainBlock: {
     alignItems: 'flex-end',

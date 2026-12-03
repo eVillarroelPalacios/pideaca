@@ -843,6 +843,36 @@
                         Object.keys(drvNavMaps).forEach(function (id) { drvNavStop(Number(id)); });
                     }
 
+                    /* ── Hora prometida por el comercio (la ven comercio, */
+                    /* repartidor y cliente). Se usa el helper global si está. ── */
+                    function drvPromisedEta(o, delivered) {
+                        if (delivered || !o || !o.estimated_delivery_at) return '';
+                        var txt = '', overdue = false;
+                        if (typeof window.fdEtaText === 'function') {
+                            var e = window.fdEtaText(o.estimated_delivery_at, false);
+                            if (!e.at) return '';
+                            txt = e.text;
+                            overdue = e.overdue;
+                        } else {
+                            var at = new Date(String(o.estimated_delivery_at).replace(' ', 'T'));
+                            if (!at || isNaN(at.getTime())) return '';
+                            var hh = at.getHours(), mm = at.getMinutes();
+                            var hora = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ' hs';
+                            var diff = at.getTime() - Date.now();
+                            overdue = diff <= 0;
+                            if (overdue) {
+                                txt = 'Demorado · debió llegar ' + hora;
+                            } else {
+                                var mins = Math.round(diff / 60000);
+                                txt = 'Llega ≈ ' + hora + ' · faltan ' + (mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min');
+                            }
+                        }
+                        var style = overdue
+                            ? 'background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;'
+                            : 'background:#e0f2fe;color:#0c4a6e;border:1px solid #bae6fd;';
+                        return '<span class="drv-eta" data-eta-at="' + esc(o.estimated_delivery_at) + '" style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;border-radius:9999px;padding:3px 10px;white-space:nowrap;' + style + '">⏱ ' + esc(txt) + '</span>';
+                    }
+
                     /* ── Tarjeta de viaje en curso ── */
                     function myCardHtml(o) {
                         var shop = o.provider || {};
@@ -895,6 +925,7 @@
                             +     '<div class="drv-trip-left">'
                             +       '<span class="drv-badge-progress"><span class="pulse"></span>' + (delivered ? 'Viaje Completado' : 'Viaje en Progreso') + '</span>'
                             +       '<span class="drv-order-no">#' + esc(o.order_number || o.id) + '</span>'
+                            +       drvPromisedEta(o, delivered)
                             +     '</div>'
                             +     '<div class="drv-gain">'
                             +       '<span class="drv-gain-label">Ganancia al finalizar:</span>'

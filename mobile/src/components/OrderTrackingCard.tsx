@@ -27,6 +27,7 @@ import {
   statusInfo,
   stepSubtitle,
   trackSteps,
+  useNowTick,
   whatsappUrl,
 } from '@/lib/orderTracking';
 import { colors, radius, spacing } from '@/theme';
@@ -271,6 +272,7 @@ function PinDisputeBlock({ order }: { order: MarketMyOrder }) {
  * circuito (repartidor incluido), dirección, pago, productos y totales.
  */
 export function OrderTrackingCard({ order }: { order: MarketMyOrder }) {
+  useNowTick();
   const takeaway = isTakeaway(order);
   const eta = etaLabel(order);
   const steps = trackSteps(order);

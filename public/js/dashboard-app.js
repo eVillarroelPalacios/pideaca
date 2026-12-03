@@ -977,6 +977,13 @@
         var html = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">';
         var flow = FD_ORDER_FLOW[o.status];
 
+        // Al confirmar, el comercio promete la hora de entrega (preparación +
+        // viaje del repartidor): el cliente y el repartidor la ven en vivo.
+        if (flow && flow[0] === 'confirmed') {
+            html += '<label title="Tiempo estimado hasta la entrega" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#334155;background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:7px 10px;cursor:text;">'
+                + '⏱ <input id="fd-eta-min-' + Number(o.id) + '" type="number" min="5" max="300" step="1" value="' + (Number(o.estimated_minutes) || 45) + '" aria-label="Minutos estimados hasta la entrega" style="width:52px;border:none;outline:none;font-size:12px;font-weight:700;color:#0f172a;"> min</label>';
+        }
+
         if (flow) {
             var actionLabel = flow[1];
             if (o.delivery_type === 'takeaway') {
@@ -1165,9 +1172,22 @@
             btn.setAttribute('aria-label', 'Guardando...');
         }
 
+        var current = null;
+        try { current = fdOrderByIndex(orderId) || null; } catch (e) { current = null; }
+
+        // Minutos prometidos al confirmar (input inline junto al botón).
+        var body = { status: status };
+        var minInput = document.getElementById('fd-eta-min-' + Number(orderId));
+        if (status === 'confirmed' && minInput) {
+            var m = parseInt(minInput.value, 10);
+            if (m >= 5 && m <= 300) body.estimated_minutes = m;
+        }
+
+        var etaOnly = !!current && current.status === status && body.estimated_minutes === undefined;
+
         fdFetchJson(window.APP_BASE+"/api/orders"+"/" + orderId + '/status', {
             method: 'PATCH',
-            body: JSON.stringify({ status: status })
+            body: JSON.stringify(body)
         })
         .then(function (res) {
             if (!res.ok) {
@@ -1195,7 +1215,52 @@
             // Refresca contadores (KPI/chips) y listado en silencio, sin spinner.
             loadProviderOrders(true);
 
-            fdToast('Pedido actualizado: ' + (FD_ORDER_STATUS[res.data.status] || [res.data.status])[0] + '.', false);
+            fdToast(etaOnly
+                ? 'Tiempo estimado actualizado.'
+                : 'Pedido actualizado: ' + (FD_ORDER_STATUS[res.data.status] || [res.data.status])[0] + '.', false);
+        })
+        .catch(function () {
+            fdToast('No se pudo conectar con el servidor.', true);
+            loadProviderOrders();
+        });
+    }
+
+    // Ajusta solo la hora prometida sin cambiar el estado (la API lo permite
+    // cuando se manda el mismo estado + estimated_minutes).
+    function fdUpdateOrderEta(orderId, btn) {
+        var input = document.getElementById('fd-eta-edit-' + Number(orderId));
+        var mins = input ? parseInt(input.value, 10) : NaN;
+        if (!mins || mins < 5 || mins > 300) {
+            fdToast('Ingresá entre 5 y 300 minutos.', true);
+            return;
+        }
+        var order = null;
+        try { order = fdOrderByIndex(orderId) || null; } catch (e) { order = null; }
+        if (!order) return;
+
+        if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
+
+        fdFetchJson(window.APP_BASE + '/api/orders/' + Number(orderId) + '/status', {
+            method: 'PATCH',
+            body: JSON.stringify({ status: order.status, estimated_minutes: mins })
+        })
+        .then(function (res) {
+            if (!res.ok) {
+                fdToast((res.data && res.data.message) || 'No se pudo actualizar el tiempo.', true);
+                loadProviderOrders(true);
+                return;
+            }
+            var card = document.querySelector('[data-order-id="' + Number(orderId) + '"]');
+            if (card && res.data.order) {
+                var pos = fdOrderPosition(orderId);
+                for (var i = 0; i < fdOrdersAll.length; i++) {
+                    if (Number(fdOrdersAll[i].id) === Number(orderId)) { fdOrdersAll[i] = res.data.order; break; }
+                }
+                card.outerHTML = fdRenderOrder(res.data.order, pos);
+                fdOrdersLastHtml = '';
+            }
+            loadProviderOrders(true);
+            fdToast('Tiempo estimado actualizado.', false);
         })
         .catch(function () {
             fdToast('No se pudo conectar con el servidor.', true);
@@ -3949,6 +4014,20 @@
             + '</div>'
             + '</div>';
 
+        // Hora prometida de entrega (la ven comercio, repartidor y cliente).
+        // En curso se puede ajustar sin cambiar el estado.
+        if (['confirmed', 'in_preparation', 'on_the_way'].indexOf(o.status) !== -1) {
+            html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 16px;background:#f0f9ff;border-bottom:1px solid #e5e7eb;">'
+                + fdEtaBadgeHtml(o, isTakeaway)
+                + '<label title="Ajustar tiempo estimado" style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#475569;">'
+                + '⏱ <input id="fd-eta-edit-' + Number(o.id) + '" type="number" min="5" max="300" step="1" value="' + (Number(o.estimated_minutes) || 45) + '" aria-label="Ajustar minutos estimados" style="width:54px;border:1px solid #d1d5db;border-radius:4px;padding:4px 6px;font-size:12px;font-weight:700;color:#0f172a;outline:none;"> min</label>'
+                + '<button type="button" class="fd-btn" style="padding:6px 10px;font-size:11.5px;" title="Ajustar tiempo estimado" aria-label="Ajustar tiempo estimado" onclick="fdUpdateOrderEta(' + Number(o.id) + ', this)">Ajustar</button>'
+                + '</div>';
+        } else if (o.status === 'delivered' && o.estimated_delivery_at) {
+            html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 16px;background:#f0fdf4;border-bottom:1px solid #e5e7eb;font-size:11.5px;font-weight:600;color:#047857;">'
+                + '✓ Entregado</div>';
+        }
+
         html += '<div class="fd-body" data-order-body' + (collapsed ? ' style="display:none;"' : '') + '>';
 
         // ---------- Cliente ----------
@@ -6561,10 +6640,50 @@
         return 'Seguí tu pedido';
     }
 
-    // ETA estimada segun el estado: sirve al cliente una hora aproximada de
-    // entrega mientras el pedido se mueve por el circuito.
+    // Hora prometida de entrega (la fija el comercio al confirmar e incluye
+    // preparación + viaje del repartidor). Una sola fuente para comercio,
+    // repartidor y cliente. Devuelve {at, text, overdue, late}.
+    function fdEtaText(iso, takeaway) {
+        var at = iso ? new Date(String(iso).replace(' ', 'T')) : null;
+        if (!at || isNaN(at.getTime())) return { at: null, text: '', overdue: false };
+        var diff = at.getTime() - Date.now();
+        var hh = at.getHours(), mm = at.getMinutes();
+        var hora = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ' hs';
+        if (diff <= 0) return { at: at, text: 'Demorado · debió llegar ' + hora, overdue: true };
+        var mins = Math.round(diff / 60000);
+        var faltan = mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min';
+        return { at: at, text: (takeaway ? 'Listo ≈ ' : 'Llega ≈ ') + hora + ' · faltan ' + faltan, overdue: false };
+    }
+    window.fdEtaText = fdEtaText;
+
+    function fdEtaBadgeHtml(o, takeaway) {
+        var e = fdEtaText(o ? (o.estimated_delivery_at || o.estimatedDeliveryAt) : null, !!takeaway);
+        if (!e.at) return '';
+        var style = e.overdue
+            ? 'display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:#b91c1c;background:#fee2e2;border:1px solid #fecaca;border-radius:9999px;padding:3px 10px;white-space:nowrap;'
+            : 'display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:#0c4a6e;background:#e0f2fe;border:1px solid #bae6fd;border-radius:9999px;padding:3px 10px;white-space:nowrap;';
+        return '<span class="fd-eta-live" data-eta-at="' + e.at.toISOString() + '" data-eta-takeaway="' + (takeaway ? '1' : '0') + '" style="' + style + '">⏱ ' + escapeHtml(e.text) + '</span>';
+    }
+    window.fdEtaBadgeHtml = fdEtaBadgeHtml;
+
+    // Refresca los "faltan X min" cada 30 s sin recargar las listas.
+    function fdEtaTick() {
+        document.querySelectorAll('[data-eta-at]').forEach(function (el) {
+            var e = fdEtaText(el.getAttribute('data-eta-at'), el.getAttribute('data-eta-takeaway') === '1');
+            if (!e.at) return;
+            el.textContent = '⏱ ' + e.text;
+        });
+    }
+    if (!window.__fdEtaTimer) { window.__fdEtaTimer = setInterval(fdEtaTick, 30000); }
+
+    // ETA estimada segun el estado: si el comercio ya prometio una hora se usa
+    // esa (misma fuente que comercio y repartidor); si no, la aproximación
+    // histórica por estado mientras el pedido se mueve por el circuito.
     function fdMyOrdersEta(o) {
         if (FD_MYORDERS_ACTIVE.indexOf(o.status) === -1) return '';
+        var isTakeaway = o.delivery_type === 'takeaway';
+        var promised = fdEtaText(o.estimated_delivery_at, isTakeaway);
+        if (promised.at) return promised.text;
         var mins = { pending: 60, confirmed: 50, in_preparation: 35, on_the_way: 20 }[o.status] || 40;
         var created = fdParseDate(o.created_at);
         if (!created) return '';

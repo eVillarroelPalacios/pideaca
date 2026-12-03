@@ -243,6 +243,9 @@ class OrderController extends Controller
             'status' => ['required', 'string', 'in:'.implode(',', Order::STATUSES)],
             'delivery_type' => ['nullable', 'string', 'in:merchant,platform,takeaway'],
             'driver_id' => ['nullable', 'integer', 'exists:users,id'],
+            // Tiempo estimado hasta la entrega (preparación + viaje del
+            // repartidor). Solo el comercio lo fija al confirmar o lo ajusta.
+            'estimated_minutes' => ['nullable', 'integer', 'min:5', 'max:300'],
         ]);
 
         $userId = (int) Auth::id();
@@ -259,11 +262,19 @@ class OrderController extends Controller
         $allowed = $order->allowedTransitions(! $isProvider);
 
         if (! in_array($data['status'], $allowed, true)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'El pedido no puede pasar de "'.$order->status.'" a "'.$data['status'].'".',
-                'errors' => ['status' => ['El estado indicado no es valido para este pedido.']],
-            ], 422);
+            // Ajuste solo del tiempo estimado (mismo estado + minutos):
+            // se permite sin transicionar.
+            $onlyEta = $data['status'] === $order->status
+                && array_key_exists('estimated_minutes', $data)
+                && $data['estimated_minutes'] !== null;
+
+            if (! $onlyEta) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'El pedido no puede pasar de "'.$order->status.'" a "'.$data['status'].'".',
+                    'errors' => ['status' => ['El estado indicado no es valido para este pedido.']],
+                ], 422);
+            }
         }
 
         $wasPending = $order->status === Order::STATUS_PENDING;
@@ -282,6 +293,17 @@ class OrderController extends Controller
                 if ($data['driver_id']) {
                     $updateData['delivery_status'] = 'assigned';
                 }
+            }
+
+            // Hora prometida visible para comercio, repartidor y cliente.
+            // Al confirmar sin minutos explícitos se asumen 45 por defecto
+            // para que el seguimiento siempre tenga una referencia.
+            if (array_key_exists('estimated_minutes', $data) && $data['estimated_minutes'] !== null) {
+                $updateData['estimated_minutes'] = (int) $data['estimated_minutes'];
+                $updateData['estimated_delivery_at'] = now()->addMinutes((int) $data['estimated_minutes']);
+            } elseif ($data['status'] === Order::STATUS_CONFIRMED && $order->estimated_delivery_at === null) {
+                $updateData['estimated_minutes'] = 45;
+                $updateData['estimated_delivery_at'] = now()->addMinutes(45);
             }
 
             $order->update($updateData);

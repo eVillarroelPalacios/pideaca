@@ -246,6 +246,20 @@
     }
 
     // Contactos del pedido agrupados bajo el bloque de fecha/monto.
+    // Hora prometida por el comercio (la ven comercio, repartidor y
+    // cliente). Usa el helper global de dashboard-app.js si está cargado.
+    function etaLine(order) {
+        if (!order || !order.estimated_delivery_at) return '';
+        if (order.status === 'delivered' || order.status === 'cancelled') return '';
+        if (typeof window.fdEtaText !== 'function') return '';
+
+        var e = window.fdEtaText(order.estimated_delivery_at, false);
+        if (!e.at) return '';
+
+        var color = e.overdue ? '#b91c1c' : '#0c4a6e';
+        return '<p data-eta-at="' + esc(order.estimated_delivery_at) + '" style="font-size:11px;font-weight:700;color:' + color + ';margin:4px 0 0;">⏱ ' + esc(e.text) + '</p>';
+    }
+
     function commerceContacts(order) {
         var user = order.user || {};
         var html = '<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px;">';
@@ -391,6 +405,7 @@
                 '<div style="text-align:right;">' +
                     '<p style="font-size:17px;font-weight:700;color:#0f172a;margin:0;">' + money(order.total) + '</p>' +
                     '<p style="font-size:11px;color:#6b7280;margin:2px 0 0;">' + esc(fmtDate(order.created_at)) + '</p>' +
+                    etaLine(order) +
                     commerceContacts(order) +
                 '</div>' +
             '</div>' +

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import type { MarketMyOrder } from '@/types/api';
 
 /** Mismos textos y colores que `FD_ORDER_STATUS` de la web. */
@@ -212,10 +214,49 @@ export function liveTitle(order: MarketMyOrder): string {
   return 'Seguí tu pedido';
 }
 
-/** ETA aproximada según el estado (misma fórmula que la web). */
+/** Hora prometida por el comercio (preparación + viaje). Una sola fuente
+ *  para comercio, repartidor y cliente. Sin ella, se usa la aproximación
+ *  histórica por estado. */
+export function promisedEta(iso: string | null | undefined): {
+  at: Date | null;
+  text: string;
+  overdue: boolean;
+} {
+  const at = parseDate(iso ?? null);
+
+  if (!at) {
+    return { at: null, text: '', overdue: false };
+  }
+
+  const diff = at.getTime() - Date.now();
+  const hh = String(at.getHours()).padStart(2, '0');
+  const mm = String(at.getMinutes()).padStart(2, '0');
+  const hora = `${hh}:${mm} hs`;
+
+  if (diff <= 0) {
+    return { at, text: `Demorado · debió llegar ${hora}`, overdue: true };
+  }
+
+  const mins = Math.round(diff / 60000);
+  const faltan = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+
+  return { at, text: `Llega ≈ ${hora} · faltan ${faltan}`, overdue: false };
+}
+
+/** ETA aproximada según el estado (misma fórmula que la web). Si el comercio
+ *  ya prometió una hora se usa esa; si no, la aproximación histórica. */
 export function etaLabel(order: MarketMyOrder): string {
   if (!ACTIVE_STATUSES.includes(order.status)) {
     return '';
+  }
+
+  const takeaway = isTakeaway(order);
+  const promised = promisedEta(order.estimated_delivery_at ?? null);
+
+  if (promised.at) {
+    return takeaway && !promised.overdue
+      ? promised.text.replace('Llega ≈', 'Listo ≈')
+      : promised.text;
   }
 
   const minutes =
@@ -227,7 +268,6 @@ export function etaLabel(order: MarketMyOrder): string {
   }
 
   const arrive = new Date(created.getTime() + minutes * 60000);
-  const takeaway = isTakeaway(order);
 
   if (arrive.getTime() - Date.now() <= 0) {
     return takeaway ? 'Listo en breve' : 'Llega en breve';
@@ -269,6 +309,18 @@ export function stepSubtitle(order: MarketMyOrder, key: string): string {
   }
 
   return '';
+}
+
+/** Re-render periódico para que el countdown del ETA se mueva solo. */
+export function useNowTick(intervalMs = 30000): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+
+  return now;
 }
 
 /** Búsqueda por local, código o plato (sobre lo ya cargado). */

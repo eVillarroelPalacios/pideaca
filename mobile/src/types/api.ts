@@ -579,13 +579,19 @@ export type ServiceOrderItem = {
   provider_rated: boolean;
   provider_rating: { stars: number; comment: string | null; created_at: string | null } | null;
   merchant: OrderMerchant;
+  customer?: { id: number; name: string; phone: string | null; email: string | null } | null;
   latitude: number | null;
   longitude: number | null;
   scheduled_at: string | null;
+  accepted_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
   fulfillment: string | null;
   payment_method: string | null;
   payment_mode: string | null;
   deposit_amount: number | string | null;
+  visit_fee: number | string | null;
+  commission_amount: number | string | null;
   total_amount: number | string | null;
   additional_cost: number | string | null;
   description: string | null;
@@ -593,14 +599,19 @@ export type ServiceOrderItem = {
   address_street: string | null;
   address_unit: string | null;
   address_neighborhood: string | null;
+  quote_context?: string | null;
+  reminder_channel?: string | null;
   estimate_details: string | null;
   photo_url: string | null;
   audio_url: string | null;
   completion_photo_url: string | null;
   attachments: { type: string; url: string | null }[];
+  quotes?: { id: number; provider_id: number | null; status: string | null; proposed_price: number | string | null; estimated_time: string | null; details: string | null; created_at: string | null }[];
+  quote?: { id: number; provider_id: number | null; status: string | null; proposed_price: number | string | null; estimated_time: string | null; details: string | null; created_at: string | null } | null;
   proposals: OrderQuoteProposal[];
   sub_group: { id: number; description: string; group_id: number };
   created_at: string | null;
+  updated_at?: string | null;
 };
 
 export type ServiceOrdersResponse = {
@@ -1978,6 +1989,8 @@ export type MarketMyOrder = {
   provider_rating: { stars: number; comment: string | null } | null;
   delivery_pin?: string | null;
   has_open_dispute?: boolean;
+  estimated_minutes?: number | null;
+  estimated_delivery_at?: string | null;
 };
 
 export type MarketMyOrdersParams = {
@@ -2107,6 +2120,8 @@ export type ProviderDispatchOrder = {
   customer_rating: { stars: number; comment: string | null } | null;
   provider_rated: boolean;
   provider_rating: { stars: number; comment: string | null } | null;
+  estimated_minutes?: number | null;
+  estimated_delivery_at?: string | null;
 };
 
 export type ProviderDispatchOrdersParams = {
@@ -2151,6 +2166,7 @@ export type ProviderDispatchStatusPayload = {
   status: string;
   delivery_type?: string;
   driver_id?: number | null;
+  estimated_minutes?: number;
 };
 
 export type ProviderDispatchActionResponse = {
@@ -2965,6 +2981,8 @@ export type DriverOffer = {
   payment_method: string | null;
   notes: string | null;
   created_at: string | null;
+  estimated_minutes?: number | null;
+  estimated_delivery_at?: string | null;
   provider: DriverOfferProvider;
   address: DriverOrderAddress | null;
 };
@@ -2999,6 +3017,8 @@ export type DriverActiveOrder = {
   provider: DriverActiveProvider;
   customer: DriverActiveCustomer;
   address: DriverOrderAddress | null;
+  estimated_minutes?: number | null;
+  estimated_delivery_at?: string | null;
 };
 
 export type DriverActiveOrdersResponse = {

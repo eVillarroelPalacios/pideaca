@@ -181,7 +181,7 @@
                                 $initialsPalette = ['#D24C19', '#0c2a4d', '#047857', '#7c3aed', '#b45309', '#0e7490'];
                                 $initialsColor = $initialsPalette[((int) $provider['id']) % count($initialsPalette)];
                             @endphp
-                            <div class="flip-card" data-idx="{{ $idx }}" data-category="{{ mb_strtoupper($provider['category']) }}" data-groups="{{ mb_strtoupper(implode(',', $provider['groups'])) }}" data-search="{{ $searchTerms }}"><div class="flip-inner"><div class="flip-face flip-front"><div class="ad-card" style="position:relative;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;background:white;box-shadow:0 4px 14px rgba(0,0,0,0.05);">
+                            <div class="flip-card" data-idx="{{ $idx }}" data-category="{{ mb_strtoupper($provider['category']) }}" data-groups="{{ mb_strtoupper(implode(',', $provider['groups'])) }}" data-zone="{{ $provider['zone'] ?? '' }}" data-search="{{ $searchTerms }}"><div class="flip-inner"><div class="flip-face flip-front"><div class="ad-card" style="position:relative;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;background:white;box-shadow:0 4px 14px rgba(0,0,0,0.05);">
                                 @if(isset($provider['status']) && strtolower($provider['status']) === 'prueba')
                                 <span class="ad-trial-band" style="position:absolute;top:0;right:18px;z-index:3;display:block;width:82px;text-align:center;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#2b313a;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));">
                                     <span style="display:block;height:9px;background:linear-gradient(180deg,#666d78 0%,#8b929d 55%,#b4bac4 100%);border-radius:3px 3px 0 0;box-shadow:inset 0 1px 2px rgba(0,0,0,.4);"></span>
@@ -1790,36 +1790,170 @@
 
     // Por defecto se busca en todas partes (sin límite de distancia).
     // activo:false equivale a la opción "Buscar en todas partes".
-    window.filtroDistancia = { activo: false, radioKm: 10, ubicacion: null };
+    // La referencia se geocodifica de verdad (Nominatim/OSM) y cada comercio
+    // se ubica por su zona declarada (data-zone). No se inventan posiciones:
+    // si algo no se puede ubicar, se usa coincidencia de zona por texto.
+    window.filtroDistancia = { activo: false, radioKm: 10, ubicacion: null, lat: null, lng: null, soloTexto: false };
+    var adGeoCache = {};
+    try { adGeoCache = JSON.parse(sessionStorage.getItem('pideaca_geo_cache') || '{}'); } catch (e) { adGeoCache = {}; }
+    var adZoneCoordsMem = {};
+
+    function adGeoSaveCache() {
+        try { sessionStorage.setItem('pideaca_geo_cache', JSON.stringify(adGeoCache)); } catch (e) {}
+    }
+
+    function adNorm(s) {
+        return String(s == null ? '' : s).toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function adGeocode(query) {
+        var key = 'q:' + adNorm(query);
+        if (adGeoCache[key] && isFinite(adGeoCache[key].lat)) return Promise.resolve(adGeoCache[key]);
+        var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&accept-language=es&q=' + encodeURIComponent(query + ', Argentina');
+        return fetch(url, { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json().catch(function () { return []; }); })
+            .then(function (arr) {
+                if (!arr || !arr.length) return null;
+                var pt = { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon) };
+                if (!isFinite(pt.lat) || !isFinite(pt.lng)) return null;
+                adGeoCache[key] = pt;
+                adGeoSaveCache();
+                return pt;
+            })
+            .catch(function () { return null; });
+    }
+
+    function adZoneQuery(zone) {
+        var first = String(zone || '').split(',')[0].trim() || String(zone || '').trim();
+        return first + ', Buenos Aires, Argentina';
+    }
+
+    function adZoneCoords(zone) {
+        var key = 'z:' + adNorm(zone);
+        if (adZoneCoordsMem[key]) return Promise.resolve(adZoneCoordsMem[key]);
+        if (adGeoCache[key] && isFinite(adGeoCache[key].lat)) {
+            adZoneCoordsMem[key] = adGeoCache[key];
+            return Promise.resolve(adGeoCache[key]);
+        }
+        if (!String(zone || '').trim()) return Promise.resolve(null);
+        return adGeocode(adZoneQuery(zone)).then(function (pt) {
+            var out = pt ? { lat: pt.lat, lng: pt.lng } : null;
+            if (out) { adGeoCache[key] = out; adGeoSaveCache(); }
+            adZoneCoordsMem[key] = out;
+            return out;
+        });
+    }
+
+    function adZoneCoordsSync(card) {
+        var key = 'z:' + adNorm(card.getAttribute('data-zone') || '');
+        return adZoneCoordsMem[key] || adGeoCache[key] || null;
+    }
+
+    // Alternativa por texto cuando no hay coordenadas (sin internet o zona
+    // sin punto): compara localidad con sinónimos CABA/GBA y barrios.
+    function adZoneTextMatch(zoneText, searchText, refText) {
+        var ref = adNorm(refText);
+        var hay = adNorm((zoneText || '') + ' ' + (searchText || ''));
+        function has() {
+            for (var i = 0; i < arguments.length; i++) {
+                if (hay.indexOf(arguments[i]) !== -1) return true;
+            }
+            return false;
+        }
+        var quiereCaba = ref.indexOf('caba') !== -1 || ref.indexOf('capital federal') !== -1 || ref.indexOf('capital') !== -1;
+        var quiereGba = ref.indexOf('gba') !== -1 || ref.indexOf('gran buenos aires') !== -1 || ref.indexOf('buenos aires') !== -1;
+        if (quiereCaba && !quiereGba) {
+            return has('caba', 'capital federal', 'capital', 'ciudad autonoma');
+        }
+        if (quiereGba && !quiereCaba) {
+            return has('gba', 'gran buenos aires', 'buenos aires', 'tigre', 'san fernando', 'vicente lopez', 'san isidro', 'florida', 'palermo', 'recoleta', 'almagro');
+        }
+        var stop = ['avenida', 'avda', 'calle', 'pasaje', 'numero', 'altura', 'esquina', 'entre', 'piso', 'depto', 'casa', 'para'];
+        var tokens = ref.split(/[^a-z0-9]+/).filter(function (t) {
+            return t.length > 3 && stop.indexOf(t) === -1 && isNaN(Number(t));
+        });
+        if (!tokens.length) return true;
+        for (var i = 0; i < tokens.length; i++) {
+            if (hay.indexOf(tokens[i]) !== -1) return true;
+        }
+        return false;
+    }
+
+    function adFiltroMsg(text, ok) {
+        var el = document.getElementById('modal-filtro-msg');
+        if (!el) return;
+        if (!text) { el.style.display = 'none'; el.textContent = ''; return; }
+        el.style.display = 'block';
+        el.style.color = ok ? '#047857' : '#b91c1c';
+        el.textContent = text;
+    }
+
+    function adEnsureZoneCoords() {
+        var zones = [];
+        var seen = {};
+        adAllCards.forEach(function (card) {
+            var z = card.getAttribute('data-zone') || '';
+            if (z && !seen[z]) { seen[z] = true; zones.push(z); }
+        });
+        var chain = Promise.resolve();
+        zones.forEach(function (z) {
+            chain = chain.then(function () { return adZoneCoords(z); });
+        });
+        return chain;
+    }
 
     function aplicarFiltroDistancia() {
         var modo = document.querySelector('input[name="modo_distancia"]:checked');
-        window.filtroDistancia = {
-            activo: modo ? modo.value === 'distancia' : false,
-            radioKm: Number((document.getElementById('modal-filtro-range') || {}).value || 0),
-            ubicacion: (document.getElementById('modal-filtro-ubicacion') || {}).value || null
-        };
-
+        var activo = modo ? modo.value === 'distancia' : false;
+        var radioKm = Number((document.getElementById('modal-filtro-range') || {}).value || 0);
+        var ubicacion = ((document.getElementById('modal-filtro-ubicacion') || {}).value || '').trim() || null;
+        var btn = document.getElementById('btn-aplicar-filtro');
         var modal = document.getElementById('modal-filtro');
-        if (modal) modal.style.display = 'none';
 
-        if (typeof adFilterProviders === 'function') adFilterProviders();
+        if (!activo) {
+            window.filtroDistancia = { activo: false, radioKm: radioKm, ubicacion: ubicacion, lat: null, lng: null, soloTexto: false };
+            adFiltroMsg(null);
+            if (modal) modal.style.display = 'none';
+            adFilterProviders();
+            return;
+        }
+
+        if (!ubicacion) {
+            adFiltroMsg('Escribí una ubicación de referencia para filtrar por distancia.');
+            var input = document.getElementById('modal-filtro-ubicacion');
+            if (input) input.focus();
+            return;
+        }
+
+        if (btn) { btn.disabled = true; btn.textContent = 'Buscando…'; }
+        adFiltroMsg(null);
+
+        adGeocode(ubicacion).then(function (pt) {
+            if (!pt) {
+                window.filtroDistancia = { activo: true, radioKm: radioKm, ubicacion: ubicacion, lat: null, lng: null, soloTexto: true };
+            } else {
+                window.filtroDistancia = { activo: true, radioKm: radioKm, ubicacion: ubicacion, lat: pt.lat, lng: pt.lng, soloTexto: false };
+            }
+            return adEnsureZoneCoords();
+        }).then(function () {
+            var f = window.filtroDistancia;
+            if (f.soloTexto) {
+                adFiltroMsg('No pudimos ubicar "' + ubicacion + '" en el mapa: filtramos por zona declarada.', false);
+            }
+            if (btn) { btn.disabled = false; btn.textContent = 'Aplicar'; }
+            if (modal) modal.style.display = 'none';
+            adFilterProviders();
+        });
     }
 
     function adFilterProviders() {
         var query = (adSearchInput.value || '').toLowerCase().trim();
         var filtro = window.filtroDistancia;
         var conDistancia = !!(filtro && filtro.activo && filtro.radioKm > 0);
-        var refLat = -34.6037;
-        var refLng = -58.3816;
-
-        if (conDistancia && filtro.ubicacion) {
-            var semilla = 0;
-            var texto = String(filtro.ubicacion).toLowerCase();
-            for (var s = 0; s < texto.length; s++) semilla = (semilla * 31 + texto.charCodeAt(s)) % 100000;
-            refLat = -34.6037 + ((semilla % 200) - 100) / 1000;
-            refLng = -58.3816 + ((Math.floor(semilla / 200) % 200) - 100) / 1000;
-        }
+        var refLat = (filtro && typeof filtro.lat === 'number') ? filtro.lat : null;
+        var refLng = (filtro && typeof filtro.lng === 'number') ? filtro.lng : null;
+        var soloTexto = !!(filtro && filtro.soloTexto);
 
         function haversine(lat1, lng1, lat2, lng2) {
             var R = 6371;
@@ -1842,10 +1976,16 @@
             var matchDist = true;
 
             if (conDistancia) {
-                var idx = Number(card.getAttribute('data-idx') || 0);
-                var lat = -34.6037 + ((idx * 37) % 100) / 100 * 0.2;
-                var lng = -58.3816 + ((idx * 53) % 100) / 100 * 0.2;
-                matchDist = haversine(lat, lng, refLat, refLng) <= filtro.radioKm;
+                if (soloTexto || refLat === null || refLng === null) {
+                    matchDist = adZoneTextMatch(card.getAttribute('data-zone') || '', search, filtro.ubicacion);
+                } else {
+                    var zc = adZoneCoordsSync(card);
+                    if (!zc) {
+                        matchDist = true;
+                    } else {
+                        matchDist = haversine(zc.lat, zc.lng, refLat, refLng) <= filtro.radioKm;
+                    }
+                }
             }
 
             var show = matchCat && matchSearch && matchDist;
@@ -1962,7 +2102,10 @@
             window.filtroDistancia = {
                 activo: true,
                 radioKm: Number(filtro.radioKm),
-                ubicacion: filtro.ubicacion || null
+                ubicacion: filtro.ubicacion || null,
+                lat: (typeof filtro.lat === 'number' ? filtro.lat : null),
+                lng: (typeof filtro.lng === 'number' ? filtro.lng : null),
+                soloTexto: !!filtro.soloTexto
             };
         }
 
@@ -2494,9 +2637,10 @@
       </label>
       <label for="modal-filtro-ubicacion" style="font-size:11.5px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.4px;">Ubicación de referencia (opcional)</label>
       <input type="text" id="modal-filtro-ubicacion" placeholder="Ej. Av. Siempre Viva 123" autocomplete="off" style="padding:9px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12.5px;outline:none;">
+      <p id="modal-filtro-msg" style="display:none;margin:0;font-size:12px;font-weight:600;"></p>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
-      <button type="button" onclick="aplicarFiltroDistancia()" style="background:#D24C19;color:#fff;border:none;border-radius:6px;padding:8px 16px;font-size:12.5px;font-weight:700;cursor:pointer;">Aplicar</button>
+      <button type="button" id="btn-aplicar-filtro" onclick="aplicarFiltroDistancia()" style="background:#D24C19;color:#fff;border:none;border-radius:6px;padding:8px 16px;font-size:12.5px;font-weight:700;cursor:pointer;">Aplicar</button>
     </div>
   </div>
 </div>

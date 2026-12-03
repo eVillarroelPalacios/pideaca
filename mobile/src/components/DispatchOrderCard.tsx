@@ -1,4 +1,5 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { money } from '@/lib/money';
 import {
@@ -6,7 +7,9 @@ import {
   initials,
   orderDateTime,
   paymentInfo,
+  promisedEta,
   statusInfo,
+  useNowTick,
 } from '@/lib/orderTracking';
 import { colors, radius, spacing } from '@/theme';
 import type {
@@ -148,11 +151,28 @@ type Props = {
   collapsed: boolean;
   busy: boolean;
   onToggle: () => void;
-  onNextStatus: (order: ProviderDispatchOrder, status: string, label: string) => void;
+  onNextStatus: (order: ProviderDispatchOrder, status: string, label: string, minutes?: number) => void;
+  onAdjustEta: (order: ProviderDispatchOrder, minutes: number) => void;
   onCancel: (order: ProviderDispatchOrder) => void;
   onSendToPool: (order: ProviderDispatchOrder) => void;
   onRate: (order: ProviderDispatchOrder) => void;
 };
+
+/** Hora prometida (la ven comercio, repartidor y cliente en todo momento). */
+function EtaBadge({ iso }: { iso?: string | null }) {
+  useNowTick();
+  const p = promisedEta(iso ?? null);
+
+  if (!p.at) {
+    return null;
+  }
+
+  return (
+    <View style={[styles.etaBadge, p.overdue && styles.etaOverdue]}>
+      <Text style={[styles.etaText, p.overdue && styles.etaTextOverdue]}>⏱ {p.text}</Text>
+    </View>
+  );
+}
 
 /**
  * Tarjeta de pedido del Centro de Despacho. Espeja `fdRenderOrder` de la web:
@@ -166,6 +186,7 @@ export function DispatchOrderCard({
   busy,
   onToggle,
   onNextStatus,
+  onAdjustEta,
   onCancel,
   onSendToPool,
   onRate,
@@ -199,6 +220,11 @@ export function DispatchOrderCard({
     ? ['Confirmado', 'En preparación', 'Listo para retirar']
     : ['Confirmado', 'En camino a local', 'A entrega'];
   const step = stepIndex(order.status);
+
+  // Minutos prometidos al confirmar (preparación + viaje del repartidor).
+  const [minutes, setMinutes] = useState(String(order.estimated_minutes ?? 45));
+  const [etaMinutes, setEtaMinutes] = useState(String(order.estimated_minutes ?? 45));
+  const etaActive = ['confirmed', 'in_preparation', 'on_the_way'].includes(order.status);
 
   let driverHelp = 'Los repartidores toman el pedido desde su panel cuando está listo para retirar.';
 
@@ -252,14 +278,38 @@ export function DispatchOrderCard({
 
         <View style={styles.actionsRow}>
           {flow ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => onNextStatus(order, flow.next, nextLabel)}
-              style={[styles.actionButton, styles.actionPrimary, busy && styles.disabled]}
-            >
-              <Text style={styles.actionPrimaryText}>{nextLabel}</Text>
-            </Pressable>
+            <>
+              {order.status === 'pending' ? (
+                <View style={styles.minutesRow}>
+                  <Text style={styles.minutesLabel}>⏱</Text>
+                  <TextInput
+                    accessibilityLabel="Minutos estimados hasta la entrega"
+                    editable={!busy}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    onChangeText={setMinutes}
+                    style={styles.minutesInput}
+                    value={minutes}
+                  />
+                  <Text style={styles.minutesLabel}>min</Text>
+                </View>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => {
+                  if (order.status === 'pending') {
+                    const m = parseInt(minutes, 10);
+                    onNextStatus(order, flow.next, nextLabel, m >= 5 && m <= 300 ? m : 45);
+                  } else {
+                    onNextStatus(order, flow.next, nextLabel);
+                  }
+                }}
+                style={[styles.actionButton, styles.actionPrimary, busy && styles.disabled]}
+              >
+                <Text style={styles.actionPrimaryText}>{nextLabel}</Text>
+              </Pressable>
+            </>
           ) : null}
 
           {CANCELLABLE.includes(order.status) ? (
@@ -290,6 +340,38 @@ export function DispatchOrderCard({
           <Text style={styles.dateDot}>·</Text>
           <Text style={styles.dateText}>{timeAgo(order.created_at)}</Text>
         </View>
+        {etaActive || order.status === 'pending' ? (
+          <View style={styles.etaRow}>
+            <EtaBadge iso={order.estimated_delivery_at} />
+            {etaActive ? (
+              <View style={styles.etaAdjustRow}>
+                <TextInput
+                  accessibilityLabel="Ajustar minutos estimados"
+                  editable={!busy}
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  onChangeText={setEtaMinutes}
+                  style={styles.minutesInput}
+                  value={etaMinutes}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ajustar tiempo estimado"
+                  disabled={busy}
+                  onPress={() => {
+                    const m = parseInt(etaMinutes, 10);
+                    if (m >= 5 && m <= 300) {
+                      onAdjustEta(order, m);
+                    }
+                  }}
+                  style={[styles.etaAdjustButton, busy && styles.disabled]}
+                >
+                  <Text style={styles.etaAdjustText}>Ajustar</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       {collapsed ? null : (
@@ -707,6 +789,74 @@ const styles = StyleSheet.create({
   dateDot: {
     color: '#cbd5e1',
     fontSize: 11.5,
+  },
+  etaRow: {
+    flexDirection: 'column',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  etaBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#e0f2fe',
+    borderColor: '#bae6fd',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
+  etaOverdue: {
+    backgroundColor: '#fee2e2',
+    borderColor: '#fecaca',
+  },
+  etaText: {
+    color: '#0c4a6e',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  etaTextOverdue: {
+    color: '#b91c1c',
+  },
+  etaAdjustRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  minutesRow: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: '#d1d5db',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  minutesLabel: {
+    color: '#334155',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  minutesInput: {
+    color: '#0f172a',
+    fontSize: 12,
+    fontWeight: '700',
+    minWidth: 36,
+    padding: 0,
+    textAlign: 'center',
+  },
+  etaAdjustButton: {
+    backgroundColor: colors.surface,
+    borderColor: '#d1d5db',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  etaAdjustText: {
+    color: '#334155',
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   body: {
     padding: spacing.md,

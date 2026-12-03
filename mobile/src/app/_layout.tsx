@@ -10,8 +10,10 @@ import { ManagedProvider } from '@/auth/ManagedContext';
 import { colors } from '@/theme';
 
 /**
- * Tocar una notificación abre la pantalla que indica su `url`
- * (por ejemplo /request/123). Espera a que la navegación esté lista.
+ * Tocar una notificación abre el detalle que corresponde según el rol:
+ * - prestador (has_provider) -> /provider-order/[id]
+ * - cliente -> /request/[id] (o la `url` que traiga el push)
+ * Espera a que la navegación esté lista. Nunca rompe el arranque.
  */
 function useNotificationObserver() {
   const navigationState = useRootNavigationState();
@@ -22,12 +24,49 @@ function useNotificationObserver() {
       return;
     }
 
-    function redirect(notification: Notifications.Notification) {
-      const url = notification.request.content.data?.url;
+    async function redirect(notification: Notifications.Notification) {
+      try {
+        const data = (notification.request.content.data ?? {}) as {
+          order_id?: unknown;
+          url?: unknown;
+        };
+        const orderId = typeof data.order_id === 'number' ? data.order_id : null;
+        const url = typeof data.url === 'string' ? data.url : null;
 
-      if (typeof url === 'string' && url.startsWith('/')) {
-        router.push(url as never);
-        void Notifications.clearLastNotificationResponseAsync();
+        if (orderId !== null) {
+          try {
+            const { api } = await import('@/api/client');
+            const me = await api.me();
+            if (me.user?.has_provider) {
+              router.push({
+                pathname: '/provider-order/[id]',
+                params: { id: String(orderId) },
+              } as never);
+              void Notifications.clearLastNotificationResponseAsync();
+              const { syncBadgeCount } = await import('@/lib/notifications');
+              void syncBadgeCount();
+              return;
+            }
+          } catch {
+            // Sin rol claro: cae al `url` /request/[id] del cliente.
+          }
+
+          router.push({
+            pathname: '/request/[id]',
+            params: { id: String(orderId) },
+          } as never);
+          void Notifications.clearLastNotificationResponseAsync();
+          const { syncBadgeCount } = await import('@/lib/notifications');
+          void syncBadgeCount();
+          return;
+        }
+
+        if (url && url.startsWith('/')) {
+          router.push(url as never);
+          void Notifications.clearLastNotificationResponseAsync();
+        }
+      } catch {
+        // Nunca rompe por una notificación.
       }
     }
 
@@ -37,16 +76,24 @@ function useNotificationObserver() {
 
     void Notifications.getLastNotificationResponseAsync().then((last) => {
       if (last?.notification) {
-        redirect(last.notification);
+        void redirect(last.notification);
       }
     });
 
-    const subscription = Notifications.addNotificationResponseReceivedListener(
-      (response) => redirect(response.notification),
+    const responseSub = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        void redirect(response.notification);
+      },
     );
 
+    // Con la app abierta: refresca el numerito del icono.
+    const receivedSub = Notifications.addNotificationReceivedListener(() => {
+      void import('@/lib/notifications').then((m) => m.syncBadgeCount());
+    });
+
     return () => {
-      subscription.remove();
+      responseSub.remove();
+      receivedSub.remove();
     };
   }, [navigationState?.key]);
 }

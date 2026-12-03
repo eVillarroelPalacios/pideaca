@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, api } from '@/api/client';
+import { ComboField } from '@/components/ComboField';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import {
@@ -300,24 +301,17 @@ export default function ContactInquiriesScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.filtersWrap}>
-        {INQUIRY_FILTERS.map((option) => {
-          const active = filter === option.value;
-
-          return (
-            <Pressable
-              key={option.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => selectFilter(option.value)}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-            >
-              <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                {option.label} {counts[option.value]}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View style={styles.filterComboWrap}>
+        <ComboField<InquiryFilter>
+          label="Estado"
+          value={filter}
+          options={INQUIRY_FILTERS.map((option) => ({
+            value: option.value,
+            label: `${option.label} (${counts[option.value]})`,
+          }))}
+          onChange={(next) => selectFilter(next)}
+          title="Filtrar por estado"
+        />
       </View>
 
       <View style={styles.listContainer}>
@@ -621,12 +615,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  filtersWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    paddingBottom: spacing.md,
+  filterComboWrap: {
     paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
   },
   filterChip: {
     backgroundColor: colors.surface,

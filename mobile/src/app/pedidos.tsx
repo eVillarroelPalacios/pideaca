@@ -429,12 +429,16 @@ export default function PedidosScreen() {
   async function changeOrderStatus(
     order: ProviderDispatchOrder,
     status: string,
+    minutes?: number,
   ) {
     setBusyOrderId(order.id);
     setError(null);
 
     try {
-      await api.providerDispatchUpdateStatus(order.id, { status });
+      await api.providerDispatchUpdateStatus(order.id, {
+        status,
+        ...(minutes !== undefined ? { estimated_minutes: minutes } : {}),
+      });
       await loadOrders({ silent: true });
     } catch (caught) {
       setError(errorMessage(caught, 'No se pudo actualizar el pedido.'));
@@ -903,7 +907,10 @@ export default function PedidosScreen() {
                     [order.id]: !current[order.id],
                   }))
                 }
-                onNextStatus={(item, status) => void changeOrderStatus(item, status)}
+                onNextStatus={(item, status, _label, minutes) =>
+                  void changeOrderStatus(item, status, minutes)
+                }
+                onAdjustEta={(item, minutes) => void changeOrderStatus(item, item.status, minutes)}
                 onCancel={handleCancel}
                 onSendToPool={handleSendToPool}
                 onRate={(item) => {

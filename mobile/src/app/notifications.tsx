@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
@@ -11,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, api } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { colors, radius, spacing } from '@/theme';
@@ -49,6 +51,7 @@ function timeAgo(iso: string | null): string {
 }
 
 export default function NotificationsScreen() {
+  const { user } = useAuth();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -71,6 +74,7 @@ export default function NotificationsScreen() {
       setLastPage(response.meta.last_page);
       setTotal(response.meta.total);
       setUnreadCount(response.meta.unread_count);
+      void Notifications.setBadgeCountAsync(Math.max(0, response.meta.unread_count));
       setError(null);
     } catch (caught) {
       setError(
@@ -144,7 +148,11 @@ export default function NotificationsScreen() {
             entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry,
           ),
         );
-        setUnreadCount((count) => Math.max(0, count - 1));
+        setUnreadCount((count) => {
+          const next = Math.max(0, count - 1);
+          void Notifications.setBadgeCountAsync(next);
+          return next;
+        });
       } catch {
         // Si falla el marcado, igual abrimos el detalle.
       }
@@ -153,10 +161,18 @@ export default function NotificationsScreen() {
     const orderId = item.data?.order_id;
 
     if (typeof orderId === 'number') {
-      router.push({
-        pathname: '/request/[id]',
-        params: { id: String(orderId) },
-      });
+      // Prestador del hogar -> detalle operativo; cliente -> su solicitud.
+      if (user?.has_provider) {
+        router.push({
+          pathname: '/provider-order/[id]',
+          params: { id: String(orderId) },
+        });
+      } else {
+        router.push({
+          pathname: '/request/[id]',
+          params: { id: String(orderId) },
+        });
+      }
     }
   }
 
@@ -168,6 +184,7 @@ export default function NotificationsScreen() {
     try {
       await api.markAllNotificationsAsRead();
       await fetchPage(1, true);
+      await Notifications.setBadgeCountAsync(0);
     } catch (caught) {
       setError(
         caught instanceof ApiError

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   Alert,
   Image,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -22,9 +23,23 @@ import { colors, radius, spacing } from '@/theme';
 import type { ServiceOrderItem } from '@/types/api';
 
 const TYPE_LABELS: Record<string, string> = {
-  EMERGENCY: '🚨 Urgencia',
-  SCHEDULED: '📅 Cita',
-  QUOTE: '🧾 Presupuesto',
+  EMERGENCY: 'Urgencia',
+  SCHEDULED: 'Cita',
+  QUOTE: 'Presupuesto',
+};
+
+const TYPE_COLORS: Record<string, string> = {
+  EMERGENCY: '#b91c1c',
+  SCHEDULED: '#1d4ed8',
+  QUOTE: '#6d28d9',
+};
+
+const STATUS_COLORS: Record<string, string> = {
+  PENDIENTE: '#b45309',
+  PRESUPUESTADO: '#6d28d9',
+  EN_PROCESO: '#0369a1',
+  COMPLETADO: '#047857',
+  CANCELADO: '#b91c1c',
 };
 
 type FormKind = 'propose' | 'estimate' | 'complete' | 'rate' | null;
@@ -223,7 +238,7 @@ export default function ProviderOrderDetailScreen() {
         >
           <Text style={styles.backText}>‹ Atrás</Text>
         </Pressable>
-        <Text style={styles.title}>Trabajo #{order?.id ?? id}</Text>
+        <Text style={styles.title}>Solicitud #{order?.id ?? id}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -249,97 +264,157 @@ export default function ProviderOrderDetailScreen() {
           </View>
         ) : (
           <>
-            <Text style={styles.type}>
-              {TYPE_LABELS[order.order_type] ?? order.order_type}
-            </Text>
-
-            <View style={styles.statusRow}>
-              <View style={styles.statusBadge}>
-                <Text style={styles.statusText}>{order.status_label}</Text>
+            <View style={styles.badgesRow}>
+              <View style={[styles.badge, { backgroundColor: `${TYPE_COLORS[order.order_type] ?? '#6b7280'}1a` }]}>
+                <Text style={[styles.badgeText, { color: TYPE_COLORS[order.order_type] ?? '#6b7280' }]}>
+                  {TYPE_LABELS[order.order_type] ?? order.order_type}
+                </Text>
               </View>
-              <Text style={styles.subgroup}>{order.sub_group.description}</Text>
+              <View style={[styles.badge, { backgroundColor: `${STATUS_COLORS[order.display_status] ?? '#6b7280'}1a` }]}>
+                <Text style={[styles.badgeText, { color: STATUS_COLORS[order.display_status] ?? '#6b7280' }]}>
+                  {order.status_label}
+                </Text>
+              </View>
+              <Text style={styles.orderId}>#{order.id}</Text>
             </View>
+
+            <Text style={styles.detailTitle}>
+              Solicitud #{order.id} · {order.sub_group.description}
+            </Text>
 
             {isPool ? (
               <View style={styles.poolCard}>
                 <Text style={styles.poolText}>
-                  🔍 Está en el pool de tu rubro: todavía nadie la tomó.
+                  Disponible en el pool de tu rubro: todavía nadie la tomó.
                 </Text>
               </View>
             ) : null}
 
+            <Text style={styles.sectionLabel}>Ubicación</Text>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Cliente y ubicación</Text>
-              <Row label="Dirección" value={order.address ?? '—'} />
-              <Row
-                label="Contacto"
-                value={
-                  [order.customer_id ? `Cliente #${order.customer_id}` : null]
-                    .filter(Boolean)
-                    .join(' · ') || '—'
-                }
-              />
-              {order.latitude !== null && order.longitude !== null ? (
-                <Row
-                  label="GPS"
-                  value={`${Number(order.latitude).toFixed(5)}, ${Number(order.longitude).toFixed(5)}`}
-                />
-              ) : null}
-              {order.scheduled_at ? (
-                <Row label="Fecha y hora" value={formatDateTime(order.scheduled_at)} />
-              ) : null}
-              <Row label="Descripción" value={order.description ?? '—'} last />
+              <Text style={styles.locationText}>
+                📍 {[order.address_street, order.address_unit, order.address_neighborhood].filter(Boolean).join(' · ') || order.address || 'Sin dirección cargada'}
+              </Text>
+              {(() => {
+                const lat = Number(order.latitude);
+                const lng = Number(order.longitude);
+                const query =
+                  Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+                    ? `${lat},${lng}`
+                    : ([order.address_street, order.address_unit, order.address_neighborhood].filter(Boolean).join(' · ') || order.address || '');
+                if (!query) return null;
+                const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+                return (
+                  <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(url)}>
+                    <Text style={styles.mapLink}>Abrir en el mapa →</Text>
+                  </Pressable>
+                );
+              })()}
             </View>
 
-            {order.photo_url ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Foto del problema</Text>
-                <Image source={{ uri: order.photo_url }} style={styles.photo} />
-              </View>
-            ) : null}
-
-            {order.attachments.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Adjuntos del cliente</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {order.attachments
-                    .filter((attachment) => attachment.url)
-                    .map((attachment, index) => (
-                      <Image
-                        key={`${attachment.url}-${index}`}
-                        source={{ uri: attachment.url as string }}
-                        style={styles.photoSmall}
-                      />
-                    ))}
-                </ScrollView>
-              </View>
-            ) : null}
-
+            <Text style={styles.sectionLabel}>Cliente</Text>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Montos</Text>
-              <Row label="Total" value={money(order.total_amount) ?? 'A convenir'} />
-              <Row label="Seña" value={money(order.deposit_amount) ?? '—'} />
+              <Text style={styles.clientName}>
+                {(order as unknown as { customer?: { name?: string } }).customer?.name ?? 'Cliente'}
+              </Text>
+              {(order as unknown as { customer?: { phone?: string | null; email?: string | null } }).customer?.phone ||
+              (order as unknown as { customer?: { phone?: string | null; email?: string | null } }).customer?.email ? (
+                <Text style={styles.clientContact}>
+                  {[(order as unknown as { customer?: { phone?: string | null } }).customer?.phone ?? null,
+                    (order as unknown as { customer?: { email?: string | null } }).customer?.email ?? null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              ) : null}
+            </View>
+
+            <Text style={styles.sectionLabel}>Descripción de la falla</Text>
+            <View style={styles.card}>
+              <Text style={styles.descriptionText}>{order.description || 'El cliente no cargó una descripción.'}</Text>
+              {order.scheduled_at ? (
+                <Text style={styles.scheduledText}>Cita: {formatDateTime(order.scheduled_at)}</Text>
+              ) : null}
+            </View>
+
+            {order.photo_url || order.attachments.length > 0 ? (
+              <>
+                <Text style={styles.sectionLabel}>Adjuntos del cliente</Text>
+                <View style={styles.card}>
+                  <View style={styles.attachWrap}>
+                    {order.photo_url ? (
+                      <Image source={{ uri: order.photo_url }} style={styles.photoSmall} />
+                    ) : null}
+                    {order.attachments
+                      .filter((attachment) => attachment.url)
+                      .map((attachment, index) => (
+                        <Image
+                          key={`${attachment.url}-${index}`}
+                          source={{ uri: attachment.url as string }}
+                          style={styles.photoSmall}
+                        />
+                      ))}
+                  </View>
+                </View>
+              </>
+            ) : null}
+
+            <Text style={styles.sectionLabel}>Presupuesto</Text>
+            <View style={styles.card}>
+              <Row label="Total del trabajo" value={money(order.total_amount) ?? money((order as unknown as { quote?: { proposed_price?: unknown } }).quote?.proposed_price as string | null) ?? 'A convenir'} />
+              <Row label="Costo adicional" value={money(order.additional_cost) ?? '—'} />
+              <Row label="Seña retenida" value={money(order.deposit_amount) ?? '—'} />
+              {(order as unknown as { visit_fee?: string | null }).visit_fee ? (
+                <Row label="Tarifa base" value={money((order as unknown as { visit_fee?: string | null }).visit_fee ?? null) ?? '—'} />
+              ) : null}
+              {(order as unknown as { commission_amount?: string | null }).commission_amount ? (
+                <Row label="Comisión pideaca" value={money((order as unknown as { commission_amount?: string | null }).commission_amount ?? null) ?? '—'} />
+              ) : null}
               <Row
                 label="Medio de pago"
                 value={order.payment_method ?? '—'}
                 last
               />
+              {order.estimate_details ? (
+                <Text style={styles.estimateDetails}>Detalle del presupuesto: {order.estimate_details}</Text>
+              ) : null}
             </View>
 
-            {order.estimate_details || order.additional_cost ? (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Estimado cargado</Text>
-                <Row
-                  label="Adicional"
-                  value={money(order.additional_cost) ?? '—'}
-                />
-                <Row label="Detalle" value={order.estimate_details ?? '—'} last />
-              </View>
-            ) : null}
+            <Text style={styles.sectionLabel}>Avance</Text>
+            <View style={styles.card}>
+              {[
+                { label: 'Solicitud recibida', at: order.created_at },
+                ...(order.order_type === 'SCHEDULED' || order.scheduled_at
+                  ? [{ label: 'Cita programada', at: order.scheduled_at }]
+                  : []),
+                ...(order.order_type === 'QUOTE'
+                  ? [
+                      { label: 'Presupuesto enviado', at: (order as unknown as { quote?: { created_at?: string | null } }).quote?.created_at ?? null },
+                      { label: 'Presupuesto confirmado por el cliente', at: (order as unknown as { accepted_at?: string | null }).accepted_at ?? null },
+                    ]
+                  : [{ label: 'Aceptada por el prestador', at: (order as unknown as { accepted_at?: string | null }).accepted_at ?? null }]),
+                { label: 'Trabajo iniciado / en camino', at: (order as unknown as { started_at?: string | null }).started_at ?? null },
+                { label: 'Trabajo completado', at: (order as unknown as { completed_at?: string | null }).completed_at ?? null },
+              ].map((s, i, arr) => {
+                const done = !!s.at;
+                const color = done ? '#047857' : '#cbd5e1';
+                return (
+                  <View key={i} style={styles.timelineRow}>
+                    <View style={styles.timelineRail}>
+                      <View style={[styles.timelineDot, { backgroundColor: color }]} />
+                      {i < arr.length - 1 ? <View style={styles.timelineLine} /> : null}
+                    </View>
+                    <View style={styles.timelineBody}>
+                      <Text style={styles.timelineLabel}>{s.label}</Text>
+                      {s.at ? <Text style={styles.timelineDate}>{formatDateTime(s.at)}</Text> : null}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
 
             {canAccept ? (
               <PrimaryButton
-                title={order.order_type === 'SCHEDULED' ? 'Aceptar cita' : 'Aceptar y salir'}
+                title={order.order_type === 'SCHEDULED' ? 'Aceptar cita' : 'Aceptar solicitud'}
                 onPress={() =>
                   Alert.alert(
                     'Aceptar trabajo',
@@ -366,7 +441,7 @@ export default function ProviderOrderDetailScreen() {
             {canDispatch ? (
               <View style={styles.actionGap}>
                 <PrimaryButton
-                  title="En camino"
+                  title="Iniciar trabajo / En camino"
                   onPress={() =>
                     void runAction(() =>
                       api.dispatchProviderOrder(order.id).then((r) => r.data.order),
@@ -381,7 +456,7 @@ export default function ProviderOrderDetailScreen() {
             {canEstimate && openForm !== 'estimate' ? (
               <View style={styles.actionGap}>
                 <PrimaryButton
-                  title="Cargar estimado"
+                  title="Cargar presupuesto"
                   onPress={() => setOpenForm('estimate')}
                   variant="ghost"
                 />
@@ -391,7 +466,7 @@ export default function ProviderOrderDetailScreen() {
             {canPropose && openForm !== 'propose' ? (
               <View style={styles.actionGap}>
                 <PrimaryButton
-                  title="Enviar propuesta"
+                  title="Proponer presupuesto"
                   onPress={() => setOpenForm('propose')}
                 />
               </View>
@@ -400,7 +475,7 @@ export default function ProviderOrderDetailScreen() {
             {canComplete && openForm !== 'complete' ? (
               <View style={styles.actionGap}>
                 <PrimaryButton
-                  title="Marcar completado"
+                  title="Finalizar servicio"
                   onPress={() => setOpenForm('complete')}
                   variant="ghost"
                 />
@@ -662,9 +737,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   title: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '800',
+    color: '#0c2a4d',
+    fontSize: 16,
+    fontWeight: '700',
   },
   headerSpacer: {
     minWidth: 70,
@@ -775,10 +850,11 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   photoSmall: {
-    borderRadius: radius.md,
-    height: 140,
-    marginRight: spacing.md,
-    width: 180,
+    borderColor: '#e5e7eb',
+    borderRadius: 6,
+    borderWidth: 1,
+    height: 72,
+    width: 72,
   },
   actionGap: {
     marginTop: spacing.md,
@@ -845,4 +921,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: spacing.sm,
   },
+  badgesRow: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+  badge: { borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 2 },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  orderId: { color: '#9ca3af', fontSize: 11 },
+  detailTitle: { color: '#0c2a4d', fontSize: 16, fontWeight: '700', marginBottom: spacing.md },
+  sectionLabel: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+    textTransform: 'uppercase',
+  },
+  locationText: { color: '#334155', fontSize: 12 },
+  mapLink: { color: '#1d4ed8', fontSize: 11, fontWeight: '700', marginTop: 6 },
+  clientName: { color: '#0f172a', fontSize: 13, fontWeight: '600' },
+  clientContact: { color: '#475569', fontSize: 12, marginTop: 2 },
+  descriptionText: { color: '#374151', fontSize: 13 },
+  scheduledText: { color: '#0c2a4d', fontSize: 12, fontWeight: '600', marginTop: 6 },
+  attachWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  estimateDetails: { color: '#475569', fontSize: 12, marginTop: 8 },
+  timelineRow: { alignItems: 'flex-start', flexDirection: 'row', gap: 10 },
+  timelineRail: { alignItems: 'center', flexDirection: 'column' },
+  timelineDot: { borderRadius: 6, height: 11, width: 11 },
+  timelineLine: { backgroundColor: '#e2e8f0', flex: 1, minHeight: 16, width: 2 },
+  timelineBody: { paddingBottom: 10 },
+  timelineLabel: { color: '#334155', fontSize: 12, fontWeight: '600' },
+  timelineDate: { color: '#94a3b8', fontSize: 11 },
 });

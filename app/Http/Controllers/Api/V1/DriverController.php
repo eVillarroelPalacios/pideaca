@@ -564,6 +564,8 @@ class DriverController extends Controller
             'payment_method' => $order->payment_method,
             'notes' => $order->notes,
             'created_at' => $order->created_at?->toIso8601String(),
+            'estimated_minutes' => $order->estimated_minutes !== null ? (int) $order->estimated_minutes : null,
+            'estimated_delivery_at' => $order->estimated_delivery_at?->toIso8601String(),
             'provider' => [
                 'id' => $order->provider?->id,
                 'business_name' => $order->provider?->business_name,
@@ -594,6 +596,8 @@ class DriverController extends Controller
             'notes' => $order->notes,
             'created_at' => $order->created_at?->toIso8601String(),
             'has_delivery_pin' => (bool) $order->delivery_pin,
+            'estimated_minutes' => $order->estimated_minutes !== null ? (int) $order->estimated_minutes : null,
+            'estimated_delivery_at' => $order->estimated_delivery_at?->toIso8601String(),
             'provider' => [
                 'id' => $order->provider?->id,
                 'business_name' => $order->provider?->business_name,
