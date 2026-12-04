@@ -856,6 +856,10 @@
             {{-- usen la misma UI. --}}
             @include('dashboard.partials.servicio-operativo')
 
+            {{-- Ventana única de Consultas y Soporte: se incluye siempre (una
+                sola vez) para que todos los roles la usen. Con la página se ve
+                la bandeja; sin ella, solo los casos propios (data-ci-mode). --}}
+            @php($ciSectionIncluded = false)
             @foreach($modules as $module)
                 @foreach($module->pages as $page)
                     @if($page->url === 'modulos')
@@ -878,6 +882,7 @@
             @include('dashboard.sections.tipo-monedas')
                     @elseif($page->url === 'consultas-sugerencias')
             @include('dashboard.sections.consultas-sugerencias')
+            @php($ciSectionIncluded = true)
                     @elseif($page->url === 'usuarios')
                     @elseif($page->url === 'mi-catalogo')
             @include('dashboard.sections.mi-catalogo')
@@ -934,6 +939,9 @@
                     @endif
                 @endforeach
             @endforeach
+            @if(empty($ciSectionIncluded))
+            @include('dashboard.sections.consultas-sugerencias', ['page' => (object) ['description' => 'Consultas y Soporte']])
+            @endif
             @if($esPerfilCliente)
             @include('dashboard.sections.inicio-cliente')
             @endif

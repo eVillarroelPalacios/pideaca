@@ -101,7 +101,11 @@ Route::prefix('mobile/v1')->group(function () {
         Route::get('/contact-inquiries/visits-stats', [ContactInquiriesController::class, 'visitsStats'])
             ->middleware('throttle:30,1');
         Route::get('/contact-inquiries/{contactInquiry}', [ContactInquiriesController::class, 'show']);
+        Route::post('/contact-inquiries', [ContactInquiriesController::class, 'store'])
+            ->middleware('throttle:10,1');
         Route::post('/contact-inquiries/{contactInquiry}/status', [ContactInquiriesController::class, 'updateStatus']);
+        Route::post('/contact-inquiries/{contactInquiry}/replies', [ContactInquiriesController::class, 'reply'])
+            ->middleware('throttle:30,1');
         Route::get('/group-statuses', [GroupStatusesController::class, 'index'])
             ->middleware('throttle:30,1');
         Route::post('/group-statuses', [GroupStatusesController::class, 'store']);

@@ -18,7 +18,7 @@
     'grupos': { title: 'Grupos', steps: ['Los grupos organizan a los usuarios (familias, equipos, sucursales).', 'Creá grupos con nombre y estado.', 'Asigná usuarios al grupo desde sus fichas.'], tip: 'Los reportes Hogar se filtran por grupo.' },
     'estados-grupos': { title: 'Estados de Grupos', steps: ['Definen si un grupo está activo o no.', 'Los grupos inactivos no aparecen en selectores.', 'Cambiá el estado desde la fila del grupo.'], tip: 'Revisá esto si un grupo "desapareció" de un selector.' },
     'sub-grupos': { title: 'Subgrupos', steps: ['Subdividen un grupo en partes más chicas.', 'Cada subgrupo cuelga de un grupo padre.', 'Se usan para clasificar servicios y reportes.'], tip: 'Primero tiene que existir el grupo padre.' },
-    'consultas-sugerencias': { title: 'Consultas y Sugerencias', steps: ['Acá llegan los mensajes del formulario de contacto del sitio.', 'Filtrá por estado: Nuevas, En proceso, Resueltas.', 'Abrí cada mensaje para responderlo por correo y cambiarle el estado.', 'El botón "Ver Visitas por País" muestra de dónde viene el tráfico.'], tip: 'Respondé desde el botón "Responder por correo": ya trae el asunto armado.' },
+    'consultas-sugerencias': { title: 'Consultas y Soporte', steps: ['Ventana única: el Admin ve la Bandeja, el resto ve Mis casos.', 'Filtrá por estado, categoría, rol y prioridad.', 'Abrí cada caso para ver el hilo y responder en la conversación.', 'El botón "Ver Visitas por País" (solo Admin) muestra de dónde viene el tráfico.'], tip: 'El admin resuelve; el resto crea y sigue sus propios casos.' },
     'comercios': { title: 'Comercios', steps: ['Lista de comercios con envío a domicilio.', 'Cada comercio tiene tienda, catálogo y zona de cobertura.', 'Desde acá armás tu pedido como cliente.'], tip: 'Usá el buscador y los favoritos para encontrar rápido tus tiendas.' },
     'mi-catalogo': { title: 'Mi Catálogo', steps: ['Cargá tus productos con foto, precio y stock.', 'Organizalos por rubro para que se vean bien en la tienda.', 'Lo que publiques acá aparece en tu vidriera.'], tip: 'Sin foto ni precio, el producto no se publica.' },
     'inventario': { title: 'Inventario', steps: ['Controlá stock por producto e insumo.', 'Registrá entradas y salidas para no vender sin stock.', 'Activá el control de inventario si tu comercio lo usa.'], tip: 'El stock en cero pausa la venta de ese producto.' },
@@ -56,7 +56,7 @@
   var FAQ = [
     { q: 'No veo una ventana en mi menú', a: 'Pedile al Admin que te asigne esa página en Gestión de Usuarios. Sin página asignada, la ventana no aparece.' },
     { q: 'Olvidé mi contraseña', a: 'En la pantalla de ingreso tocá "¿Olvidaste tu contraseña?" y seguí el correo de recuperación.' },
-    { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos (cliente) o en Pedidos (comercio). Si no avanza, escribí por Consultas.' },
+    { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos (cliente) o en Pedidos (comercio). Si no avanza, abrí un caso en Consultas y Soporte.' },
     { q: '¿Cómo cobro lo que gané?', a: 'En Billetera o Mi Dinero pedí el retiro a tu cuenta cargada. Verificá CBU/alias antes.' },
     { q: 'No me llegan pedidos (repartidor)', a: 'Verificá: vehículo configurado, zona con comercios, estado EN LÍNEA y buena aceptación.' },
     { q: '¿Cómo publico un producto?', a: 'En Mi Catálogo: foto, precio, stock y rubro. Sin esos datos no se publica.' },
@@ -67,7 +67,11 @@
     { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte total o parcialmente a tu Mercado Pago. Si cancelás antes de que el comercio confirme, el reembolso es automático.' },
     { q: '¿Cómo publico una promoción de mi comercio?', a: 'Como prestador titular, andá a Mi Perfil → Mis Promociones: creá la promo (porcentaje o monto, a qué aplica y vigencia). Se muestra sola en tu tarjeta. Sin promos, se muestra el texto libre de Datos del Negocio.' },
     { q: '¿Dónde veo mis facturas del plan Hogar?', a: 'En Mi Perfil → Mis Pagos: tu plan vigente, el estado de tu cuenta y cada factura con monto, período y vencimiento. Para pagar coordiná con el equipo PideAca.' },
-    { q: '¿A quién pregunto si no está acá?', a: 'Usá la ventana Consultas y Sugerencias: llega directo al equipo Admin.' }
+    { q: '¿A quién pregunto si no está acá?', a: 'Abrí un caso en Consultas y Soporte: elegí categoría y prioridad y te respondemos con seguimiento.' },
+    { q: '¿Cómo abro un caso de soporte?', a: 'En Consultas y Soporte tocá "+ Nuevo caso", elegí la categoría (pedido, pagos, cuenta, error de la app u otra), contá qué pasó y, si querés, linkeá el pedido y adjuntá una foto.' },
+    { q: '¿Cómo sigo mi caso?', a: 'En "Mis casos" ves el estado (Nueva, En proceso, Resuelta, Cerrada) y la conversación completa.' },
+    { q: 'Respondieron mi caso pero sigue sin resolverse', a: 'Respondé en el mismo hilo: el caso se reabre solo a En proceso y el equipo lo retoma.' },
+    { q: 'Escribí por el formulario web sin tener cuenta', a: 'Te respondemos por correo a la dirección que dejaste.' },
   ];
 
   function esc(s) {
@@ -172,7 +176,8 @@
         '<div id="dh-pane-start" style="display:none;">' + firstStepsHtml() + '</div>' +
         '<div id="dh-pane-faq" style="display:none;">' + faqHtml() + '</div>' +
         '</div>' +
-        '<div style="padding:12px 18px;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;">' +
+        '<div style="padding:12px 18px;border-top:1px solid #e5e7eb;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">' +
+        '<button type="button" onclick="closeDashHelp();if(typeof showDashSection===\'function\')showDashSection(\'consultas-sugerencias\')" style="padding:8px 18px;background:#D24C19;border:1px solid #D24C19;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;color:#fff;">Abrir un caso en Soporte</button>' +
         '<button type="button" onclick="closeDashHelp()" style="padding:8px 18px;background:#f3f4f6;border:1px solid #d1d5db;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;color:#374151;">Cerrar</button>' +
         '</div></div>';
       document.body.appendChild(overlay);

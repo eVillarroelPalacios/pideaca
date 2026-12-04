@@ -4,48 +4,80 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\ContactInquiry;
+use App\Models\ContactInquiryReply;
+use App\Models\UserNotification;
+use App\Services\PushNotifier;
 use App\Support\SiteVisitStats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Consultas y sugerencias del formulario de contacto, para la app movil.
+ * Consultas y Soporte para la app móvil (ventana única por rol).
  *
- * Espeja la seccion "consultas-sugerencias" del panel web sin tocarla:
- * misma fuente (modelo ContactInquiry), mismos estados y mismo permiso
- * (pagina consultas-sugerencias). Agrega paginacion y conteos por estado
- * para que la app pueda mostrar los filtros sin traer todo el historial.
+ * Misma fuente que la sección "consultas-sugerencias" del panel web. Solo
+ * el equipo Admin ve la bandeja completa y resuelve; cualquier usuario
+ * autenticado ve y gestiona solo sus propios casos. Incluye creación con
+ * categoría, prioridad, pedido linkeado y foto, más hilo de respuestas
+ * con push.
  */
 class ContactInquiriesController extends Controller
 {
-    public const STATUSES = ['new', 'in_progress', 'resolved'];
+    public const STATUSES = ['new', 'in_progress', 'resolved', 'closed'];
 
     /**
-     * Listado paginado, opcionalmente filtrado por estado.
+     * Listado paginado. Bandeja completa con filtros para el admin,
+     * solo casos propios para el resto de los usuarios.
      */
     public function index(Request $request): JsonResponse
     {
-        if ($error = $this->denyUnlessAllowed($request)) {
-            return $error;
+        $user = $request->user();
+        // Solo el equipo Admin gestiona la bandeja; el resto ve sus casos.
+        $privileged = $user && $user->isAdmin();
+
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
         }
 
         $data = $request->validate([
             'status' => ['nullable', 'string'],
+            'type' => ['nullable', 'string'],
+            'role' => ['nullable', 'string'],
+            'priority' => ['nullable', 'string'],
+            'mine' => ['sometimes', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $status = (string) ($data['status'] ?? '');
+        $type = (string) ($data['type'] ?? '');
+        $role = (string) ($data['role'] ?? '');
+        $priority = (string) ($data['priority'] ?? '');
 
-        $inquiries = ContactInquiry::query()
+        $base = ContactInquiry::query();
+
+        if (! $privileged) {
+            $base->where('user_id', $user->id);
+        }
+
+        // "Mis casos" también para la bandeja (el admin ve los suyos).
+        if ($request->boolean('mine')) {
+            $base->where('user_id', $user->id);
+        }
+
+        $filtered = (clone $base)
             // Igual que la web: un estado desconocido no filtra, muestra todo.
             ->when(in_array($status, self::STATUSES, true), fn ($query) => $query->where('status', $status))
+            ->when(in_array($type, ContactInquiry::TYPES, true), fn ($query) => $query->where('inquiry_type', $type))
+            ->when($privileged && in_array($role, ContactInquiry::ROLES, true), fn ($query) => $query->where('role', $role))
+            ->when(in_array($priority, ContactInquiry::PRIORITIES, true), fn ($query) => $query->where('priority', $priority))
+            ->withCount('replies')
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate((int) ($data['per_page'] ?? 20));
+            ->orderByDesc('id');
 
-        $grouped = ContactInquiry::query()
+        $inquiries = $filtered->paginate((int) ($data['per_page'] ?? 20));
+
+        $grouped = (clone $base)
             ->selectRaw('status, count(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -67,29 +99,166 @@ class ContactInquiriesController extends Controller
                 'new' => (int) ($grouped['new'] ?? 0),
                 'in_progress' => (int) ($grouped['in_progress'] ?? 0),
                 'resolved' => (int) ($grouped['resolved'] ?? 0),
+                'closed' => (int) ($grouped['closed'] ?? 0),
+                'mine' => (int) (clone $base)->where('user_id', $user->id)->count(),
             ],
             'filters' => [
                 'statuses' => self::STATUSES,
+                'types' => ContactInquiry::TYPES,
+                'priorities' => ContactInquiry::PRIORITIES,
+                'roles' => ContactInquiry::ROLES,
+                'privileged' => (bool) $privileged,
+                'my_role' => ContactInquiry::roleFor($user),
             ],
         ]);
     }
 
     /**
-     * Detalle de una consulta.
+     * Detalle de una consulta con su hilo (bandeja o caso propio).
      */
     public function show(Request $request, ContactInquiry $contactInquiry): JsonResponse
     {
-        if ($error = $this->denyUnlessAllowed($request)) {
+        if ($error = $this->denyUnlessOwned($request, $contactInquiry)) {
             return $error;
         }
 
         return response()->json([
             'success' => true,
             'data' => [
-                'contact_inquiry' => $this->payload($contactInquiry),
+                'contact_inquiry' => $this->payload($contactInquiry, true),
                 'statuses' => self::STATUSES,
             ],
         ]);
+    }
+
+    /**
+     * Crea un caso desde la app (usuario autenticado, queda linkeado).
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'inquiry_type' => ['required', 'string', Rule::in(ContactInquiry::TYPES)],
+            'message' => ['required', 'string', 'max:5000'],
+            'priority' => ['nullable', 'string', Rule::in(ContactInquiry::PRIORITIES)],
+            'related_source' => ['nullable', 'string', Rule::in(['service', 'commerce'])],
+            'related_id' => ['nullable', 'integer', 'min:1'],
+            'photo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'inquiry_type.required' => 'Seleccioná una categoría.',
+            'inquiry_type.in' => 'Seleccioná una categoría válida.',
+            'message.required' => 'Escribí tu mensaje.',
+            'message.max' => 'El mensaje no puede superar los 5000 caracteres.',
+        ]);
+
+        if (! empty($data['related_source']) && empty($data['related_id'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Indicá el número del pedido linkeado.',
+                'errors' => ['related_id' => ['Indicá el número del pedido linkeado.']],
+            ], 422);
+        }
+
+        $photoPath = null;
+
+        if ($request->hasFile('photo')) {
+            $destDir = config('bookings.uploads_dir') ?: public_path('images/servicios');
+
+            if (! is_dir($destDir)) {
+                mkdir($destDir, 0755, true);
+            }
+
+            $file = $request->file('photo');
+            $photoPath = 'consulta_'.time().'_'.bin2hex(random_bytes(4)).'.'.strtolower($file->getClientOriginalExtension());
+            \App\Support\UploadFiles::move($file, $destDir, $photoPath);
+        }
+
+        $inquiry = ContactInquiry::create([
+            'full_name' => $user->name,
+            'email' => $user->email,
+            'inquiry_type' => $data['inquiry_type'],
+            'message' => trim($data['message']),
+            'status' => 'new',
+            'user_id' => $user->id,
+            'role' => ContactInquiry::roleFor($user),
+            'priority' => $data['priority'] ?? 'normal',
+            'related_source' => $data['related_source'] ?? null,
+            'related_id' => $data['related_id'] ?? null,
+            'photo_path' => $photoPath,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Caso creado. Te avisamos cuando te respondamos.',
+            'contact_inquiry' => $this->payload($inquiry->fresh(), true),
+        ], 201);
+    }
+
+    /**
+     * Responde en el hilo (admin o el propio autor). Notifica al otro lado.
+     */
+    public function reply(Request $request, ContactInquiry $contactInquiry): JsonResponse
+    {
+        if ($error = $this->denyUnlessOwned($request, $contactInquiry, true)) {
+            return $error;
+        }
+
+        $user = $request->user();
+
+        $data = $request->validate([
+            'body' => ['required', 'string', 'max:5000'],
+        ], [
+            'body.required' => 'Escribí tu respuesta.',
+            'body.max' => 'La respuesta no puede superar los 5000 caracteres.',
+        ]);
+
+        ContactInquiryReply::create([
+            'contact_inquiry_id' => $contactInquiry->id,
+            'user_id' => $user->id,
+            'body' => trim($data['body']),
+        ]);
+
+        // Ida y vuelta tipo chat: cualquier respuesta mueve a en proceso y
+        // reabre el caso si estaba resuelto o cerrado.
+        if ($contactInquiry->status !== 'in_progress') {
+            $contactInquiry->update(['status' => 'in_progress']);
+        }
+
+        $isAdmin = (bool) $user->isAdmin();
+        $ownerId = $contactInquiry->user_id !== null ? (int) $contactInquiry->user_id : null;
+
+        try {
+            if ($isAdmin && $ownerId !== null && $ownerId !== (int) $user->id) {
+                app(PushNotifier::class)->notify(
+                    $contactInquiry->user,
+                    UserNotification::TYPE_SUPPORT_REPLY,
+                    'Nueva respuesta en tu caso',
+                    'El equipo de PideAca te respondió en Consultas y Soporte.',
+                    ['inquiry_id' => $contactInquiry->id],
+                );
+            }
+
+            // Visitante (sin cuenta): la única vía es su correo.
+            if ($isAdmin && $ownerId === null && $contactInquiry->email) {
+                \Illuminate\Support\Facades\Mail::to($contactInquiry->email)->send(
+                    new \App\Mail\ContactInquiryReplyMail(
+                        (string) $contactInquiry->full_name,
+                        (int) $contactInquiry->id,
+                        ContactInquiry::TYPE_LABELS[$contactInquiry->inquiry_type] ?? 'consulta',
+                        trim($data['body']),
+                    )
+                );
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Respuesta enviada.',
+            'contact_inquiry' => $this->payload($contactInquiry->fresh(), true),
+        ], 201);
     }
 
     /**
@@ -108,7 +277,8 @@ class ContactInquiriesController extends Controller
     }
 
     /**
-     * Cambia el estado de la consulta (Nueva / En proceso / Resuelta).
+     * Cambia el estado del caso (solo bandeja). Avisa al autor al
+     * resolver o cerrar.
      */
     public function updateStatus(Request $request, ContactInquiry $contactInquiry): JsonResponse
     {
@@ -125,41 +295,110 @@ class ContactInquiriesController extends Controller
 
         $contactInquiry->update(['status' => $data['status']]);
 
+        if (in_array($data['status'], ['resolved', 'closed'], true) && $contactInquiry->user_id) {
+            try {
+                app(PushNotifier::class)->notify(
+                    $contactInquiry->user,
+                    UserNotification::TYPE_SUPPORT_RESOLVED,
+                    'Tu caso fue '.($data['status'] === 'closed' ? 'cerrado' : 'resuelto'),
+                    'Revisá la respuesta en Consultas y Soporte.',
+                    ['inquiry_id' => $contactInquiry->id],
+                );
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Estado actualizado correctamente.',
-            'contact_inquiry' => $this->payload($contactInquiry->fresh()),
+            'contact_inquiry' => $this->payload($contactInquiry->fresh(), true),
         ]);
     }
 
     /**
-     * Permiso identico al guard web `page:consultas-sugerencias`.
+     * Bandeja (con la página) o caso propio. Sin página ya no es 403:
+     * cada usuario autenticado ve sus casos.
      */
-    private function denyUnlessAllowed(Request $request): ?JsonResponse
+    private function denyUnlessOwned(Request $request, ContactInquiry $contactInquiry, bool $forWrite = false): ?JsonResponse
     {
-        if ($request->user()?->hasPageUrl('consultas-sugerencias')) {
+        $user = $request->user();
+
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
+        }
+
+        if ($user->isAdmin()) {
+            return null;
+        }
+
+        if ($contactInquiry->user_id !== null && (int) $contactInquiry->user_id === (int) $user->id) {
             return null;
         }
 
         return response()->json([
             'success' => false,
-            'message' => 'Tu usuario no tiene la pagina requerida para esta operacion.',
+            'message' => 'No tenés acceso a este caso.',
+        ], $forWrite ? 403 : 404);
+    }
+
+    /**
+     * Solo el equipo Admin resuelve y ve estadísticas.
+     */
+    private function denyUnlessAllowed(Request $request): ?JsonResponse
+    {
+        if ($request->user()?->isAdmin()) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Esta operación es solo para el equipo Admin.',
         ], 403);
     }
 
     /**
-     * Forma publica de una consulta (fechas en ISO 8601).
+     * Forma publica de un caso (fechas en ISO 8601). El hilo completo solo
+     * viaja en el detalle para no agrandar el listado.
      */
-    private function payload(ContactInquiry $inquiry): array
+    private function payload(ContactInquiry $inquiry, bool $withReplies = false): array
     {
-        return [
+        if ($withReplies) {
+            $inquiry->loadMissing(['replies.user:id,name', 'user:id,name']);
+        }
+
+        $data = [
             'id' => $inquiry->id,
             'full_name' => $inquiry->full_name,
             'email' => $inquiry->email,
             'inquiry_type' => $inquiry->inquiry_type,
             'message' => $inquiry->message,
             'status' => $inquiry->status,
+            'user_id' => $inquiry->user_id,
+            'role' => $inquiry->role,
+            'priority' => $inquiry->priority ?? 'normal',
+            'related_source' => $inquiry->related_source,
+            'related_id' => $inquiry->related_id,
+            'photo_url' => $inquiry->photo_path ? asset('images/servicios/'.$inquiry->photo_path) : null,
+            'replies_count' => $inquiry->relationLoaded('replies')
+                ? $inquiry->replies->count()
+                : (int) ($inquiry->replies_count ?? $inquiry->replies()->count()),
             'created_at' => $inquiry->created_at?->toIso8601String(),
         ];
+
+        if ($withReplies) {
+            $data['replies'] = $inquiry->replies->map(fn (ContactInquiryReply $reply) => [
+                'id' => $reply->id,
+                'body' => $reply->body,
+                'created_at' => $reply->created_at?->toIso8601String(),
+                'author' => [
+                    'id' => $reply->user?->id,
+                    'name' => $reply->user?->name,
+                    'is_admin' => (bool) $reply->user?->isAdmin(),
+                ],
+            ])->values()->all();
+        }
+
+        return $data;
     }
 }

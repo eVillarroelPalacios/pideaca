@@ -7,17 +7,19 @@
     $visitCountries = $visitDefault['countries'] ?? [];
     $visitTop = $visitDefault['top'] ?? [];
 @endphp
-            <section id="dash-consultas-sugerencias" class="dash-section" style="display:none;max-width:1200px;margin:24px auto;padding:0 20px;">
+            <section id="dash-consultas-sugerencias" class="dash-section" data-ci-mode="{{ ($user->isAdmin() ?? false) ? 'bandeja' : 'mine' }}" data-ci-user-id="{{ $user->id ?? '' }}" data-ci-admin="{{ ($user->isAdmin() ?? false) ? '1' : '0' }}" style="display:none;max-width:1200px;margin:24px auto;padding:0 20px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
                     <div>
                         <h2 style="font-size:18px;font-weight:700;color:#0c2a4d;margin:0;">{{ $page->description }}</h2>
-                        <p style="font-size:13px;color:#6b7280;margin:4px 0 0;">Mensajes enviados desde el formulario de contacto del sitio</p>
+                        <p id="ci-subtitle" style="font-size:13px;color:#6b7280;margin:4px 0 0;">Mensajes enviados desde el formulario de contacto del sitio</p>
                     </div>
                     <div style="display:flex;gap:8px;align-items:center;">
+                    @if($user->isAdmin() ?? false)
                     <button type="button" onclick="openCountryVisitsModal()" style="background:#ea580c;border:1px solid #ea580c;border-radius:4px;padding:8px 14px;cursor:pointer;color:#ffffff;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                         Ver Visitas por País
                     </button>
+                    @endif
                     </div>
                 </div>
 
@@ -28,10 +30,89 @@
                         <option value="new">Nuevas (0)</option>
                         <option value="in_progress">En proceso (0)</option>
                         <option value="resolved">Resueltas (0)</option>
+                        <option value="closed">Cerradas (0)</option>
+                    </select>
+                    <label for="ci-filter-type" style="font-size:12px;font-weight:600;color:#374151;">Categoría</label>
+                    <select id="ci-filter-type" onchange="setContactInquiryTypeFilter(this.value)" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:4px;background:#fff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
+                        <option value="all">Todas</option>
+                        <option value="consulta">Consulta</option>
+                        <option value="sugerencia">Sugerencia</option>
+                        <option value="reclamo">Reclamo</option>
+                        <option value="pedido">Pedido / servicio</option>
+                        <option value="pagos">Pagos</option>
+                        <option value="cuenta">Cuenta</option>
+                        <option value="error_app">Error de la app</option>
+                        <option value="rubro">Rubro / zona</option>
+                        <option value="otro">Otro</option>
+                    </select>
+                    <span id="ci-role-filter-wrap" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label for="ci-filter-role" style="font-size:12px;font-weight:600;color:#374151;">Rol</label>
+                    <select id="ci-filter-role" onchange="setContactInquiryRoleFilter(this.value)" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:4px;background:#fff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
+                        <option value="all">Todos</option>
+                        <option value="visitante">Visitante</option>
+                        <option value="cliente">Cliente</option>
+                        <option value="prestador">Prestador</option>
+                        <option value="comercio">Comercio</option>
+                        <option value="repartidor">Repartidor</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                    </span>
+                    <label for="ci-filter-priority" style="font-size:12px;font-weight:600;color:#374151;">Prioridad</label>
+                    <select id="ci-filter-priority" onchange="setContactInquiryPriorityFilter(this.value)" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:4px;background:#fff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
+                        <option value="all">Todas</option>
+                        <option value="normal">Normal</option>
+                        <option value="urgent">Urgente</option>
                     </select>
                 </div>
 
                 <div style="background:white;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;">
+                    <div style="padding:12px 16px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                        <button type="button" id="ci-new-toggle" onclick="toggleContactInquiryForm()" style="padding:7px 14px;background:#047857;border:1px solid #047857;border-radius:4px;font-size:12px;font-weight:700;cursor:pointer;color:#fff;">+ Nuevo caso</button>
+                    </div>
+                    <div id="ci-new-form" style="display:none;padding:16px;border-bottom:1px solid #e5e7eb;background:#f8fafc;">
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                            <div style="flex:1 1 180px;">
+                                <label for="ci-new-type" style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Categoría</label>
+                                <select id="ci-new-type" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;background:#fff;outline:none;">
+                                    <option value="consulta">Consulta</option>
+                                    <option value="sugerencia">Sugerencia</option>
+                                    <option value="reclamo">Reclamo</option>
+                                    <option value="pedido">Pedido / servicio</option>
+                                    <option value="pagos">Pagos</option>
+                                    <option value="cuenta">Cuenta</option>
+                                    <option value="error_app">Error de la app</option>
+                                    <option value="rubro">Rubro / zona</option>
+                                    <option value="otro">Otro</option>
+                                </select>
+                            </div>
+                            <div style="flex:1 1 140px;">
+                                <label for="ci-new-priority" style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Prioridad</label>
+                                <select id="ci-new-priority" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;background:#fff;outline:none;">
+                                    <option value="normal">Normal</option>
+                                    <option value="urgent">Urgente</option>
+                                </select>
+                            </div>
+                            <div style="flex:1 1 200px;">
+                                <label for="ci-new-related" style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Pedido linkeado (opcional: tipo + número)</label>
+                                <div style="display:flex;gap:6px;">
+                                    <select id="ci-new-related-source" style="padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;background:#fff;outline:none;">
+                                        <option value="">Sin linkear</option>
+                                        <option value="service">Servicio</option>
+                                        <option value="commerce">Comercio</option>
+                                    </select>
+                                    <input id="ci-new-related-id" type="number" min="1" placeholder="#" style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;outline:none;" />
+                                </div>
+                            </div>
+                        </div>
+                        <label for="ci-new-message" style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Mensaje</label>
+                        <textarea id="ci-new-message" rows="3" placeholder="Contanos qué pasó…" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;resize:vertical;outline:none;"></textarea>
+                        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+                            <label for="ci-new-photo" style="font-size:12px;font-weight:600;color:#374151;">📎 Foto (opcional)</label>
+                            <input id="ci-new-photo" type="file" accept="image/*" style="font-size:12px;" />
+                            <button type="button" id="ci-new-send" onclick="submitContactInquiryCase()" style="margin-left:auto;padding:8px 16px;background:#D24C19;border:1px solid #D24C19;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;color:#fff;">Enviar caso</button>
+                        </div>
+                        <p id="ci-new-msg" style="font-size:12px;margin:8px 0 0;display:none;"></p>
+                    </div>
                     <div id="ci-loading" style="padding:40px;text-align:center;">
                         <p style="font-size:13px;color:#6b7280;">Cargando consultas...</p>
                     </div>
@@ -42,13 +123,10 @@
                         <table style="width:100%;border-collapse:collapse;">
                             <thead>
                                 <tr style="background:linear-gradient(180deg,#0c2a4d 0%,#071a30 100%);">
-                                    <th style="padding:10px 16px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Cliente</th>
-                                    <th style="padding:10px 16px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Correo</th>
-                                    <th style="padding:10px 16px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Tipo</th>
-                                    <th style="padding:10px 16px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Mensaje</th>
-                                    <th style="padding:10px 16px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Fecha</th>
-                                    <th style="padding:10px 16px;text-align:center;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Estado</th>
-                                    <th style="padding:10px 16px;text-align:center;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Acciones</th>
+                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Cliente / Mensaje</th>
+                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Info</th>
+                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Detalles</th>
+                                    <th style="padding:10px 12px;text-align:center;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody id="ci-tbody"></tbody>
@@ -68,6 +146,7 @@
                             <div style="flex:1 1 200px;">
                                 <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 2px;">Cliente</p>
                                 <p id="ci-detail-name" style="font-size:14px;font-weight:600;color:#1f2937;margin:0;"></p>
+                                <p id="ci-detail-role" style="font-size:11px;color:#64748b;margin:2px 0 0;"></p>
                             </div>
                             <div style="flex:1 1 200px;">
                                 <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 2px;">Correo</p>
@@ -76,6 +155,7 @@
                             <div style="flex:1 1 120px;">
                                 <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 2px;">Tipo</p>
                                 <p id="ci-detail-type" style="font-size:14px;font-weight:600;color:#1f2937;margin:0;"></p>
+                                <p id="ci-detail-priority" style="font-size:11px;font-weight:700;margin:2px 0 0;"></p>
                             </div>
                             <div style="flex:1 1 140px;">
                                 <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 2px;">Fecha</p>
@@ -86,6 +166,16 @@
                         <div style="margin-bottom:16px;">
                             <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 4px;">Mensaje</p>
                             <div id="ci-detail-message" style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:4px;padding:12px;font-size:13px;color:#374151;line-height:1.6;white-space:pre-wrap;word-break:break-word;"></div>
+                            <div id="ci-detail-extra" style="margin-top:8px;font-size:12px;color:#64748b;"></div>
+                        </div>
+
+                        <div style="margin-bottom:16px;">
+                            <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 4px;">Conversación</p>
+                            <div id="ci-detail-thread" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;"></div>
+                            <div style="display:flex;gap:8px;margin-top:8px;">
+                                <textarea id="ci-detail-reply-body" rows="2" placeholder="Escribí tu respuesta…" style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;resize:vertical;outline:none;"></textarea>
+                                <button type="button" id="ci-detail-send" onclick="sendContactInquiryReply()" style="padding:8px 14px;background:#0c2a4d;border:1px solid #0c2a4d;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;color:#fff;white-space:nowrap;align-self:flex-end;">Responder</button>
+                            </div>
                         </div>
 
                         <div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
@@ -95,6 +185,7 @@
                                     <option value="new">Nueva</option>
                                     <option value="in_progress">En proceso</option>
                                     <option value="resolved">Resuelta</option>
+                                    <option value="closed">Cerrada</option>
                                 </select>
                             </div>
                             <a id="ci-detail-reply" href="#" style="padding:9px 14px;background:#ffffff;border:1px solid #d1d5db;border-radius:4px;font-size:13px;font-weight:600;color:#0c2a4d;text-decoration:none;white-space:nowrap;">Responder por correo</a>

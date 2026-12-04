@@ -20,14 +20,25 @@ class ContactInquiriesTest extends TestCase
         $this->getJson('/api/mobile/v1/contact-inquiries')->assertStatus(401);
     }
 
-    public function test_rejects_users_without_the_page_permission(): void
+    public function test_user_without_the_page_permission_sees_only_own_cases(): void
     {
         $client = $this->makeUser('Cliente');
+        $other = $this->makeUser('Otro');
 
-        $this->actingAs($client, 'sanctum')
+        $mine = $this->makeInquiry('Mia', 'new');
+        $mine->update(['user_id' => $client->id, 'role' => 'cliente']);
+
+        $theirs = $this->makeInquiry('Ajena', 'new');
+        $theirs->update(['user_id' => $other->id, 'role' => 'cliente']);
+
+        // Sin la página ya no es 403: cada usuario ve sus propios casos.
+        $response = $this->actingAs($client, 'sanctum')
             ->getJson('/api/mobile/v1/contact-inquiries')
-            ->assertStatus(403)
-            ->assertJsonPath('success', false);
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('meta.total', 1);
+
+        $this->assertSame('Mia', $response->json('data.0.full_name'));
     }
 
     public function test_admin_can_list_with_counts_and_status_filter(): void
@@ -48,7 +59,7 @@ class ContactInquiriesTest extends TestCase
             ->assertJsonPath('counts.new', 1)
             ->assertJsonPath('counts.in_progress', 1)
             ->assertJsonPath('counts.resolved', 1)
-            ->assertJsonPath('filters.statuses', ['new', 'in_progress', 'resolved']);
+            ->assertJsonPath('filters.statuses', ['new', 'in_progress', 'resolved', 'closed']);
 
         $this->assertCount(3, $response->json('data'));
 
@@ -63,17 +74,41 @@ class ContactInquiriesTest extends TestCase
         $this->assertSame('new', $filtered->json('data.0.status'));
     }
 
-    public function test_an_assigned_user_can_access(): void
+    public function test_an_assigned_user_without_admin_sees_only_own_cases(): void
     {
         $user = $this->makeUser('Cliente');
         $user->pages()->sync([$this->contactInquiriesPage()->id]);
 
-        $this->makeInquiry('Ana', 'new');
+        $guest = $this->makeInquiry('Ajena', 'new');
+        $mine = $this->makeInquiry('Mia', 'new');
+        $mine->update(['user_id' => $user->id]);
 
-        $this->actingAs($user, 'sanctum')
+        // Con la página pero sin ser admin: ya no hay bandeja.
+        $response = $this->actingAs($user, 'sanctum')
             ->getJson('/api/mobile/v1/contact-inquiries')
             ->assertOk()
             ->assertJsonPath('meta.total', 1);
+
+        $this->assertSame('Mia', $response->json('data.0.full_name'));
+    }
+
+    public function test_only_admin_resolves_and_sees_stats(): void
+    {
+        $user = $this->makeUser('Cliente');
+        $user->pages()->sync([$this->contactInquiriesPage()->id]);
+        $inquiry = $this->makeInquiry('Ana', 'new');
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$inquiry->id.'/status', [
+                'status' => 'resolved',
+            ])
+            ->assertStatus(403);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries/visits-stats')
+            ->assertStatus(403);
+
+        $this->assertSame('new', $inquiry->fresh()->status);
     }
 
     public function test_show_returns_the_inquiry_detail(): void
@@ -89,7 +124,7 @@ class ContactInquiriesTest extends TestCase
             ->assertJsonPath('data.contact_inquiry.inquiry_type', 'sugerencia')
             ->assertJsonPath('data.contact_inquiry.message', 'Me gustaria mas cobertura.')
             ->assertJsonPath('data.contact_inquiry.status', 'new')
-            ->assertJsonPath('data.statuses', ['new', 'in_progress', 'resolved']);
+            ->assertJsonPath('data.statuses', ['new', 'in_progress', 'resolved', 'closed']);
     }
 
     public function test_update_status_changes_the_record(): void
@@ -122,6 +157,169 @@ class ContactInquiriesTest extends TestCase
             ->assertJsonValidationErrors('status');
 
         $this->assertSame('new', $inquiry->fresh()->status);
+    }
+
+    public function test_user_can_create_a_case_linked_to_themselves(): void
+    {
+        $client = $this->makeUser('Cliente');
+
+        $response = $this->actingAs($client, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries', [
+                'inquiry_type' => 'pedido',
+                'message' => 'Mi pedido llegó incompleto.',
+                'priority' => 'urgent',
+                'related_source' => 'commerce',
+                'related_id' => 7,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('contact_inquiries', [
+            'user_id' => $client->id,
+            'role' => 'cliente',
+            'inquiry_type' => 'pedido',
+            'priority' => 'urgent',
+            'related_source' => 'commerce',
+            'related_id' => 7,
+            'status' => 'new',
+        ]);
+        $this->assertSame($client->name, $response->json('contact_inquiry.full_name'));
+        $this->assertSame($client->email, $response->json('contact_inquiry.email'));
+    }
+
+    public function test_store_rejects_a_guest_and_an_invalid_category(): void
+    {
+        $this->postJson('/api/mobile/v1/contact-inquiries', [
+            'inquiry_type' => 'pedido',
+            'message' => 'Hola.',
+        ])->assertStatus(401);
+
+        $client = $this->makeUser('Cliente');
+
+        $this->actingAs($client, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries', [
+                'inquiry_type' => 'inexistente',
+                'message' => 'Hola.',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('inquiry_type');
+    }
+
+    public function test_owner_can_read_own_case_but_not_others(): void
+    {
+        $client = $this->makeUser('Cliente');
+        $other = $this->makeUser('Otro');
+
+        $mine = $this->makeInquiry('Mia', 'new');
+        $mine->update(['user_id' => $client->id]);
+
+        $theirs = $this->makeInquiry('Ajena', 'new');
+        $theirs->update(['user_id' => $other->id]);
+
+        $this->actingAs($client, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries/'.$mine->id)
+            ->assertOk()
+            ->assertJsonPath('data.contact_inquiry.full_name', 'Mia');
+
+        $this->actingAs($client, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries/'.$theirs->id)
+            ->assertStatus(404);
+    }
+
+    public function test_owner_and_admin_can_reply_and_owner_gets_notified(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            'exp.host/*' => \Illuminate\Support\Facades\Http::response(['data' => [['status' => 'ok']]], 200),
+        ]);
+
+        $admin = $this->makeUser('Admin');
+        $client = $this->makeUser('Cliente');
+        $client->pushTokens()->create(['token' => 'ExponentPushToken[cli]', 'platform' => 'android']);
+
+        $inquiry = $this->makeInquiry('Mia', 'new');
+        $inquiry->update(['user_id' => $client->id]);
+
+        // El autor responde en su propio caso.
+        $this->actingAs($client, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$inquiry->id.'/replies', [
+                'body' => 'Agrego una foto del problema.',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('success', true);
+
+        // La primera respuesta mueve el caso a en proceso.
+        $this->assertSame('in_progress', $inquiry->fresh()->status);
+
+        // El admin responde y el autor queda notificado.
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$inquiry->id.'/replies', [
+                'body' => 'Lo estamos revisando.',
+            ])
+            ->assertCreated();
+
+        $this->assertDatabaseHas('contact_inquiry_replies', [
+            'contact_inquiry_id' => $inquiry->id,
+            'body' => 'Lo estamos revisando.',
+        ]);
+        $this->assertDatabaseHas('user_notifications', [
+            'user_id' => $client->id,
+            'type' => 'support_reply',
+        ]);
+
+        // Un tercero no puede responder.
+        $other = $this->makeUser('Tercero');
+
+        $this->actingAs($other, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$inquiry->id.'/replies', [
+                'body' => 'Yo no debería poder.',
+            ])
+            ->assertStatus(403);
+    }
+
+    public function test_reply_reopens_a_closed_case(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            'exp.host/*' => \Illuminate\Support\Facades\Http::response(['data' => [['status' => 'ok']]], 200),
+        ]);
+
+        $client = $this->makeUser('Cliente');
+
+        $inquiry = $this->makeInquiry('Mia', 'closed');
+        $inquiry->update(['user_id' => $client->id]);
+
+        $this->actingAs($client, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$inquiry->id.'/replies', [
+                'body' => 'Sigue sin funcionar.',
+            ])
+            ->assertCreated();
+
+        $this->assertSame('in_progress', $inquiry->fresh()->status);
+    }
+
+    public function test_closed_status_is_supported_and_notifies_on_resolve(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            'exp.host/*' => \Illuminate\Support\Facades\Http::response(['data' => [['status' => 'ok']]], 200),
+        ]);
+
+        $admin = $this->makeUser('Admin');
+        $client = $this->makeUser('Cliente');
+        $client->pushTokens()->create(['token' => 'ExponentPushToken[cli]', 'platform' => 'android']);
+
+        $inquiry = $this->makeInquiry('Mia', 'new');
+        $inquiry->update(['user_id' => $client->id]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$inquiry->id.'/status', [
+                'status' => 'closed',
+            ])
+            ->assertOk()
+            ->assertJsonPath('contact_inquiry.status', 'closed');
+
+        $this->assertDatabaseHas('user_notifications', [
+            'user_id' => $client->id,
+            'type' => 'support_resolved',
+        ]);
     }
 
     private function makeUser(string $type): User

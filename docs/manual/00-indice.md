@@ -6,7 +6,7 @@ Idioma: español. Fuentes versionadas junto al código.
 ## Índice
 
 1. `01-mapa-general.md` — Mapa del sistema: módulos, roles y flujos principales.
-2. `web/10-consultas-sugerencias.md` — Ventana web: Consultas y sugerencias (+ estadísticas por país).
+2. `web/10-consultas-sugerencias.md` — Ventana web: Consultas y Soporte (ventana única por rol + hilo + email a visitantes + estadísticas por país).
 3. `web/11-usuarios.md` — Ventana web: Gestión de Usuarios.
 4. `web/12-pedidos.md` — Ventana web: Pedidos (Centro de Despacho).
 5. `web/13-mis-pedidos.md` — Ventana web: Mis Pedidos.
@@ -20,7 +20,7 @@ Idioma: español. Fuentes versionadas junto al código.
 13. `flujos/20-registro-activacion.md` — Flujo transversal: registro y activación de cuenta.
 14. `flujos/21-compra-mercado.md` — Flujo transversal: compra en Mercado.
 15. `flujos/22-despacho-reparto.md` — Flujo transversal: despacho y reparto.
-16. `movil/30-consultas.md` — Pantalla móvil: Consultas.
+16. `movil/30-consultas.md` — Pantalla móvil: Consultas y Soporte.
 17. `web/21-perfil.md` — Ventana web: Mi Perfil (detalle).
 18. `web/22-reportes.md` — Ventana web: Reportes.
 19. `web/23-billeteras.md` — Ventana web: Billeteras por país.

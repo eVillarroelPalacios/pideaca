@@ -121,13 +121,14 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
     tip: 'Todo lo de tu comercio se maneja desde acá.',
   },
   'contact-inquiries': {
-    title: 'Consultas',
+    title: 'Consultas y Soporte',
     steps: [
-      'Bandeja de mensajes del formulario de contacto.',
-      'Filtrá por estado y respondé por correo.',
-      'El botón de visitas muestra de dónde viene el tráfico.',
+      'Ventana única: ves Mis casos o la Bandeja según tu rol.',
+      'Abrí un caso con categoría, prioridad y foto si hace falta.',
+      'Seguí la conversación en el detalle: te avisa con push.',
+      'El botón de visitas (solo Admin) muestra de dónde viene el tráfico.',
     ],
-    tip: 'Respondé desde el botón de correo: ya trae el asunto.',
+    tip: 'Si sos Admin, resolvée desde la Bandeja; si no, todo lo tuyo está en Mis casos.',
   },
   pedidos: {
     title: 'Pedidos (Despacho)',
@@ -212,7 +213,7 @@ export const HELP_FIRST_STEPS: { role: string; steps: string[] }[] = [
 export const HELP_FAQ: { q: string; a: string }[] = [
   { q: 'No veo una sección en mi menú', a: 'Pedile al Admin que te asigne esa página. Sin página asignada, la sección no aparece.' },
   { q: 'Olvidé mi contraseña', a: 'En el ingreso tocá "¿Olvidaste tu contraseña?" y seguí el correo de recuperación.' },
-  { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos. Si no avanza, escribí por Consultas.' },
+  { q: 'Un pedido quedó trabado', a: 'Revisá su estado en Mis Pedidos. Si no avanza, abrí un caso en Consultas y Soporte.' },
   { q: '¿Cómo cobro lo que gané?', a: 'En Billetera pedí el retiro a tu cuenta cargada. Verificá CBU/alias antes.' },
   { q: 'No me llegan pedidos (repartidor)', a: 'Verificá: vehículo configurado, zona con comercios y estado EN LÍNEA.' },
   { q: '¿Dónde veo mis facturas del plan Hogar?', a: 'En Mi cuenta → Mis Pagos: tu plan, el estado de tu cuenta y cada factura con su vencimiento.' },
@@ -220,5 +221,9 @@ export const HELP_FAQ: { q: string; a: string }[] = [
   { q: '¿Qué es el PIN de entrega?', a: 'Un código de 4 dígitos que solo ves vos en Mis Pedidos. El repartidor te lo pide para confirmar la entrega; si lo olvidaste, generá uno nuevo desde el pedido.' },
   { q: 'No me llegó el pedido, ¿cómo reclamo?', a: 'En Mis Pedidos tocá "Reportar problema" dentro del pedido y contá qué pasó. Un administrador lo revisa y puede reembolsarte a tu Mercado Pago.' },
   { q: '¿Cómo publico una promoción de mi comercio?', a: 'Como prestador titular, andá a Mi cuenta → Mis Promociones y creala (porcentaje o monto, a qué aplica y vigencia). Se muestra sola en tu tarjeta.' },
-  { q: '¿A quién pregunto si no está acá?', a: 'Usá la pantalla Consultas: llega directo al equipo Admin.' },
+  { q: '¿A quién pregunto si no está acá?', a: 'Abrí un caso en Consultas y Soporte: elegí categoría y prioridad y te respondemos con seguimiento.' },
+  { q: '¿Cómo abro un caso de soporte?', a: 'En Consultas y Soporte tocá "+ Nuevo caso", elegí la categoría (pedido, pagos, cuenta, error de la app u otra), contanos qué pasó y, si querés, linkeá el pedido y adjuntá una foto.' },
+  { q: '¿Cómo sigo mi caso?', a: 'En "Mis casos" ves el estado (Nueva, En proceso, Resuelta, Cerrada) y el hilo completo. Cada respuesta te llega con push y badge en el icono.' },
+  { q: 'Respondieron mi caso pero sigue sin resolverse', a: 'Respondé en el mismo hilo: el caso se reabre solo a En proceso y el equipo lo retoma.' },
+  { q: 'Escribí por el formulario web sin tener cuenta', a: 'Te respondemos por correo a la dirección que dejaste. Si querés seguimiento en la app, registrate y abrí tus casos desde Consultas y Soporte.' },
 ];

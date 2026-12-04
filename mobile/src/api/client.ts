@@ -194,6 +194,8 @@ import type {
   UnitOfMeasureResponse,
   UnitsOfMeasureResponse,
   UpdateContactInquiryStatusResponse,
+  ContactInquiryReplyPayload,
+  ContactInquiryStorePayload,
   UserStatusResponse,
   UserStatusesResponse,
 } from '@/types/api';
@@ -1155,6 +1157,22 @@ export const api = {
       query.set('status', params.status);
     }
 
+    if (params.type) {
+      query.set('type', params.type);
+    }
+
+    if (params.role) {
+      query.set('role', params.role);
+    }
+
+    if (params.priority) {
+      query.set('priority', params.priority);
+    }
+
+    if (params.mine) {
+      query.set('mine', '1');
+    }
+
     if (params.per_page) {
       query.set('per_page', String(params.per_page));
     }
@@ -1170,6 +1188,52 @@ export const api = {
 
   contactInquiry(id: number): Promise<ContactInquiryResponse> {
     return request<ContactInquiryResponse>(`/contact-inquiries/${id}`);
+  },
+
+  createContactInquiry(payload: ContactInquiryStorePayload): Promise<ContactInquiryReplyPayload> {
+    if (!payload.photo) {
+      const { photo: _ignored, ...json } = payload;
+
+      return request<ContactInquiryReplyPayload>('/contact-inquiries', {
+        method: 'POST',
+        body: json,
+      });
+    }
+
+    const form = new FormData();
+
+    form.append('inquiry_type', payload.inquiry_type);
+    form.append('message', payload.message);
+
+    if (payload.priority) {
+      form.append('priority', payload.priority);
+    }
+
+    if (payload.related_source) {
+      form.append('related_source', payload.related_source);
+    }
+
+    if (payload.related_id !== undefined) {
+      form.append('related_id', String(payload.related_id));
+    }
+
+    form.append('photo', {
+      uri: payload.photo.uri,
+      name: payload.photo.name,
+      type: payload.photo.mimeType,
+    } as unknown as Blob);
+
+    return request<ContactInquiryReplyPayload>('/contact-inquiries', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  replyContactInquiry(id: number, body: string): Promise<ContactInquiryReplyPayload> {
+    return request<ContactInquiryReplyPayload>(`/contact-inquiries/${id}/replies`, {
+      method: 'POST',
+      body: { body },
+    });
   },
 
   contactInquiryVisitStats(): Promise<ContactInquiryVisitStatsResponse> {

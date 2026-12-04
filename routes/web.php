@@ -115,7 +115,16 @@ Route::post('/contact-inquiries', [ContactInquiryController::class, 'store'])
 Route::middleware('page:consultas-sugerencias')->group(function () {
     Route::get('/contact-inquiries', [ContactInquiryController::class, 'index'])->name('contact-inquiries.index');
     Route::post('/contact-inquiries/{contactInquiry}/status', [ContactInquiryController::class, 'updateStatus'])->name('contact-inquiries.status');
+    Route::get('/contact-inquiries/{contactInquiry}/replies', [ContactInquiryController::class, 'replies'])->name('contact-inquiries.replies');
+    Route::post('/contact-inquiries/{contactInquiry}/replies', [ContactInquiryController::class, 'reply'])->name('contact-inquiries.reply');
 });
+
+// Ventana única en modo propio: casos del usuario autenticado (sin página).
+// Rutas nuevas, los middlewares y rutas existentes quedan intactos.
+Route::get('/contact-inquiries/mine', [ContactInquiryController::class, 'mine'])->name('contact-inquiries.mine');
+Route::post('/contact-inquiries/mine', [ContactInquiryController::class, 'storeMine'])->name('contact-inquiries.mine.store');
+Route::get('/contact-inquiries/mine/{contactInquiry}/replies', [ContactInquiryController::class, 'mineReplies'])->name('contact-inquiries.mine.replies');
+Route::post('/contact-inquiries/mine/{contactInquiry}/replies', [ContactInquiryController::class, 'mineReply'])->name('contact-inquiries.mine.reply');
 
 // Compatibilidad: la vieja URL del panel redirige a la raiz para no romper
 // accesos guardados ni favoritos (se conserva la query, ej. ?section=pedidos).

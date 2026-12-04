@@ -12475,12 +12475,138 @@
 
     var allContactInquiries = [];
     var contactInquiryFilter = 'all';
+    var contactInquiryTypeFilter = 'all';
+    var contactInquiryRoleFilter = 'all';
+    var contactInquiryPriorityFilter = 'all';
+    var contactInquiryScope = 'all';
     var contactInquiryDetailId = null;
+
+    // Ventana única: con la página se ve la bandeja; sin ella, Mis casos.
+    function ciSectionMode() {
+        var sec = document.getElementById('dash-consultas-sugerencias');
+        var mode = sec ? sec.getAttribute('data-ci-mode') : null;
+        return mode === 'mine' ? 'mine' : 'bandeja';
+    }
+    function ciIsMineMode() {
+        return ciSectionMode() !== 'bandeja' && contactInquiryScope !== 'all';
+    }
+    function ciMyUserId() {
+        var sec = document.getElementById('dash-consultas-sugerencias');
+        var raw = sec ? sec.getAttribute('data-ci-user-id') : null;
+        var id = parseInt(raw, 10);
+        return isNaN(id) ? null : id;
+    }
+    // Solo el admin no crea casos: resuelve. El resto (con o sin bandeja) sí.
+    function ciIsAdmin() {
+        var sec = document.getElementById('dash-consultas-sugerencias');
+        return sec ? sec.getAttribute('data-ci-admin') === '1' : false;
+    }
+    function ciApi(path) {
+        return window.APP_BASE + (ciIsMineMode() ? '/contact-inquiries/mine' : '/contact-inquiries') + (path || '');
+    }
+    function applyContactInquiryMode() {
+        // Alcance fijo por rol: el admin siempre ve la bandeja, el resto
+        // siempre ve sus propios casos (sin tabs).
+        contactInquiryScope = ciSectionMode() === 'bandeja' ? 'all' : 'mine';
+        var mine = ciIsMineMode();
+        var sub = document.getElementById('ci-subtitle');
+        if (sub) {
+            sub.textContent = mine
+                ? 'Mis casos: creá, seguí y respondé tus consultas con el equipo Admin'
+                : 'Mensajes enviados desde el formulario de contacto del sitio';
+        }
+        var roleWrap = document.getElementById('ci-role-filter-wrap');
+        if (roleWrap) roleWrap.style.display = mine ? 'none' : '';
+        // Solo el admin no crea casos: el resto sí, esté o no en bandeja.
+        var newToggle = document.getElementById('ci-new-toggle');
+        var newForm = document.getElementById('ci-new-form');
+        var canCreate = !ciIsAdmin();
+        if (newToggle) newToggle.style.display = canCreate ? '' : 'none';
+        if (newForm && !canCreate) newForm.style.display = 'none';
+    }
+    function toggleContactInquiryForm() {
+        var form = document.getElementById('ci-new-form');
+        if (!form) return;
+        form.style.display = form.style.display === 'none' ? 'block' : 'none';
+    }
+    function submitContactInquiryCase() {
+        var typeEl = document.getElementById('ci-new-type');
+        var prioEl = document.getElementById('ci-new-priority');
+        var srcEl = document.getElementById('ci-new-related-source');
+        var idEl = document.getElementById('ci-new-related-id');
+        var msgEl = document.getElementById('ci-new-message');
+        var photoEl = document.getElementById('ci-new-photo');
+        var btn = document.getElementById('ci-new-send');
+        var msg = document.getElementById('ci-new-msg');
+        var body = msgEl ? msgEl.value.trim() : '';
+        if (!body) {
+            msg.textContent = 'Escribí tu mensaje.';
+            msg.style.color = '#dc2626';
+            msg.style.display = 'block';
+            return;
+        }
+        var relatedId = idEl && idEl.value ? parseInt(idEl.value, 10) : null;
+        if (srcEl && srcEl.value && (!relatedId || relatedId <= 0)) {
+            msg.textContent = 'Indicá el número del pedido linkeado o elegí "Sin linkear".';
+            msg.style.color = '#dc2626';
+            msg.style.display = 'block';
+            return;
+        }
+        var form = new FormData();
+        form.append('inquiry_type', typeEl ? typeEl.value : 'consulta');
+        form.append('message', body);
+        form.append('priority', prioEl ? prioEl.value : 'normal');
+        if (srcEl && srcEl.value && relatedId) {
+            form.append('related_source', srcEl.value);
+            form.append('related_id', String(relatedId));
+        }
+        if (photoEl && photoEl.files && photoEl.files[0]) {
+            form.append('photo', photoEl.files[0]);
+        }
+        btn.disabled = true;
+        btn.textContent = 'Enviando...';
+        msg.style.display = 'none';
+        fetch(window.APP_BASE + '/contact-inquiries/mine', {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: form
+        })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (json) {
+            btn.disabled = false;
+            btn.textContent = 'Enviar caso';
+            if (json && json.success) {
+                if (msgEl) msgEl.value = '';
+                if (idEl) idEl.value = '';
+                if (photoEl) photoEl.value = '';
+                msg.textContent = 'Caso creado. Te avisamos cuando te respondamos.';
+                msg.style.color = '#047857';
+                msg.style.display = 'block';
+                loadContactInquiries();
+            } else {
+                var firstKey = json && json.errors ? Object.keys(json.errors)[0] : null;
+                msg.textContent = (firstKey && json.errors[firstKey][0]) || (json && json.message) || 'No se pudo crear el caso.';
+                msg.style.color = '#dc2626';
+                msg.style.display = 'block';
+            }
+        })
+        .catch(function () {
+            btn.disabled = false;
+            btn.textContent = 'Enviar caso';
+            msg.textContent = 'No se pudo conectar con el servidor.';
+            msg.style.color = '#dc2626';
+            msg.style.display = 'block';
+        });
+    }
 
     function loadContactInquiries(silent) {
         var loadingEl = document.getElementById('ci-loading');
         var emptyEl = document.getElementById('ci-empty');
         var wrapEl = document.getElementById('ci-table-wrap');
+        applyContactInquiryMode();
         if (!silent) {
             loadingEl.innerHTML = '<p style="font-size:13px;color:#6b7280;">Cargando consultas...</p>';
             loadingEl.style.display = 'block';
@@ -12488,7 +12614,7 @@
             wrapEl.style.display = 'none';
         }
 
-        fetch(window.APP_BASE+"/contact-inquiries", {
+        fetch(ciApi(''), {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
         })
         .then(function(r) { return r.json(); })
@@ -12496,21 +12622,26 @@
             if (!Array.isArray(data)) {
                 throw new Error(data && data.message ? data.message : 'No se pudieron cargar las consultas.');
             }
+            var rows = data;
+            var myId = ciMyUserId();
+            if (contactInquiryScope === 'mine' && myId !== null) {
+                rows = rows.filter(function (x) { return Number(x.user_id) === myId; });
+            }
             if (silent) {
                 // Solo repinta si la ventana visible realmente cambio (ids + estados + updated_at).
-                var sig = data.map(function (x) { return x.id + ':' + x.status + ':' + (x.updated_at || x.created_at || ''); }).join('|');
+                var sig = rows.map(function (x) { return x.id + ':' + x.status + ':' + (x.updated_at || x.created_at || ''); }).join('|');
                 if (sig === loadContactInquiries._sig) return;
                 loadContactInquiries._sig = sig;
                 // No pisar el detalle abierto mientras se edita.
                 if (document.getElementById('ci-detail-overlay').style.display === 'flex') {
-                    allContactInquiries = data;
+                    allContactInquiries = rows;
                     updateContactInquiryCounts();
                     return;
                 }
             } else {
-                loadContactInquiries._sig = data.map(function (x) { return x.id + ':' + x.status + ':' + (x.updated_at || x.created_at || ''); }).join('|');
+                loadContactInquiries._sig = rows.map(function (x) { return x.id + ':' + x.status + ':' + (x.updated_at || x.created_at || ''); }).join('|');
             }
-            allContactInquiries = data;
+            allContactInquiries = rows;
             renderContactInquiries();
         })
         .catch(function(error) {
@@ -12520,29 +12651,54 @@
     }
 
     function contactInquiryStatusLabel(status) {
-        return { new: 'Nueva', in_progress: 'En proceso', resolved: 'Resuelta' }[status] || 'Nueva';
+        return { new: 'Nueva', in_progress: 'En proceso', resolved: 'Resuelta', closed: 'Cerrada' }[status] || 'Nueva';
     }
 
     function contactInquiryStatusBadge(status) {
         var styles = {
             new: 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
             in_progress: 'background:#fffbeb;color:#b45309;border:1px solid #fde68a;',
-            resolved: 'background:#d1fae5;color:#047857;border:1px solid #a7f3d0;'
+            resolved: 'background:#d1fae5;color:#047857;border:1px solid #a7f3d0;',
+            closed: 'background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;'
         };
         return '<span style="' + (styles[status] || styles.new) + 'border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap;">' + contactInquiryStatusLabel(status) + '</span>';
     }
 
     function contactInquiryTypeLabel(type) {
-        return { consulta: 'Consulta', sugerencia: 'Sugerencia', reclamo: 'Reclamo' }[type] || 'Consulta';
+        return {
+            consulta: 'Consulta', sugerencia: 'Sugerencia', reclamo: 'Reclamo',
+            pedido: 'Pedido / servicio', pagos: 'Pagos', cuenta: 'Cuenta',
+            error_app: 'Error de la app', rubro: 'Rubro / zona', otro: 'Otro'
+        }[type] || 'Consulta';
     }
 
     function contactInquiryTypeBadge(type) {
         var styles = {
             consulta: 'background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;',
             sugerencia: 'background:#fdf4ff;color:#a21caf;border:1px solid #f5d0fe;',
-            reclamo: 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;'
+            reclamo: 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;',
+            pedido: 'background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;',
+            pagos: 'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;',
+            cuenta: 'background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;',
+            error_app: 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;',
+            rubro: 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
+            otro: 'background:#f8fafc;color:#475569;border:1px solid #e2e8f0;'
         };
         return '<span style="' + (styles[type] || styles.consulta) + 'border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap;">' + contactInquiryTypeLabel(type) + '</span>';
+    }
+
+    function contactInquiryRoleLabel(role) {
+        return {
+            visitante: 'Visitante', cliente: 'Cliente', prestador: 'Prestador',
+            comercio: 'Comercio', repartidor: 'Repartidor', admin: 'Admin'
+        }[role] || '—';
+    }
+
+    function contactInquiryPriorityBadge(priority) {
+        if (priority === 'urgent') {
+            return '<span style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:700;white-space:nowrap;">Urgente</span>';
+        }
+        return '<span style="background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap;">Normal</span>';
     }
 
     function contactInquiryDate(value) {
@@ -12557,21 +12713,24 @@
         });
     }
 
-    function replyToContactInquiry(id) {
-        var item = allContactInquiries.find(function(x) { return x.id === id; });
-        if (!item) return;
-        var subject = encodeURIComponent('Respuesta a tu ' + contactInquiryTypeLabel(item.inquiry_type).toLowerCase() + ' - PideAca');
-        window.location.href = 'mailto:' + (item.email || '') + '?subject=' + subject;
+    // Fecha compacta para la tabla (entra sin scroll horizontal).
+    function contactInquiryShortDate(value) {
+        var date = new Date(value);
+        if (isNaN(date.getTime())) return '—';
+        var dd = date.getDate(), mm = date.getMonth() + 1;
+        var hh = date.getHours(), mi = date.getMinutes();
+        return (dd < 10 ? '0' : '') + dd + '/' + (mm < 10 ? '0' : '') + mm
+            + ' ' + (hh < 10 ? '0' : '') + hh + ':' + (mi < 10 ? '0' : '') + mi;
     }
 
     function updateContactInquiryCounts() {
-        var counts = { all: allContactInquiries.length, new: 0, in_progress: 0, resolved: 0 };
+        var counts = { all: allContactInquiries.length, new: 0, in_progress: 0, resolved: 0, closed: 0 };
         allContactInquiries.forEach(function(item) {
             if (counts[item.status] !== undefined && item.status !== 'all') {
                 counts[item.status] += 1;
             }
         });
-        var labels = { all: 'Todas', new: 'Nuevas', in_progress: 'En proceso', resolved: 'Resueltas' };
+        var labels = { all: 'Todas', new: 'Nuevas', in_progress: 'En proceso', resolved: 'Resueltas', closed: 'Cerradas' };
         var sel = document.getElementById('ci-filter-status');
         if (sel) {
             for (var i = 0; i < sel.options.length; i++) {
@@ -12592,9 +12751,13 @@
         tbody.innerHTML = '';
         updateContactInquiryCounts();
 
-        var items = contactInquiryFilter === 'all'
-            ? allContactInquiries
-            : allContactInquiries.filter(function(item) { return item.status === contactInquiryFilter; });
+        var items = allContactInquiries.filter(function(item) {
+            if (contactInquiryFilter !== 'all' && item.status !== contactInquiryFilter) return false;
+            if (contactInquiryTypeFilter !== 'all' && item.inquiry_type !== contactInquiryTypeFilter) return false;
+            if (contactInquiryRoleFilter !== 'all' && (item.role || 'visitante') !== contactInquiryRoleFilter) return false;
+            if (contactInquiryPriorityFilter !== 'all' && (item.priority || 'normal') !== contactInquiryPriorityFilter) return false;
+            return true;
+        });
 
         if (items.length === 0) {
             empty.style.display = 'block';
@@ -12609,15 +12772,15 @@
             var tr = document.createElement('tr');
             tr.style.borderBottom = '1px solid #f3f4f6';
             tr.innerHTML =
-                '<td style="padding:10px 16px;font-size:13px;color:#1f2937;font-weight:500;white-space:nowrap;">' + escapeHtml(item.full_name || '—') + '</td>' +
-                '<td style="padding:10px 16px;font-size:13px;white-space:nowrap;"><a href="mailto:' + escapeHtml(item.email || '') + '" style="color:#D24C19;text-decoration:none;">' + escapeHtml(item.email || '—') + '</a></td>' +
-                '<td style="padding:10px 16px;">' + contactInquiryTypeBadge(item.inquiry_type) + '</td>' +
-                '<td style="padding:10px 16px;font-size:13px;color:#6b7280;max-width:280px;"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escapeHtml(item.message || '') + '">' + escapeHtml(item.message || '') + '</span></td>' +
-                '<td style="padding:10px 16px;font-size:13px;color:#6b7280;white-space:nowrap;">' + contactInquiryDate(item.created_at) + '</td>' +
-                '<td style="padding:10px 16px;text-align:center;">' + contactInquiryStatusBadge(item.status) + '</td>' +
-                '<td style="padding:10px 16px;text-align:center;white-space:nowrap;">' +
-                    '<button type="button" onclick="openContactInquiryDetail(' + item.id + ')" style="background:none;border:1px solid #d1d5db;border-radius:4px;padding:4px 8px;cursor:pointer;margin-right:4px;color:#6b7280;font-size:12px;">Ver</button>' +
-                    '<button type="button" onclick="replyToContactInquiry(' + item.id + ')" style="background:none;border:1px solid #d1d5db;border-radius:4px;padding:4px 8px;cursor:pointer;color:#6b7280;font-size:12px;">Responder</button>' +
+                '<td style="padding:10px 12px;min-width:0;">'
+                + '<div style="font-size:13px;color:#1f2937;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(item.full_name || '—') + '</div>'
+                + '<div style="margin-top:2px;"><a href="mailto:' + escapeHtml(item.email || '') + '" style="font-size:12px;color:#D24C19;text-decoration:none;white-space:nowrap;">' + escapeHtml(item.email || '—') + '</a></div>'
+                + '<div style="font-size:12px;color:#6b7280;margin-top:2px;max-width:340px;"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escapeHtml(item.message || '') + '">' + escapeHtml(item.message || '') + '</span>' + (Number(item.replies_count) > 0 ? ' <span style="font-size:11px;color:#0c4a6e;font-weight:700;">💬 ' + Number(item.replies_count) + '</span>' : '') + '</div>'
+                + '</td>' +
+                '<td style="padding:10px 12px;white-space:nowrap;"><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">' + contactInquiryTypeBadge(item.inquiry_type) + contactInquiryPriorityBadge(item.priority) + '</div></td>' +
+                '<td style="padding:10px 12px;white-space:nowrap;"><div style="font-size:12px;color:#374151;" title="' + escapeHtml(contactInquiryDate(item.created_at)) + '">Fecha ' + contactInquiryShortDate(item.created_at) + '</div><div style="margin-top:4px;">' + contactInquiryStatusBadge(item.status) + '</div></td>' +
+                '<td style="padding:10px 12px;text-align:center;white-space:nowrap;position:relative;">' +
+                    '<button type="button" onclick="openContactInquiryDetail(' + item.id + ')" style="background:none;border:1px solid #d1d5db;border-radius:4px;padding:4px 8px;cursor:pointer;color:#6b7280;font-size:12px;">Ver</button>' +
                 '</td>';
             tbody.appendChild(tr);
         });
@@ -12628,6 +12791,21 @@
         renderContactInquiries();
     }
 
+    function setContactInquiryTypeFilter(type) {
+        contactInquiryTypeFilter = type;
+        renderContactInquiries();
+    }
+
+    function setContactInquiryRoleFilter(role) {
+        contactInquiryRoleFilter = role;
+        renderContactInquiries();
+    }
+
+    function setContactInquiryPriorityFilter(priority) {
+        contactInquiryPriorityFilter = priority;
+        renderContactInquiries();
+    }
+
     function openContactInquiryDetail(id) {
         var item = allContactInquiries.find(function(x) { return x.id === id; });
         if (!item) return;
@@ -12635,11 +12813,25 @@
         contactInquiryDetailId = id;
 
         document.getElementById('ci-detail-name').textContent = item.full_name || '—';
+        document.getElementById('ci-detail-role').textContent = contactInquiryRoleLabel(item.role) + (item.user_id ? ' · usuario #' + item.user_id : '');
         document.getElementById('ci-detail-email').textContent = item.email || '—';
         document.getElementById('ci-detail-email').href = 'mailto:' + (item.email || '');
         document.getElementById('ci-detail-type').textContent = contactInquiryTypeLabel(item.inquiry_type);
+        var prioEl = document.getElementById('ci-detail-priority');
+        prioEl.textContent = (item.priority === 'urgent' ? 'Urgente' : 'Normal');
+        prioEl.style.color = item.priority === 'urgent' ? '#b91c1c' : '#64748b';
         document.getElementById('ci-detail-date').textContent = contactInquiryDate(item.created_at);
         document.getElementById('ci-detail-message').textContent = item.message || '';
+
+        var extraBits = [];
+        if (item.related_source && item.related_id) {
+            extraBits.push('Pedido linkeado: #' + item.related_id + ' (' + (item.related_source === 'commerce' ? 'comercio' : 'servicio') + ')');
+        }
+        if (item.photo_url) {
+            extraBits.push('<a href="' + item.photo_url + '" target="_blank" rel="noopener" style="color:#D24C19;font-weight:600;">Ver foto adjunta</a>');
+        }
+        document.getElementById('ci-detail-extra').innerHTML = extraBits.join(' &middot; ');
+        document.getElementById('ci-detail-reply-body').value = '';
         document.getElementById('ci-detail-status').value = item.status || 'new';
 
         var msg = document.getElementById('ci-detail-msg');
@@ -12650,6 +12842,102 @@
         document.getElementById('ci-detail-reply').href = 'mailto:' + (item.email || '') + '?subject=' + subject;
 
         document.getElementById('ci-detail-overlay').style.display = 'flex';
+
+        // En Mis casos el autor responde en el hilo pero no cambia estados.
+        var adminControls = !ciIsMineMode();
+        var statusSel = document.getElementById('ci-detail-status');
+        var saveBtn = document.getElementById('ci-detail-save');
+        if (statusSel) statusSel.disabled = !adminControls;
+        if (saveBtn) saveBtn.style.display = adminControls ? '' : 'none';
+        var mailBtn = document.getElementById('ci-detail-reply');
+        if (mailBtn) mailBtn.style.display = adminControls ? '' : 'none';
+
+        loadContactInquiryThread(id);
+    }
+
+    function contactInquiryReplyHtml(reply) {
+        var author = (reply.author && reply.author.name) || 'Usuario';
+        var when = contactInquiryDate(reply.created_at);
+        var bg = reply.author && reply.author.is_admin ? '#fff7ed' : '#f8fafc';
+        var border = reply.author && reply.author.is_admin ? '#fed7aa' : '#e5e7eb';
+        return '<div style="background:' + bg + ';border:1px solid ' + border + ';border-radius:6px;padding:8px 10px;">'
+            + '<div style="font-size:11px;font-weight:700;color:#0c2a4d;">' + escapeHtml(author) + ' <span style="font-weight:400;color:#94a3b8;">· ' + escapeHtml(when) + '</span></div>'
+            + '<div style="font-size:13px;color:#374151;margin-top:2px;white-space:pre-wrap;word-break:break-word;">' + escapeHtml(reply.body || '') + '</div>'
+            + '</div>';
+    }
+
+    function renderContactInquiryThread(replies) {
+        var box = document.getElementById('ci-detail-thread');
+        if (!box) return;
+        if (!replies || !replies.length) {
+            box.innerHTML = '<p style="font-size:12px;color:#94a3b8;margin:0;">Todavía no hay respuestas en este caso.</p>';
+            return;
+        }
+        box.innerHTML = replies.map(contactInquiryReplyHtml).join('');
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function loadContactInquiryThread(id) {
+        renderContactInquiryThread([]);
+        fetch(ciApi('/' + Number(id) + '/replies'), {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+        })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (json) {
+            if (json && json.success) {
+                renderContactInquiryThread(json.data || []);
+            }
+        })
+        .catch(function () {});
+    }
+
+    function sendContactInquiryReply() {
+        if (!contactInquiryDetailId) return;
+        var input = document.getElementById('ci-detail-reply-body');
+        var btn = document.getElementById('ci-detail-send');
+        var msg = document.getElementById('ci-detail-msg');
+        var body = input ? input.value.trim() : '';
+        if (!body) {
+            msg.textContent = 'Escribí tu respuesta.';
+            msg.style.color = '#dc2626';
+            msg.style.display = 'block';
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Enviando...';
+        fetch(ciApi('/' + Number(contactInquiryDetailId) + '/replies'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: JSON.stringify({ body: body })
+        })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (json) {
+            btn.disabled = false;
+            btn.textContent = 'Responder';
+            if (json && json.success) {
+                if (input) input.value = '';
+                renderContactInquiryThread(json.data || []);
+                loadContactInquiries(true);
+                msg.textContent = 'Respuesta enviada.';
+                msg.style.color = '#047857';
+                msg.style.display = 'block';
+            } else {
+                msg.textContent = (json && json.message) || 'No se pudo enviar la respuesta.';
+                msg.style.color = '#dc2626';
+                msg.style.display = 'block';
+            }
+        })
+        .catch(function () {
+            btn.disabled = false;
+            btn.textContent = 'Responder';
+            msg.textContent = 'No se pudo conectar con el servidor.';
+            msg.style.color = '#dc2626';
+            msg.style.display = 'block';
+        });
     }
 
     function closeContactInquiryDetail() {

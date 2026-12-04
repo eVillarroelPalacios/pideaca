@@ -1,28 +1,46 @@
-# 4. Pantalla móvil: Consultas
+# 4. Pantalla móvil: Consultas y Soporte
 
-![Consultas en la app](img/movil-consultas.png)
+![Consultas y Soporte en la app](img/movil-consultas.png)
 
 ## Qué es
 
-La bandeja de consultas y sugerencias en la app (espejo de la ventana web
-del capítulo 2): lista filtrable por estado, detalle y cambio de estado.
+La ventana única de soporte en la app (espejo de la ventana web del
+capítulo 2). Misma pantalla para todos, configurada por rol:
+
+- **Admin → Bandeja**: todos los casos + filtro por rol + estadísticas.
+- **Resto → Mis casos**: solo los propios + **+ Nuevo caso**.
 
 ## Cómo se usa
 
-1. Los chips superiores filtran (Todas, Nuevas, En proceso, Resueltas).
-2. Cada tarjeta muestra nombre, estado, tipo, fecha, mensaje y correo;
-   tocarla abre el detalle (`/contact-inquiry/[id]`).
-3. El botón naranja **"Ver Visitas por País"** abre el modal de
-   estadísticas reales: KPIs, filtros Hoy/7d/Mensual, distribución por
+1. El encabezado muestra Bandeja o Mis casos con sus conteos (sin tabs:
+   el alcance es fijo).
+2. Combos de filtro por estado (Todas, Nuevas, En proceso, Resueltas,
+   Cerradas), categoría, prioridad y —solo Admin— rol.
+3. **+ Nuevo caso** (todos menos Admin): categoría, prioridad, pedido
+   linkeado opcional, mensaje y foto opcional de galería.
+4. Cada tarjeta muestra nombre, estado, tipo, fecha, mensaje, correo,
+   badge de Urgente, respuestas (💬) y rol; tocarla abre el detalle
+   (`/contact-inquiry/[id]`) con el hilo, caja de respuesta, foto y —
+   solo Admin— cambio de estado.
+5. Responder un caso resuelto/cerrado lo **reabre** a En proceso. Cada
+   respuesta del Admin llega con **push + badge** en el icono.
+6. El botón naranja **"Ver Visitas por País"** (solo Admin) abre el modal
+   de estadísticas reales: KPIs, filtros Hoy/7d/Mensual, distribución por
    país con totales y promedio diario, mapa y barras por día.
-4. **Actualizar** recarga manual; además la lista se sondea sola cada 8 s
+7. **Actualizar** recarga manual; además la lista se sondea sola cada 8 s
    mientras la pantalla está enfocada (solo repinta si algo cambió).
+8. Desde **Ayuda en línea** hay botón "Abrir un caso".
 
 ## Referencia técnica
 
-- Pantalla: `mobile/src/app/contact-inquiries.tsx` (Expo Router).
-- Datos reales: `api.contactInquiryVisitStats()`
+- Pantallas: `mobile/src/app/contact-inquiries.tsx`,
+  `mobile/src/app/contact-inquiry/[id].tsx` (Expo Router).
+- Etiquetas y alcances: `mobile/src/lib/contactInquiries.ts`.
+- Datos: `api.contactInquiries()`, `createContactInquiry()`,
+  `replyContactInquiry()` (`/api/mobile/v1/contact-inquiries`, Bearer;
+  la bandeja es solo Admin, el resto ve sus casos).
+- Estadísticas: `api.contactInquiryVisitStats()`
   (`GET /api/mobile/v1/contact-inquiries/visits-stats` con Bearer,
-  misma fuente que el modal web).
+  misma fuente que el modal web, solo Admin).
 - Sin librerías nativas nuevas: modal con `Modal` de React Native y mapa
   estilizado con vistas (para no exigir development build).

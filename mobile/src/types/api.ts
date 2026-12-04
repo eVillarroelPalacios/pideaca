@@ -763,9 +763,31 @@ export type NotificationResponse = {
   data: AppNotification;
 };
 
-export type ContactInquiryStatus = 'new' | 'in_progress' | 'resolved';
+export type ContactInquiryStatus = 'new' | 'in_progress' | 'resolved' | 'closed';
 
-export type ContactInquiryType = 'consulta' | 'sugerencia' | 'reclamo';
+export type ContactInquiryType =
+  | 'consulta'
+  | 'sugerencia'
+  | 'reclamo'
+  | 'pedido'
+  | 'pagos'
+  | 'cuenta'
+  | 'error_app'
+  | 'rubro'
+  | 'otro';
+
+export type ContactInquiryPriority = 'normal' | 'urgent';
+
+export type ContactInquiryReply = {
+  id: number;
+  body: string;
+  created_at: string | null;
+  author: {
+    id: number | null;
+    name: string | null;
+    is_admin: boolean;
+  };
+};
 
 export type ContactInquiry = {
   id: number;
@@ -775,6 +797,14 @@ export type ContactInquiry = {
   message: string;
   status: ContactInquiryStatus | string;
   created_at: string | null;
+  user_id?: number | null;
+  role?: string | null;
+  priority?: ContactInquiryPriority | string | null;
+  related_source?: 'service' | 'commerce' | string | null;
+  related_id?: number | null;
+  photo_url?: string | null;
+  replies_count?: number;
+  replies?: ContactInquiryReply[];
 };
 
 export type ContactInquiryCounts = {
@@ -782,12 +812,42 @@ export type ContactInquiryCounts = {
   new: number;
   in_progress: number;
   resolved: number;
+  closed: number;
+  mine: number;
 };
 
 export type ContactInquiriesParams = {
   status?: ContactInquiryStatus | 'all';
+  type?: ContactInquiryType | string;
+  role?: string;
+  priority?: ContactInquiryPriority | string;
+  mine?: boolean;
   per_page?: number;
   page?: number;
+};
+
+export type ContactInquiriesFilters = {
+  statuses: ContactInquiryStatus[];
+  types: string[];
+  priorities: string[];
+  roles: string[];
+  privileged: boolean;
+  my_role: string | null;
+};
+
+export type ContactInquiryStorePayload = {
+  inquiry_type: ContactInquiryType | string;
+  message: string;
+  priority?: ContactInquiryPriority;
+  related_source?: 'service' | 'commerce';
+  related_id?: number;
+  photo?: { uri: string; name: string; mimeType: string } | null;
+};
+
+export type ContactInquiryReplyPayload = {
+  success: boolean;
+  message: string;
+  contact_inquiry: ContactInquiry;
 };
 
 export type ContactInquiriesResponse = {
@@ -797,6 +857,11 @@ export type ContactInquiriesResponse = {
   counts: ContactInquiryCounts;
   filters: {
     statuses: ContactInquiryStatus[];
+    types?: string[];
+    priorities?: string[];
+    roles?: string[];
+    privileged?: boolean;
+    my_role?: string | null;
   };
 };
 

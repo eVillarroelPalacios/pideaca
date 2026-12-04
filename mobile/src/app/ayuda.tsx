@@ -82,6 +82,21 @@ export default function AyudaScreen() {
             <Text style={styles.faqA}>{item.a}</Text>
           </View>
         ))}
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>¿No lo resolviste?</Text>
+          <Text style={styles.step}>
+            Abrí un caso en Consultas y Soporte y te respondemos con seguimiento.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Abrir un caso en Consultas y Soporte"
+            onPress={() => router.push('/contact-inquiries')}
+            style={({ pressed }) => [styles.caseButton, pressed && styles.casePressed]}
+          >
+            <Text style={styles.caseButtonText}>Abrir un caso</Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -192,5 +207,20 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 13,
     lineHeight: 20,
+  },
+  caseButton: {
+    alignItems: 'center',
+    backgroundColor: colors.brand,
+    borderRadius: radius.md,
+    marginTop: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  casePressed: {
+    opacity: 0.85,
+  },
+  caseButtonText: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

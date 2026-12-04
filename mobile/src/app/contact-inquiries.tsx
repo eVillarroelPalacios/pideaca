@@ -2,26 +2,34 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
+  Image,
   Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, api } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import { ComboField } from '@/components/ComboField';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import {
   type CountryVisit,
   formatInquiryDate,
   INQUIRY_FILTERS,
+  INQUIRY_PRIORITY_OPTIONS,
   type InquiryFilter,
+  inquiryPriorityLabel,
+  inquiryRoleLabel,
   inquiryStatusLabel,
   inquiryStatusStyle,
+  INQUIRY_TYPE_OPTIONS,
   inquiryTypeLabel,
   inquiryTypeStyle,
   type TopVisit,
@@ -29,10 +37,13 @@ import {
   type VisitRangeKey,
 } from '@/lib/contactInquiries';
 import { HelpButton } from '@/components/HelpButton';
+import { type LocalPhoto, pickSingleImage } from '@/lib/media';
 import { colors, radius, spacing } from '@/theme';
 import type {
   ContactInquiry,
   ContactInquiryCounts,
+  ContactInquiryPriority,
+  ContactInquiryType,
   VisitStats,
 } from '@/types/api';
 
@@ -44,7 +55,14 @@ const EMPTY_COUNTS: ContactInquiryCounts = {
   new: 0,
   in_progress: 0,
   resolved: 0,
+  closed: 0,
+  mine: 0,
 };
+
+const RELATED_SOURCES: { value: 'service' | 'commerce'; label: string }[] = [
+  { value: 'service', label: 'Servicio (hogar)' },
+  { value: 'commerce', label: 'Pedido (comercio)' },
+];
 
 /** Posiciones fijas del mapa esquemático para los 4 países top. */
 type VisitMapSlot = {
@@ -62,9 +80,17 @@ const VISIT_MAP_SLOTS: VisitMapSlot[] = [
 ];
 
 export default function ContactInquiriesScreen() {
+  const { user } = useAuth();
+  // Solo el equipo Admin gestiona la bandeja y ve estadísticas; el resto
+  // ve únicamente sus propios casos.
+  const canManage = Boolean(user?.is_admin);
   const [items, setItems] = useState<ContactInquiry[]>([]);
   const [counts, setCounts] = useState<ContactInquiryCounts>(EMPTY_COUNTS);
   const [filter, setFilter] = useState<InquiryFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<ContactInquiryType | string | null>(null);
+  const [priorityFilter, setPriorityFilter] = useState<ContactInquiryPriority | string | null>(null);
+  const [roleFilter, setRoleFilter] = useState<string | null>(null);
+  const [roleOptions, setRoleOptions] = useState<{ value: string; label: string }[]>([]);
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -72,6 +98,15 @@ export default function ContactInquiriesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Nuevo caso (misma ventana, se configura sola por rol).
+  const [formOpen, setFormOpen] = useState(false);
+  const [formType, setFormType] = useState<ContactInquiryType>('consulta');
+  const [formPriority, setFormPriority] = useState<ContactInquiryPriority>('normal');
+  const [formMessage, setFormMessage] = useState('');
+  const [formRelatedSource, setFormRelatedSource] = useState<'service' | 'commerce' | null>(null);
+  const [formRelatedId, setFormRelatedId] = useState('');
+  const [formPhoto, setFormPhoto] = useState<LocalPhoto | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const [visitsVisible, setVisitsVisible] = useState(false);
   const [visitStats, setVisitStats] = useState<VisitStats | null>(null);
   const [visitRange, setVisitRange] = useState<VisitRangeKey>('d7');
@@ -143,6 +178,9 @@ export default function ContactInquiriesScreen() {
   const requestId = useRef(0);
   // Firma de la primera página: solo repinta el sondeo si algo cambió.
   const listSig = useRef<string | null>(null);
+  // Alcance fijo por rol: el admin siempre ve la bandeja, el resto
+  // siempre ve sus propios casos (sin tabs).
+  const showAll = canManage;
 
   const fetchPage = useCallback(
     async (nextPage: number, replace: boolean, silent = false) => {
@@ -151,6 +189,10 @@ export default function ContactInquiriesScreen() {
       try {
         const response = await api.contactInquiries({
           status: filter,
+          type: typeFilter ?? undefined,
+          priority: priorityFilter ?? undefined,
+          role: roleFilter ?? undefined,
+          mine: !showAll || undefined,
           per_page: PAGE_SIZE,
           page: nextPage,
         });
@@ -158,6 +200,9 @@ export default function ContactInquiriesScreen() {
         if (id !== requestId.current) {
           return;
         }
+
+        const roles = response.filters?.roles ?? [];
+        setRoleOptions(roles.map((value) => ({ value, label: inquiryRoleLabel(value) })));
 
         if (silent && replace && nextPage === 1) {
           const sig = response.data
@@ -202,7 +247,7 @@ export default function ContactInquiriesScreen() {
         );
       }
     },
-    [filter],
+    [filter, showAll, typeFilter, priorityFilter, roleFilter],
   );
 
   // Se recarga al entrar y cada vez que cambia el filtro.
@@ -260,6 +305,62 @@ export default function ContactInquiriesScreen() {
     }
   }
 
+  function resetForm() {
+    setFormType('consulta');
+    setFormPriority('normal');
+    setFormMessage('');
+    setFormRelatedSource(null);
+    setFormRelatedId('');
+    setFormPhoto(null);
+  }
+
+  async function handlePickPhoto() {
+    const picked = await pickSingleImage();
+
+    if (picked) {
+      setFormPhoto(picked);
+    }
+  }
+
+  async function handleSubmitCase() {
+    const message = formMessage.trim();
+
+    if (!message) {
+      setError('Escribí tu mensaje para crear el caso.');
+      return;
+    }
+
+    const relatedId = Number(formRelatedId);
+
+    if (formRelatedSource && (!Number.isInteger(relatedId) || relatedId <= 0)) {
+      setError('Indicá el número del pedido linkeado o quitá el tipo.');
+      return;
+    }
+
+    setFormSubmitting(true);
+    setError(null);
+
+    try {
+      await api.createContactInquiry({
+        inquiry_type: formType,
+        message,
+        priority: formPriority,
+        ...(formRelatedSource ? { related_source: formRelatedSource } : {}),
+        ...(formRelatedSource ? { related_id: relatedId } : {}),
+        ...(formPhoto ? { photo: formPhoto } : {}),
+      });
+      resetForm();
+      setFormOpen(false);
+      await fetchPage(1, true);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError ? caught.message : 'No pudimos crear el caso.',
+      );
+    } finally {
+      setFormSubmitting(false);
+    }
+  }
+
   if (loading && items.length === 0) {
     return <LoadingScreen message="Cargando consultas…" />;
   }
@@ -274,7 +375,7 @@ export default function ContactInquiriesScreen() {
         >
           <Text style={styles.backText}>‹ Atrás</Text>
         </Pressable>
-        <Text style={styles.title}>Consultas</Text>
+        <Text style={styles.title}>Consultas y Soporte</Text>
         <HelpButton screen="contact-inquiries" />
         <Pressable
           accessibilityRole="button"
@@ -286,20 +387,129 @@ export default function ContactInquiriesScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.visitsRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Ver visitas por país"
-          onPress={() => {
-            setVisitLoading(true);
-            setVisitError(null);
-            setVisitsVisible(true);
-          }}
-          style={({ pressed }) => [styles.visitsButton, pressed && styles.cardPressed]}
-        >
-          <Text style={styles.visitsButtonText}>🌐 Ver Visitas por País</Text>
-        </Pressable>
+      {canManage ? (
+        <View style={styles.visitsRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ver visitas por país"
+            onPress={() => {
+              setVisitLoading(true);
+              setVisitError(null);
+              setVisitsVisible(true);
+            }}
+            style={({ pressed }) => [styles.visitsButton, pressed && styles.cardPressed]}
+          >
+            <Text style={styles.visitsButtonText}>🌐 Ver Visitas por País</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View style={styles.scopeRow}>
+        {showAll ? (
+          <Text style={styles.scopeTitle}>
+            Bandeja{counts.all > 0 ? ` (${counts.all})` : ''}
+          </Text>
+        ) : (
+          <Text style={styles.scopeTitle}>
+            Mis casos{counts.mine > 0 ? ` (${counts.mine})` : ''}
+          </Text>
+        )}
+        {user?.is_admin ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={formOpen ? 'Cerrar nuevo caso' : 'Abrir un caso'}
+            onPress={() => setFormOpen((open) => !open)}
+            style={[styles.newCaseButton, formOpen && styles.newCaseButtonActive]}
+          >
+            <Text style={[styles.newCaseText, formOpen && styles.newCaseTextActive]}>
+              {formOpen ? '✕ Cerrar' : '+ Nuevo caso'}
+            </Text>
+          </Pressable>
+        )}
       </View>
+
+      {formOpen && !user?.is_admin ? (
+        <View style={styles.formCard}>
+          <Text style={styles.formTitle}>Abrir un caso</Text>
+          <ComboField<ContactInquiryType>
+            label="Categoría"
+            value={formType}
+            options={INQUIRY_TYPE_OPTIONS}
+            onChange={(next) => setFormType(next)}
+            title="Elegir categoría"
+          />
+          <ComboField<ContactInquiryPriority>
+            label="Prioridad"
+            value={formPriority}
+            options={INQUIRY_PRIORITY_OPTIONS}
+            onChange={(next) => setFormPriority(next)}
+            title="Elegir prioridad"
+          />
+          <ComboField<'service' | 'commerce'>
+            label="Pedido linkeado (opcional)"
+            value={formRelatedSource}
+            options={RELATED_SOURCES}
+            onChange={(next) => setFormRelatedSource(next)}
+            allowEmpty
+            emptyLabel="Sin pedido linkeado"
+            onClear={() => {
+              setFormRelatedSource(null);
+              setFormRelatedId('');
+            }}
+            title="Linkear pedido"
+          />
+          {formRelatedSource ? (
+            <TextInput
+              accessibilityLabel="Número del pedido"
+              value={formRelatedId}
+              onChangeText={setFormRelatedId}
+              placeholder="Número del pedido"
+              placeholderTextColor={colors.muted}
+              keyboardType="numeric"
+              style={styles.textInput}
+            />
+          ) : null}
+          <TextInput
+            accessibilityLabel="Mensaje del caso"
+            value={formMessage}
+            onChangeText={setFormMessage}
+            placeholder="Contanos qué pasó…"
+            placeholderTextColor={colors.muted}
+            multiline
+            numberOfLines={4}
+            textAlignVertical="top"
+            style={[styles.textInput, styles.messageInput]}
+          />
+          {formPhoto ? (
+            <View style={styles.photoRow}>
+              <Image source={{ uri: formPhoto.uri }} style={styles.photoThumb} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Quitar foto"
+                onPress={() => setFormPhoto(null)}
+                style={styles.photoRemove}
+              >
+                <Text style={styles.photoRemoveText}>Quitar</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Adjuntar foto"
+              onPress={() => void handlePickPhoto()}
+              style={styles.photoButton}
+            >
+              <Text style={styles.photoButtonText}>📎 Adjuntar foto (opcional)</Text>
+            </Pressable>
+          )}
+          <PrimaryButton
+            title="Enviar caso"
+            onPress={() => void handleSubmitCase()}
+            loading={formSubmitting}
+            disabled={formSubmitting}
+          />
+        </View>
+      ) : null}
 
       <View style={styles.filterComboWrap}>
         <ComboField<InquiryFilter>
@@ -313,6 +523,53 @@ export default function ContactInquiriesScreen() {
           title="Filtrar por estado"
         />
       </View>
+
+      <View style={styles.filterComboWrap}>
+        <ComboField<string>
+          label="Categoría"
+          value={typeFilter}
+          options={INQUIRY_TYPE_OPTIONS.map((option) => ({
+            value: option.value as string,
+            label: option.label,
+          }))}
+          onChange={(next) => setTypeFilter(next)}
+          allowEmpty
+          emptyLabel="Todas las categorías"
+          onClear={() => setTypeFilter(null)}
+          title="Filtrar por categoría"
+        />
+      </View>
+
+      <View style={styles.filterComboWrap}>
+        <ComboField<string>
+          label="Prioridad"
+          value={priorityFilter}
+          options={INQUIRY_PRIORITY_OPTIONS.map((option) => ({
+            value: option.value as string,
+            label: option.label,
+          }))}
+          onChange={(next) => setPriorityFilter(next)}
+          allowEmpty
+          emptyLabel="Todas las prioridades"
+          onClear={() => setPriorityFilter(null)}
+          title="Filtrar por prioridad"
+        />
+      </View>
+
+      {showAll ? (
+        <View style={styles.filterComboWrap}>
+          <ComboField<string>
+            label="Rol"
+            value={roleFilter}
+            options={roleOptions}
+            onChange={(next) => setRoleFilter(next)}
+            allowEmpty
+            emptyLabel="Todos los roles"
+            onClear={() => setRoleFilter(null)}
+            title="Filtrar por rol"
+          />
+        </View>
+      ) : null}
 
       <View style={styles.listContainer}>
         <ErrorBanner message={error} />
@@ -388,6 +645,11 @@ export default function ContactInquiriesScreen() {
                       {inquiryTypeLabel(item.inquiry_type)}
                     </Text>
                   </View>
+                  {(item.priority ?? 'normal') === 'urgent' ? (
+                    <View style={[styles.badge, styles.urgentBadge]}>
+                      <Text style={[styles.badgeText, styles.urgentText]}>Urgente</Text>
+                    </View>
+                  ) : null}
                   <Text style={styles.cardDate}>{formatInquiryDate(item.created_at)}</Text>
                 </View>
 
@@ -396,6 +658,11 @@ export default function ContactInquiriesScreen() {
                 </Text>
                 <Text style={styles.cardEmail} numberOfLines={1}>
                   {item.email}
+                  {(item.replies_count ?? 0) > 0 ? ` · 💬 ${item.replies_count}` : ''}
+                  {item.role ? ` · ${inquiryRoleLabel(item.role)}` : ''}
+                  {item.priority && item.priority !== 'normal'
+                    ? ` · ${inquiryPriorityLabel(item.priority)}`
+                    : ''}
                 </Text>
               </Pressable>
             );
@@ -618,6 +885,109 @@ const styles = StyleSheet.create({
   filterComboWrap: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
+  },
+  scopeRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  scopeTitle: {
+    color: colors.text,
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  newCaseButton: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.success,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    marginLeft: 'auto',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  newCaseButtonActive: {
+    backgroundColor: colors.surface,
+  },
+  newCaseText: {
+    color: colors.success,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  newCaseTextActive: {
+    color: colors.muted,
+  },
+  formCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.brand,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    marginBottom: spacing.md,
+    marginHorizontal: spacing.lg,
+    padding: spacing.lg,
+  },
+  formTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: spacing.sm,
+  },
+  textInput: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    color: colors.text,
+    fontSize: 14,
+    marginBottom: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  messageInput: {
+    minHeight: 90,
+  },
+  photoButton: {
+    alignItems: 'center',
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    marginBottom: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  photoButtonText: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  photoRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  photoThumb: {
+    borderRadius: radius.md,
+    height: 72,
+    width: 72,
+  },
+  photoRemove: {
+    padding: spacing.sm,
+  },
+  photoRemoveText: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  urgentBadge: {
+    backgroundColor: '#fee2e2',
+    borderColor: '#fecaca',
+  },
+  urgentText: {
+    color: '#b91c1c',
   },
   filterChip: {
     backgroundColor: colors.surface,
