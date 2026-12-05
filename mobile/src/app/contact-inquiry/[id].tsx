@@ -51,7 +51,10 @@ export default function ContactInquiryDetailScreen() {
   const [sending, setSending] = useState(false);
   const [acting, setActing] = useState(false);
 
-  const isPrivileged = Boolean(user?.is_admin);
+  const isPrincipal = Boolean(user?.is_admin_principal ?? user?.is_admin);
+  const isAssistant = Boolean(user?.is_support_assistant);
+  // Bandeja (admin total o asistente asignado): responde y cambia estados.
+  const isPrivileged = isPrincipal || isAssistant;
 
   const load = useCallback(
     async (silent = false) => {
@@ -220,6 +223,7 @@ export default function ContactInquiryDetailScreen() {
                 {inquiry.related_source && inquiry.related_id
                   ? ` · Pedido #${inquiry.related_id}`
                   : ''}
+                {isPrivileged ? ` · Atiende: ${inquiry.assignee?.name ?? 'Sin asignar'}` : ''}
               </Text>
               <Text style={styles.cardMessage}>{inquiry.message}</Text>
               {inquiry.photo_url ? (
@@ -269,18 +273,20 @@ export default function ContactInquiryDetailScreen() {
               loading={sending}
               disabled={sending}
             />
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="Responder por correo"
-              onPress={() => {
-                void Linking.openURL(
-                  replyMailto(inquiry.email, inquiry.inquiry_type),
-                ).catch(() => undefined);
-              }}
-              style={styles.mailLink}
-            >
-              <Text style={styles.mailLinkText}>Responder por correo</Text>
-            </Pressable>
+            {isPrivileged ? (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Responder por correo"
+                onPress={() => {
+                  void Linking.openURL(
+                    replyMailto(inquiry.email, inquiry.inquiry_type),
+                  ).catch(() => undefined);
+                }}
+                style={styles.mailLink}
+              >
+                <Text style={styles.mailLinkText}>Responder por correo</Text>
+              </Pressable>
+            ) : null}
 
             {isPrivileged ? (
               <View style={styles.adminBox}>

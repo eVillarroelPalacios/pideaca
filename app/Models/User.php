@@ -26,6 +26,7 @@ class User extends Authenticatable
         'password',
         'user_status_id',
         'type_user_id',
+        'assigned_assistant_id',
         'email_verified_at',
         'vehicle_type',
         'vehicle_plate',
@@ -132,6 +133,23 @@ class User extends Authenticatable
         return $this->belongsToMany(Page::class, 'page_user', 'user_id', 'page_id');
     }
 
+    /**
+     * Asistente (usuario secundario) responsable de este usuario en
+     * Consultas y Soporte. Null = sin asignar (lo atiende el Admin).
+     */
+    public function assignedAssistant()
+    {
+        return $this->belongsTo(User::class, 'assigned_assistant_id');
+    }
+
+    /**
+     * Usuarios que este asistente tiene a cargo.
+     */
+    public function assistedUsers()
+    {
+        return $this->hasMany(User::class, 'assigned_assistant_id');
+    }
+
     public function typeAssignedPages()
     {
         return $this->typeUser
@@ -183,6 +201,47 @@ class User extends Authenticatable
         $rol = strtolower(trim((string) ($this->role ?? '')));
 
         return str_contains($tipo, 'admin') || str_contains($rol, 'admin');
+    }
+
+    /**
+     * Admin principal de su cuenta: admin Y titular (el de menor id con
+     * su email). Los secundarios con tipo Admin NO entran acá: en
+     * Consultas y Soporte se los trata como asistentes (solo asignados).
+     */
+    public function isAdminPrincipal(): bool
+    {
+        return $this->isAdmin() && $this->isAccountPrincipal();
+    }
+
+    /**
+     * Asistente de soporte: secundario (no titular) bajo una cuenta cuyo
+     * principal es Admin, con la página Consultas y Soporte. Solo ellos
+     * (y el admin principal) ven la bandeja; un prestador/cliente con
+     * cuenta propia, aunque tenga la página, ve Mis casos.
+     */
+    public function isSupportAssistant(): bool
+    {
+        if ($this->isAdminPrincipal() || $this->isAccountPrincipal()) {
+            return false;
+        }
+
+        if (! $this->hasPageUrl('consultas-sugerencias')) {
+            return false;
+        }
+
+        $email = strtolower(trim((string) $this->email));
+        if ($email === '') {
+            return false;
+        }
+
+        $principalId = static::whereRaw('LOWER(email) = ?', [$email])->min('id');
+        if ($principalId === null || (int) $principalId === (int) $this->id) {
+            return false;
+        }
+
+        $principal = static::find($principalId);
+
+        return $principal !== null && $principal->isAdmin();
     }
 
     /**

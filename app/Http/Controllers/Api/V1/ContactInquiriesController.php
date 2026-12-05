@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ContactInquiry;
 use App\Models\ContactInquiryReply;
 use App\Models\UserNotification;
+use App\Models\VisitorAssistantAssignment;
 use App\Services\PushNotifier;
 use App\Support\SiteVisitStats;
 use Illuminate\Http\JsonResponse;
@@ -32,8 +33,11 @@ class ContactInquiriesController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        // Solo el equipo Admin gestiona la bandeja; el resto ve sus casos.
-        $privileged = $user && $user->isAdmin();
+        // Espejo web: solo el admin principal ve la bandeja total; el
+        // asistente ve sus asignados (actuales y futuros + visitantes
+        // mapeados); el resto ve solo sus casos.
+        $privileged = $user && $user->isAdminPrincipal();
+        $isAssistant = $user && $user->isSupportAssistant();
 
         if (! $user) {
             return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
@@ -56,7 +60,17 @@ class ContactInquiriesController extends Controller
 
         $base = ContactInquiry::query();
 
-        if (! $privileged) {
+        if ($privileged) {
+            // Bandeja total.
+        } elseif ($isAssistant) {
+            $emails = VisitorAssistantAssignment::where('assistant_id', $user->id)->pluck('email')->all();
+            $base->where(function ($q) use ($user, $emails) {
+                $q->whereHas('user', fn ($u) => $u->where('assigned_assistant_id', $user->id));
+                if ($emails !== []) {
+                    $q->orWhere(fn ($w) => $w->whereNull('user_id')->whereIn('email', $emails));
+                }
+            });
+        } else {
             $base->where('user_id', $user->id);
         }
 
@@ -71,11 +85,14 @@ class ContactInquiriesController extends Controller
             ->when(in_array($type, ContactInquiry::TYPES, true), fn ($query) => $query->where('inquiry_type', $type))
             ->when($privileged && in_array($role, ContactInquiry::ROLES, true), fn ($query) => $query->where('role', $role))
             ->when(in_array($priority, ContactInquiry::PRIORITIES, true), fn ($query) => $query->where('priority', $priority))
+            ->with(['user:id,assigned_assistant_id', 'user.assignedAssistant:id,name'])
             ->withCount('replies')
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
         $inquiries = $filtered->paginate((int) ($data['per_page'] ?? 20));
+
+        $this->attachVisitorAssistants($inquiries->items());
 
         $grouped = (clone $base)
             ->selectRaw('status, count(*) as total')
@@ -108,6 +125,7 @@ class ContactInquiriesController extends Controller
                 'priorities' => ContactInquiry::PRIORITIES,
                 'roles' => ContactInquiry::ROLES,
                 'privileged' => (bool) $privileged,
+                'is_assistant' => (bool) $isAssistant,
                 'my_role' => ContactInquiry::roleFor($user),
             ],
         ]);
@@ -225,11 +243,12 @@ class ContactInquiriesController extends Controller
             $contactInquiry->update(['status' => 'in_progress']);
         }
 
-        $isAdmin = (bool) $user->isAdmin();
+        $isAdmin = (bool) $user->isAdminPrincipal();
+        $isAssignee = $this->isCaseAssignee($contactInquiry, $user);
         $ownerId = $contactInquiry->user_id !== null ? (int) $contactInquiry->user_id : null;
 
         try {
-            if ($isAdmin && $ownerId !== null && $ownerId !== (int) $user->id) {
+            if (($isAdmin || $isAssignee) && $ownerId !== null && $ownerId !== (int) $user->id) {
                 app(PushNotifier::class)->notify(
                     $contactInquiry->user,
                     UserNotification::TYPE_SUPPORT_REPLY,
@@ -240,7 +259,7 @@ class ContactInquiriesController extends Controller
             }
 
             // Visitante (sin cuenta): la única vía es su correo.
-            if ($isAdmin && $ownerId === null && $contactInquiry->email) {
+            if (($isAdmin || $isAssignee) && $ownerId === null && $contactInquiry->email) {
                 \Illuminate\Support\Facades\Mail::to($contactInquiry->email)->send(
                     new \App\Mail\ContactInquiryReplyMail(
                         (string) $contactInquiry->full_name,
@@ -277,13 +296,18 @@ class ContactInquiriesController extends Controller
     }
 
     /**
-     * Cambia el estado del caso (solo bandeja). Avisa al autor al
-     * resolver o cerrar.
+     * Cambia el estado del caso (bandeja). Avisa al autor al
+     * resolver o cerrar. Admin principal o asistente asignado.
      */
     public function updateStatus(Request $request, ContactInquiry $contactInquiry): JsonResponse
     {
-        if ($error = $this->denyUnlessAllowed($request)) {
-            return $error;
+        $user = $request->user();
+        $allowed = $user && ($user->isAdminPrincipal() || $this->isCaseAssignee($contactInquiry, $user));
+        if (! $allowed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Esta operación es solo para el equipo Admin.',
+            ], 403);
         }
 
         $data = $request->validate([
@@ -317,8 +341,8 @@ class ContactInquiriesController extends Controller
     }
 
     /**
-     * Bandeja (con la página) o caso propio. Sin página ya no es 403:
-     * cada usuario autenticado ve sus casos.
+     * Bandeja (admin principal), casos de sus asignados (asistente:
+     * usuarios + visitantes mapeados por email) o casos propios.
      */
     private function denyUnlessOwned(Request $request, ContactInquiry $contactInquiry, bool $forWrite = false): ?JsonResponse
     {
@@ -328,7 +352,11 @@ class ContactInquiriesController extends Controller
             return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
         }
 
-        if ($user->isAdmin()) {
+        if ($user->isAdminPrincipal()) {
+            return null;
+        }
+
+        if ($this->isCaseAssignee($contactInquiry, $user)) {
             return null;
         }
 
@@ -343,11 +371,62 @@ class ContactInquiriesController extends Controller
     }
 
     /**
-     * Solo el equipo Admin resuelve y ve estadísticas.
+     * ¿Es este usuario el asistente a cargo del caso? Por usuario
+     * asignado o, si es visitante, por email mapeado.
+     */
+    private function isCaseAssignee(ContactInquiry $contactInquiry, $user): bool
+    {
+        if ($contactInquiry->user_id !== null) {
+            return (int) ($contactInquiry->user?->assigned_assistant_id ?? 0) === (int) $user->id;
+        }
+
+        $email = strtolower(trim((string) $contactInquiry->email));
+        if ($email === '') {
+            return false;
+        }
+
+        return VisitorAssistantAssignment::where('assistant_id', $user->id)->where('email', $email)->exists();
+    }
+
+    /**
+     * Agrega `visitor_assistant` ({id, name} o null) a los visitantes.
+     *
+     * @param array<int, ContactInquiry> $items
+     */
+    private function attachVisitorAssistants(array $items): void
+    {
+        $emails = [];
+        foreach ($items as $inquiry) {
+            if ($inquiry->user_id === null && trim((string) $inquiry->email) !== '') {
+                $emails[strtolower(trim((string) $inquiry->email))] = true;
+            }
+        }
+
+        $maps = $emails === []
+            ? collect()
+            : VisitorAssistantAssignment::with('assistant:id,name')
+                ->whereIn('email', array_keys($emails))
+                ->get()
+                ->keyBy(fn (VisitorAssistantAssignment $m) => strtolower($m->email));
+
+        foreach ($items as $inquiry) {
+            if ($inquiry->user_id !== null) {
+                continue;
+            }
+            $map = $maps[strtolower(trim((string) $inquiry->email))] ?? null;
+            $inquiry->setAttribute(
+                'visitor_assistant',
+                $map && $map->assistant ? ['id' => $map->assistant->id, 'name' => $map->assistant->name] : null
+            );
+        }
+    }
+
+    /**
+     * Solo el admin principal resuelve y ve estadísticas.
      */
     private function denyUnlessAllowed(Request $request): ?JsonResponse
     {
-        if ($request->user()?->isAdmin()) {
+        if ($request->user()?->isAdminPrincipal()) {
             return null;
         }
 
@@ -367,6 +446,21 @@ class ContactInquiriesController extends Controller
             $inquiry->loadMissing(['replies.user:id,name', 'user:id,name']);
         }
 
+        $inquiry->loadMissing(['user.assignedAssistant:id,name']);
+
+        $assignee = null;
+        if ($inquiry->user && $inquiry->user->assignedAssistant) {
+            $assignee = ['id' => $inquiry->user->assignedAssistant->id, 'name' => $inquiry->user->assignedAssistant->name];
+        } elseif ($inquiry->user_id === null) {
+            if (array_key_exists('visitor_assistant', $inquiry->getAttributes())) {
+                $assignee = $inquiry->getAttribute('visitor_assistant');
+            } else {
+                $email = strtolower(trim((string) $inquiry->email));
+                $map = $email === '' ? null : VisitorAssistantAssignment::with('assistant:id,name')->where('email', $email)->first();
+                $assignee = $map && $map->assistant ? ['id' => $map->assistant->id, 'name' => $map->assistant->name] : null;
+            }
+        }
+
         $data = [
             'id' => $inquiry->id,
             'full_name' => $inquiry->full_name,
@@ -376,6 +470,7 @@ class ContactInquiriesController extends Controller
             'status' => $inquiry->status,
             'user_id' => $inquiry->user_id,
             'role' => $inquiry->role,
+            'assignee' => $assignee,
             'priority' => $inquiry->priority ?? 'normal',
             'related_source' => $inquiry->related_source,
             'related_id' => $inquiry->related_id,

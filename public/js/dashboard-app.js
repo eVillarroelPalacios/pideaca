@@ -12478,6 +12478,9 @@
     var contactInquiryTypeFilter = 'all';
     var contactInquiryRoleFilter = 'all';
     var contactInquiryPriorityFilter = 'all';
+    var contactInquiryAssigneeFilter = 'all';
+    var contactInquiryAssignees = [];
+    var contactInquiryExpandedUser = null;
     var contactInquiryScope = 'all';
     var contactInquiryDetailId = null;
 
@@ -12513,14 +12516,19 @@
         if (sub) {
             sub.textContent = mine
                 ? 'Mis casos: creá, seguí y respondé tus consultas con el equipo Admin'
-                : 'Mensajes enviados desde el formulario de contacto del sitio';
+                : (ciIsAdmin()
+                    ? 'Usuarios y sus casos: asigná cada usuario a un asistente'
+                    : 'Usuarios a tu cargo: gestioná sus casos');
+        }
+        if (!mine && ciIsAdmin()) {
+            loadContactInquiryAssignees();
         }
         var roleWrap = document.getElementById('ci-role-filter-wrap');
         if (roleWrap) roleWrap.style.display = mine ? 'none' : '';
-        // Solo el admin no crea casos: el resto sí, esté o no en bandeja.
+        // Solo en Mis casos se crean casos: en bandeja nadie (ni Admin ni asistentes).
         var newToggle = document.getElementById('ci-new-toggle');
         var newForm = document.getElementById('ci-new-form');
-        var canCreate = !ciIsAdmin();
+        var canCreate = ciIsMineMode();
         if (newToggle) newToggle.style.display = canCreate ? '' : 'none';
         if (newForm && !canCreate) newForm.style.display = 'none';
     }
@@ -12628,8 +12636,8 @@
                 rows = rows.filter(function (x) { return Number(x.user_id) === myId; });
             }
             if (silent) {
-                // Solo repinta si la ventana visible realmente cambio (ids + estados + updated_at).
-                var sig = rows.map(function (x) { return x.id + ':' + x.status + ':' + (x.updated_at || x.created_at || ''); }).join('|');
+                // Solo repinta si la ventana visible realmente cambio (ids + estados + asignado + updated_at).
+                var sig = rows.map(function (x) { return x.id + ':' + x.status + ':' + ciItemAssigneeId(x) + ':' + (x.updated_at || x.created_at || ''); }).join('|');
                 if (sig === loadContactInquiries._sig) return;
                 loadContactInquiries._sig = sig;
                 // No pisar el detalle abierto mientras se edita.
@@ -12639,7 +12647,7 @@
                     return;
                 }
             } else {
-                loadContactInquiries._sig = rows.map(function (x) { return x.id + ':' + x.status + ':' + (x.updated_at || x.created_at || ''); }).join('|');
+                loadContactInquiries._sig = rows.map(function (x) { return x.id + ':' + x.status + ':' + ciItemAssigneeId(x) + ':' + (x.updated_at || x.created_at || ''); }).join('|');
             }
             allContactInquiries = rows;
             renderContactInquiries();
@@ -12759,7 +12767,17 @@
             return true;
         });
 
-        if (items.length === 0) {
+        var groups = ciGroupInquiryUsers(items);
+
+        if (ciIsAdmin() && contactInquiryAssigneeFilter !== 'all') {
+            groups = groups.filter(function (g) {
+                if (g.isGuest) return contactInquiryAssigneeFilter === 'unassigned';
+                if (contactInquiryAssigneeFilter === 'unassigned') return !g.assistantId;
+                return String(g.assistantId || '') === contactInquiryAssigneeFilter;
+            });
+        }
+
+        if (groups.length === 0) {
             empty.style.display = 'block';
             tableWrap.style.display = 'none';
             return;
@@ -12768,22 +12786,533 @@
         empty.style.display = 'none';
         tableWrap.style.display = 'block';
 
-        items.forEach(function(item) {
+        var admin = ciIsAdmin();
+        var colspan = admin ? 4 : 3;
+
+        groups.forEach(function (g) {
             var tr = document.createElement('tr');
             tr.style.borderBottom = '1px solid #f3f4f6';
-            tr.innerHTML =
-                '<td style="padding:10px 12px;min-width:0;">'
-                + '<div style="font-size:13px;color:#1f2937;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(item.full_name || '—') + '</div>'
-                + '<div style="margin-top:2px;"><a href="mailto:' + escapeHtml(item.email || '') + '" style="font-size:12px;color:#D24C19;text-decoration:none;white-space:nowrap;">' + escapeHtml(item.email || '—') + '</a></div>'
-                + '<div style="font-size:12px;color:#6b7280;margin-top:2px;max-width:340px;"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escapeHtml(item.message || '') + '">' + escapeHtml(item.message || '') + '</span>' + (Number(item.replies_count) > 0 ? ' <span style="font-size:11px;color:#0c4a6e;font-weight:700;">💬 ' + Number(item.replies_count) + '</span>' : '') + '</div>'
-                + '</td>' +
-                '<td style="padding:10px 12px;white-space:nowrap;"><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">' + contactInquiryTypeBadge(item.inquiry_type) + contactInquiryPriorityBadge(item.priority) + '</div></td>' +
-                '<td style="padding:10px 12px;white-space:nowrap;"><div style="font-size:12px;color:#374151;" title="' + escapeHtml(contactInquiryDate(item.created_at)) + '">Fecha ' + contactInquiryShortDate(item.created_at) + '</div><div style="margin-top:4px;">' + contactInquiryStatusBadge(item.status) + '</div></td>' +
-                '<td style="padding:10px 12px;text-align:center;white-space:nowrap;position:relative;">' +
-                    '<button type="button" onclick="openContactInquiryDetail(' + item.id + ')" style="background:none;border:1px solid #d1d5db;border-radius:4px;padding:4px 8px;cursor:pointer;color:#6b7280;font-size:12px;">Ver</button>' +
-                '</td>';
+            var activeCount = 0;
+            g.cases.forEach(function (c) { if (c.status === 'new' || c.status === 'in_progress') activeCount++; });
+            var subtitle = contactInquiryRoleLabel(g.role) + ' · ' + g.cases.length + (g.cases.length === 1 ? ' caso' : ' casos') + ' (' + activeCount + ' activos)';
+
+            var html = '<td style="padding:10px 12px;min-width:0;">'
+                + '<div style="font-size:13px;color:#1f2937;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(g.name) + '</div>'
+                + '<div style="margin-top:2px;"><a href="mailto:' + escapeHtml(g.email || '') + '" style="font-size:12px;color:#D24C19;text-decoration:none;white-space:nowrap;">' + escapeHtml(g.email || '—') + '</a></div>'
+                + '<div style="font-size:12px;color:#6b7280;margin-top:2px;white-space:nowrap;">' + escapeHtml(subtitle) + '</div>'
+                + '</td>'
+                + '<td style="padding:10px 12px;white-space:nowrap;"><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">' + contactInquiryRoleBadge(g.role) + contactInquiryUserStatusBadge(g.statusLabel) + '</div></td>';
+            if (admin) {
+                html += '<td style="padding:10px 12px;white-space:nowrap;">' + ciAssigneeBadgeHtml(g.isGuest ? null : g.assistantName) + '</td>';
+            }
+            html += '<td style="padding:10px 12px;text-align:center;white-space:nowrap;">'
+                + '<button type="button" onclick="toggleContactInquiryUserCases(\'' + g.key + '\')" style="background:none;border:1px solid #d1d5db;border-radius:4px;padding:4px 8px;cursor:pointer;color:#6b7280;font-size:12px;">Ver casos</button>'
+                + '</td>';
+            tr.innerHTML = html;
+            tbody.appendChild(tr);
+
+            if (contactInquiryExpandedUser === g.key) {
+                var sub = document.createElement('tr');
+                sub.style.background = '#f8fafc';
+                sub.style.borderBottom = '1px solid #e5e7eb';
+                var lines = '';
+                g.cases.forEach(function (c) {
+                    lines += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eef2f7;">'
+                        + contactInquiryTypeBadge(c.inquiry_type)
+                        + contactInquiryStatusBadge(c.status)
+                        + '<span style="font-size:12px;color:#374151;" title="' + escapeHtml(contactInquiryDate(c.created_at)) + '">Fecha ' + contactInquiryShortDate(c.created_at) + '</span>'
+                        + '<span style="font-size:12px;color:#6b7280;flex:1 1 160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escapeHtml(c.message || '') + '">' + escapeHtml(c.message || '') + '</span>'
+                        + (Number(c.replies_count) > 0 ? '<span style="font-size:11px;color:#0c4a6e;font-weight:700;">💬 ' + Number(c.replies_count) + '</span>' : '')
+                        + '<button type="button" onclick="openContactInquiryDetail(' + c.id + ')" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:3px 8px;cursor:pointer;color:#0c2a4d;font-size:12px;font-weight:600;">Ver</button>'
+                        + '</div>';
+                });
+                var subTd = document.createElement('td');
+                subTd.setAttribute('colspan', String(colspan));
+                subTd.style.padding = '8px 16px 12px 32px';
+                subTd.innerHTML = lines;
+                sub.appendChild(subTd);
+                tbody.appendChild(sub);
+            }
+        });
+    }
+
+    // Agrupa los casos por usuario (los visitantes se agrupan por email).
+    function ciGroupInquiryUsers(items) {
+        var map = {};
+        var order = [];
+        items.forEach(function (item) {
+            var key = item.user_id ? 'u' + item.user_id : 'g:' + (item.email || '');
+            if (!map[key]) {
+                map[key] = {
+                    key: key,
+                    isGuest: !item.user_id,
+                    userId: item.user_id || null,
+                    name: (item.user && item.user.name) || item.full_name || (item.user_id ? '—' : (item.email || '—')),
+                    email: (item.user && item.user.email) || item.email || '',
+                    role: item.role || 'visitante',
+                    statusLabel: (item.user && item.user.status && item.user.status.status) || null,
+                    assistantId: (item.user && item.user.assigned_assistant_id) || (item.visitor_assistant && item.visitor_assistant.id) || null,
+                    assistantName: (item.user && item.user.assigned_assistant && item.user.assigned_assistant.name) || (item.visitor_assistant && item.visitor_assistant.name) || null,
+                    cases: []
+                };
+                order.push(key);
+            }
+            map[key].cases.push(item);
+        });
+        return order.map(function (k) { return map[k]; });
+    }
+
+    function ciItemAssigneeId(item) {
+        return (item.user && item.user.assigned_assistant_id) || '';
+    }
+
+    function contactInquiryRoleBadge(role) {
+        return '<span style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap;">' + escapeHtml(contactInquiryRoleLabel(role)) + '</span>';
+    }
+
+    function contactInquiryUserStatusBadge(label) {
+        if (!label) return '<span style="font-size:11px;color:#94a3b8;">—</span>';
+        var active = String(label).toLowerCase() === 'activo';
+        var style = active
+            ? 'background:#d1fae5;color:#047857;border:1px solid #a7f3d0;'
+            : 'background:#f1f5f9;color:#64748b;border:1px solid #e5e7eb;';
+        return '<span style="' + style + 'border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap;">' + escapeHtml(label) + '</span>';
+    }
+
+    // Badge con el asistente (solo Admin, solo lectura: se asigna en el modal).
+    function ciAssigneeBadgeHtml(name) {
+        if (!name) return '<span style="font-size:12px;color:#94a3b8;">Sin asignar</span>';
+        return '<span style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap;">' + escapeHtml(name) + '</span>';
+    }
+
+    function toggleContactInquiryUserCases(key) {
+        contactInquiryExpandedUser = (contactInquiryExpandedUser === key) ? null : key;
+        renderContactInquiries();
+    }
+
+    // ---- Modal Asignar Clientes a Asistentes (solo Admin) ----
+    var ciAssignUsers = [];
+    var ciAssignVisitors = [];
+    var ciAssignModalView = 'users';
+    var ciAssignModalAssignee = '';
+    var ciAssignModalChecks = {};
+    var ciAssignModalTypeFilter = 'all';
+    var ciAssignModalStatusFilter = 'all';
+
+    function setAssignModalView(view) {
+        ciAssignModalView = (view === 'visitors') ? 'visitors' : 'users';
+        var btnU = document.getElementById('ci-assign-view-users');
+        var btnV = document.getElementById('ci-assign-view-visitors');
+        var active = 'padding:7px 14px;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#0c2a4d;border:1px solid #0c2a4d;color:#ffffff;';
+        var idle = 'padding:7px 14px;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#ffffff;border:1px solid #d1d5db;color:#374151;';
+        if (btnU) btnU.style.cssText = ciAssignModalView === 'users' ? active : idle;
+        if (btnV) btnV.style.cssText = ciAssignModalView === 'visitors' ? active : idle;
+        var headU = document.getElementById('ci-assign-head-users');
+        var headV = document.getElementById('ci-assign-head-visitors');
+        if (headU) headU.style.display = ciAssignModalView === 'users' ? '' : 'none';
+        if (headV) headV.style.display = ciAssignModalView === 'visitors' ? '' : 'none';
+        var filters = document.getElementById('ci-assign-filters');
+        if (filters) filters.style.display = ciAssignModalView === 'users' ? '' : 'none';
+        onAssignModalAssigneeChange(ciAssignModalAssignee);
+    }
+
+    function openAssignModal() {
+        var overlay = document.getElementById('ci-assign-overlay');
+        if (!overlay) return;
+        overlay.style.display = 'flex';
+        ciAssignModalAssignee = '';
+        ciAssignModalChecks = {};
+        ciAssignModalTypeFilter = 'all';
+        ciAssignModalStatusFilter = 'all';
+        setAssignModalView('users');
+        var sel = document.getElementById('ci-assign-assistant');
+        if (sel) sel.value = '';
+        var msg = document.getElementById('ci-assign-msg');
+        if (msg) msg.style.display = 'none';
+        loadAssignModalData();
+    }
+
+    function closeAssignModal() {
+        var overlay = document.getElementById('ci-assign-overlay');
+        if (overlay) overlay.style.display = 'none';
+    }
+
+    function loadAssignModalData() {
+        var loading = document.getElementById('ci-assign-loading');
+        var wrap = document.getElementById('ci-assign-table-wrap');
+        var empty = document.getElementById('ci-assign-empty');
+        if (loading) loading.style.display = 'block';
+        if (wrap) wrap.style.display = 'none';
+        if (empty) empty.style.display = 'none';
+
+        var assigneesP = fetch(window.APP_BASE + '/contact-inquiries-assignees', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+        }).then(function (r) { return r.json().catch(function () { return {}; }); });
+
+        var usersP = fetch(window.APP_BASE + '/contact-inquiries-users', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+        }).then(function (r) { return r.json().catch(function () { return {}; }); });
+
+        var visitorsP = fetch(window.APP_BASE + '/contact-inquiries-visitors', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+        }).then(function (r) { return r.json().catch(function () { return {}; }); });
+
+        Promise.all([assigneesP, usersP, visitorsP]).then(function (results) {
+            var aJson = results[0] || {};
+            var uJson = results[1] || {};
+            if (loading) loading.style.display = 'none';
+            if (aJson.success && Array.isArray(aJson.data)) {
+                contactInquiryAssignees = aJson.data;
+                var sel = document.getElementById('ci-assign-assistant');
+                if (sel) {
+                    sel.innerHTML = '<option value="">Elegir asistente...</option>';
+                    contactInquiryAssignees.forEach(function (a) {
+                        var opt = document.createElement('option');
+                        opt.value = String(a.id);
+                        opt.textContent = a.name + (a.email ? ' - ' + a.email : '');
+                        sel.appendChild(opt);
+                    });
+                    sel.value = ciAssignModalAssignee;
+                }
+                if (!contactInquiryAssignees.length) {
+                    ciAssignMsg('Todavía no hay asistentes: tus secundarios necesitan la página Consultas y Soporte (se otorga en Usuarios).', false);
+                }
+            }
+            if (uJson.success && Array.isArray(uJson.data)) {
+                ciAssignUsers = uJson.data;
+                buildAssignModalFilters();
+            } else {
+                ciAssignMsg('No se pudieron cargar los usuarios.', false);
+            }
+            var vJson = results[2] || {};
+            if (vJson.success && Array.isArray(vJson.data)) {
+                ciAssignVisitors = vJson.data;
+            }
+            renderAssignModalUsers();
+        }).catch(function () {
+            if (loading) loading.style.display = 'none';
+            ciAssignMsg('Error de conexión.', false);
+        });
+    }
+
+    function buildAssignModalFilters() {
+        var typeSel = document.getElementById('ci-assign-filter-type');
+        var statusSel = document.getElementById('ci-assign-filter-status');
+        var types = {};
+        var statuses = {};
+        ciAssignUsers.forEach(function (u) {
+            if (u.type) types[u.type] = true;
+            if (u.status) statuses[u.status] = true;
+        });
+        if (typeSel) {
+            typeSel.innerHTML = '<option value="all">Todos</option>';
+            Object.keys(types).sort().forEach(function (t) {
+                var opt = document.createElement('option');
+                opt.value = t;
+                opt.textContent = t;
+                typeSel.appendChild(opt);
+            });
+            typeSel.value = ciAssignModalTypeFilter;
+        }
+        if (statusSel) {
+            statusSel.innerHTML = '<option value="all">Todos</option>';
+            Object.keys(statuses).sort().forEach(function (s) {
+                var opt = document.createElement('option');
+                opt.value = s;
+                opt.textContent = s;
+                statusSel.appendChild(opt);
+            });
+            statusSel.value = ciAssignModalStatusFilter;
+        }
+    }
+
+    function onAssignModalAssigneeChange(value) {
+        ciAssignModalAssignee = value || '';
+        ciAssignModalChecks = {};
+        if (ciAssignModalAssignee) {
+            if (ciAssignModalView === 'visitors') {
+                ciAssignVisitors.forEach(function (v) {
+                    if (v.assistant && String(v.assistant.id) === String(ciAssignModalAssignee)) {
+                        ciAssignModalChecks['e:' + v.email] = true;
+                    }
+                });
+            } else {
+                ciAssignUsers.forEach(function (u) {
+                    if (u.assistant && String(u.assistant.id) === String(ciAssignModalAssignee)) {
+                        ciAssignModalChecks[u.id] = true;
+                    }
+                });
+            }
+        }
+        renderAssignModalUsers();
+    }
+
+    function ciAssignModalVisibleUsers() {
+        var typeSel = document.getElementById('ci-assign-filter-type');
+        var statusSel = document.getElementById('ci-assign-filter-status');
+        ciAssignModalTypeFilter = (typeSel && typeSel.value) || 'all';
+        ciAssignModalStatusFilter = (statusSel && statusSel.value) || 'all';
+        return ciAssignUsers.filter(function (u) {
+            if (ciAssignModalTypeFilter !== 'all' && String(u.type || '') !== ciAssignModalTypeFilter) return false;
+            if (ciAssignModalStatusFilter !== 'all' && String(u.status || '') !== ciAssignModalStatusFilter) return false;
+            return true;
+        });
+    }
+
+    function renderAssignModalUsers() {
+        var tbody = document.getElementById('ci-assign-tbody');
+        var wrap = document.getElementById('ci-assign-table-wrap');
+        var empty = document.getElementById('ci-assign-empty');
+        if (!tbody || !wrap) return;
+        if (!ciAssignModalAssignee) {
+            tbody.innerHTML = '';
+            wrap.style.display = 'none';
+            if (empty) {
+                empty.style.display = 'block';
+                empty.innerHTML = '<p style="font-size:13px;color:#6b7280;">Seleccioná un asistente para ver y gestionar sus usuarios.</p>';
+            }
+            var selectAllNone = document.getElementById('ci-assign-select-all');
+            if (selectAllNone) selectAllNone.checked = false;
+            var selectAllNoneV = document.getElementById('ci-assign-select-all-v');
+            if (selectAllNoneV) selectAllNoneV.checked = false;
+            return;
+        }
+        if (ciAssignModalView === 'visitors') {
+            renderAssignModalVisitors();
+            return;
+        }
+        var users = ciAssignModalVisibleUsers();
+        tbody.innerHTML = '';
+        users.forEach(function (u) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid #f3f4f6';
+            var locked = ciAssignRowLocked(u);
+            var checked = (!locked && ciAssignModalChecks[u.id]) ? ' checked' : '';
+            tr.innerHTML = '<td style="padding:8px 10px;text-align:center;">'
+                + (locked ? '' : '<input type="checkbox" onchange="toggleAssignModalUser(' + u.id + ', this.checked)"' + checked + ' style="cursor:pointer;width:15px;height:15px;accent-color:#D24C19;">')
+                + '</td>'
+                + '<td style="padding:8px 10px;"><div style="font-size:13px;color:#1f2937;font-weight:700;">' + escapeHtml(u.name) + '</div>'
+                + '<div style="font-size:12px;color:#6b7280;">' + escapeHtml(u.email || '') + '</div></td>'
+                + '<td style="padding:8px 10px;white-space:nowrap;">' + contactInquiryRoleBadge(ciAssignUserRole(u)) + '</td>'
+                + '<td style="padding:8px 10px;white-space:nowrap;">' + contactInquiryUserStatusBadge(u.status) + '</td>'
+                + '<td style="padding:8px 10px;white-space:nowrap;">' + ciAssigneeBadgeHtml(u.assistant ? u.assistant.name : null) + '</td>';
             tbody.appendChild(tr);
         });
+        var has = users.length > 0;
+        wrap.style.display = has ? 'block' : 'none';
+        if (empty) {
+            empty.style.display = has ? 'none' : 'block';
+            if (!has) empty.innerHTML = '<p style="font-size:13px;color:#6b7280;">No hay usuarios con esos filtros.</p>';
+        }
+        var selectAll = document.getElementById('ci-assign-select-all');
+        if (selectAll) {
+            var eligible = users.filter(function (u) { return !ciAssignRowLocked(u); });
+            selectAll.checked = eligible.length > 0 && eligible.every(function (u) { return ciAssignModalChecks[u.id]; });
+        }
+    }
+
+    function ciAssignUserRole(u) {
+        var t = String(u.type || '').toLowerCase();
+        if (t.indexOf('comerc') !== -1) return 'comercio';
+        if (t.indexOf('prestador') !== -1) return 'prestador';
+        if (t.indexOf('repartidor') !== -1) return 'repartidor';
+        if (t.indexOf('visitante') !== -1) return 'visitante';
+        if (t.indexOf('admin') !== -1) return 'admin';
+        return 'cliente';
+    }
+
+    // Fila bloqueada (usuarios): ya tiene otro asistente → sin check.
+    function ciAssignRowLocked(u) {
+        return ciAssignModalAssignee !== ''
+            && u.assistant
+            && String(u.assistant.id) !== String(ciAssignModalAssignee);
+    }
+
+    // Fila bloqueada (visitantes): email mapeado a otro asistente.
+    function ciAssignRowLockedEmail(v) {
+        return ciAssignModalAssignee !== ''
+            && v.assistant
+            && String(v.assistant.id) !== String(ciAssignModalAssignee);
+    }
+
+    function toggleAssignModalUser(id, checked) {
+        if (checked) ciAssignModalChecks[id] = true;
+        else delete ciAssignModalChecks[id];
+        renderAssignModalUsers();
+    }
+
+    function toggleAssignModalVisitor(email, checked) {
+        var key = 'e:' + String(email).toLowerCase();
+        if (checked) ciAssignModalChecks[key] = true;
+        else delete ciAssignModalChecks[key];
+        renderAssignModalUsers();
+    }
+
+    // Visitantes con casos (solo email, sin cuenta).
+    function ciAssignModalVisibleVisitors() {
+        return ciAssignVisitors.slice();
+    }
+
+    function renderAssignModalVisitors() {
+        var tbody = document.getElementById('ci-assign-tbody');
+        var wrap = document.getElementById('ci-assign-table-wrap');
+        var empty = document.getElementById('ci-assign-empty');
+        if (!tbody || !wrap) return;
+        var visitors = ciAssignModalVisibleVisitors();
+        tbody.innerHTML = '';
+        visitors.forEach(function (v) {
+            var locked = ciAssignRowLockedEmail(v);
+            var key = 'e:' + String(v.email).toLowerCase();
+            var checked = (!locked && ciAssignModalChecks[key]) ? ' checked' : '';
+            var safeEmail = String(v.email).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            var last = contactInquiryShortDate(v.last_at);
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid #f3f4f6';
+            tr.innerHTML = '<td style="padding:8px 10px;text-align:center;">'
+                + (locked ? '' : '<input type="checkbox" onchange="toggleAssignModalVisitor(\'' + safeEmail + '\', this.checked)"' + checked + ' style="cursor:pointer;width:15px;height:15px;accent-color:#D24C19;">')
+                + '</td>'
+                + '<td style="padding:8px 10px;"><div style="font-size:13px;color:#1f2937;font-weight:700;word-break:break-all;">' + escapeHtml(v.email) + '</div></td>'
+                + '<td style="padding:8px 10px;white-space:nowrap;"><span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;border-radius:9999px;padding:2px 8px;font-size:11px;font-weight:600;">' + v.cases + (v.cases === 1 ? ' caso' : ' casos') + '</span></td>'
+                + '<td style="padding:8px 10px;white-space:nowrap;"><span style="font-size:12px;color:#374151;">' + escapeHtml(last) + '</span><div style="font-size:11px;color:#6b7280;">' + v.open + ' abiertos</div></td>'
+                + '<td style="padding:8px 10px;white-space:nowrap;">' + ciAssigneeBadgeHtml(v.assistant ? v.assistant.name : null) + '</td>';
+            tbody.appendChild(tr);
+        });
+        var has = visitors.length > 0;
+        wrap.style.display = has ? 'block' : 'none';
+        if (empty) {
+            empty.style.display = has ? 'none' : 'block';
+            if (!has) empty.innerHTML = '<p style="font-size:13px;color:#6b7280;">No hay visitantes con casos.</p>';
+        }
+        var selectAll = document.getElementById('ci-assign-select-all-v');
+        if (selectAll) {
+            var eligible = visitors.filter(function (v) { return !ciAssignRowLockedEmail(v); });
+            selectAll.checked = eligible.length > 0 && eligible.every(function (v) { return ciAssignModalChecks['e:' + String(v.email).toLowerCase()]; });
+        }
+    }
+
+    function toggleAssignModalUsers(checked) {
+        if (ciAssignModalView === 'visitors') {
+            ciAssignModalVisibleVisitors().forEach(function (v) {
+                if (ciAssignRowLockedEmail(v)) return;
+                if (checked) ciAssignModalChecks['e:' + v.email] = true;
+                else delete ciAssignModalChecks['e:' + v.email];
+            });
+        } else {
+            ciAssignModalVisibleUsers().forEach(function (u) {
+                if (ciAssignRowLocked(u)) return;
+                if (checked) ciAssignModalChecks[u.id] = true;
+                else delete ciAssignModalChecks[u.id];
+            });
+        }
+        renderAssignModalUsers();
+    }
+
+    function ciAssignMsg(text, ok) {
+        var msg = document.getElementById('ci-assign-msg');
+        if (!msg) return;
+        msg.textContent = text;
+        msg.style.color = ok ? '#047857' : '#dc2626';
+        msg.style.display = 'block';
+    }
+
+    function saveAssignModal() {
+        if (!ciAssignModalAssignee) {
+            ciAssignMsg('Elegí un asistente primero.', false);
+            return;
+        }
+        var isVisitors = ciAssignModalView === 'visitors';
+        var assign = [];
+        var unassign = [];
+        if (isVisitors) {
+            ciAssignVisitors.forEach(function (v) {
+                var key = 'e:' + String(v.email).toLowerCase();
+                var isHis = v.assistant && String(v.assistant.id) === String(ciAssignModalAssignee);
+                if (ciAssignModalChecks[key] && !isHis) assign.push(String(v.email).toLowerCase());
+                if (!ciAssignModalChecks[key] && isHis) unassign.push(String(v.email).toLowerCase());
+            });
+        } else {
+            ciAssignUsers.forEach(function (u) {
+                var isHis = u.assistant && String(u.assistant.id) === String(ciAssignModalAssignee);
+                if (ciAssignModalChecks[u.id] && !isHis) assign.push(u.id);
+                if (!ciAssignModalChecks[u.id] && isHis) unassign.push(u.id);
+            });
+        }
+        if (!assign.length && !unassign.length) {
+            ciAssignMsg('No hay cambios para guardar.', false);
+            return;
+        }
+        var btn = document.getElementById('ci-assign-save');
+        if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+        var url = isVisitors ? '/contact-inquiries-visitors/assign-modal' : '/contact-inquiries-users/assign-modal';
+        var body = isVisitors
+            ? { assignee_id: Number(ciAssignModalAssignee), assign_emails: assign, unassign_emails: unassign }
+            : { assignee_id: Number(ciAssignModalAssignee), assign_ids: assign, unassign_ids: unassign };
+        fetch(window.APP_BASE + url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: JSON.stringify(body)
+        })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (json) {
+            if (btn) { btn.disabled = false; btn.textContent = 'Guardar Asignación'; }
+            if (json && json.success) {
+                loadAssignModalData();
+                loadContactInquiries();
+                ciAssignMsg(json.message || 'Asignación guardada.', true);
+            } else {
+                ciAssignMsg((json && json.message) || 'No se pudo guardar.', false);
+            }
+        })
+        .catch(function () {
+            if (btn) { btn.disabled = false; btn.textContent = 'Guardar Asignación'; }
+            ciAssignMsg('Error de conexión.', false);
+        });
+    }
+
+    function ciDetailAssistantName(item) {
+        if (item.user && item.user.assigned_assistant && item.user.assigned_assistant.name) {
+            return item.user.assigned_assistant.name;
+        }
+        if (item.visitor_assistant && item.visitor_assistant.name) {
+            return item.visitor_assistant.name;
+        }
+        return 'Sin asignar';
+    }
+
+    function setContactInquiryAssigneeFilter(value) {
+        contactInquiryAssigneeFilter = value || 'all';
+        renderContactInquiries();
+    }
+
+    // Asistentes para el filtro (solo Admin).
+    function loadContactInquiryAssignees() {
+        if (!ciIsAdmin()) return;
+        fetch(window.APP_BASE + '/contact-inquiries-assignees', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+        })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (json) {
+            if (!json || !json.success || !Array.isArray(json.data)) return;
+            contactInquiryAssignees = json.data;
+            var sel = document.getElementById('ci-filter-assignee');
+            if (sel) {
+                var current = contactInquiryAssigneeFilter;
+                sel.innerHTML = '<option value="all">Todos</option><option value="unassigned">Sin asignar</option>';
+                contactInquiryAssignees.forEach(function (a) {
+                    var opt = document.createElement('option');
+                    opt.value = String(a.id);
+                    opt.textContent = a.name;
+                    sel.appendChild(opt);
+                });
+                sel.value = current;
+            }
+            renderContactInquiries();
+        })
+        .catch(function () {});
     }
 
     function setContactInquiryFilter(status) {
@@ -12821,6 +13350,7 @@
         prioEl.textContent = (item.priority === 'urgent' ? 'Urgente' : 'Normal');
         prioEl.style.color = item.priority === 'urgent' ? '#b91c1c' : '#64748b';
         document.getElementById('ci-detail-date').textContent = contactInquiryDate(item.created_at);
+        document.getElementById('ci-detail-assistant').textContent = ciDetailAssistantName(item);
         document.getElementById('ci-detail-message').textContent = item.message || '';
 
         var extraBits = [];
@@ -16587,6 +17117,11 @@
             if (data.errors) {
                 if (data.errors.password) { nwEl.classList.add('err'); errNew.textContent = data.errors.password[0]; errNew.style.display = 'block'; }
                 if (data.errors.password_confirmation) { conEl.classList.add('err'); errCon.textContent = data.errors.password_confirmation[0]; errCon.style.display = 'block'; }
+                if (!data.errors.password && !data.errors.password_confirmation) {
+                    var firstKey = Object.keys(data.errors)[0];
+                    var firstMsg = firstKey && data.errors[firstKey] && data.errors[firstKey][0];
+                    showMsg('pw-msg', firstMsg || 'No se pudo guardar la contraseña.', false);
+                }
                 return;
             }
             if (data.success) {

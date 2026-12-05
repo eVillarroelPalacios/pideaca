@@ -322,11 +322,11 @@ class ContactInquiriesTest extends TestCase
         ]);
     }
 
-    private function makeUser(string $type): User
+    private function makeUser(string $type, ?string $email = null): User
     {
         $typeUser = TypeUser::firstOrCreate(['description' => $type]);
         $status = UserStatus::firstOrCreate(['status' => 'Activo']);
-        $email = strtolower($type).'-'.uniqid().'@example.com';
+        $email = $email ?? strtolower($type).'-'.uniqid().'@example.com';
 
         return User::create([
             'name' => $type.' Contactos',
@@ -335,6 +335,91 @@ class ContactInquiriesTest extends TestCase
             'user_status_id' => $status->id,
             'password' => 'secret123',
         ]);
+    }
+
+    public function test_assistant_sees_assigned_users_and_mapped_visitors(): void
+    {
+        $admin = $this->makeUser('Admin', 'admin-'.uniqid().'@example.com');
+        $assistant = $this->makeSecondary($admin, 'Asistente#01');
+        $client = $this->makeUser('Cliente', 'cliente-'.uniqid().'@example.com');
+        $free = $this->makeUser('Cliente', 'libre-'.uniqid().'@example.com');
+        $client->update(['assigned_assistant_id' => $assistant->id]);
+
+        $mine = $this->makeInquiry('Mia', 'new');
+        $mine->update(['user_id' => $client->id, 'role' => 'cliente']);
+        $theirs = $this->makeInquiry('Ajena', 'new');
+        $theirs->update(['user_id' => $free->id, 'role' => 'cliente']);
+        $visitor = $this->makeInquiry('Yolanda', 'new');
+        $visitor->update(['email' => 'yolanda@example.com', 'role' => 'visitante']);
+        \App\Models\VisitorAssistantAssignment::create([
+            'email' => 'yolanda@example.com',
+            'assistant_id' => $assistant->id,
+        ]);
+
+        $response = $this->actingAs($assistant, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('filters.is_assistant', true);
+
+        $names = array_column($response->json('data'), 'full_name');
+        $this->assertContains('Mia', $names);
+        $this->assertContains('Yolanda', $names);
+        $this->assertNotContains('Ajena', $names);
+
+        $byName = array_column($response->json('data'), null, 'full_name');
+        $this->assertSame($assistant->id, $byName['Mia']['assignee']['id']);
+        $this->assertSame($assistant->id, $byName['Yolanda']['assignee']['id']);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 3);
+    }
+
+    public function test_admin_type_secondary_is_not_privileged_on_mobile(): void
+    {
+        $admin = $this->makeUser('Admin', 'admin-'.uniqid().'@example.com');
+        $assistant = $this->makeSecondary($admin, 'Asistente#01', 'Admin');
+        $client = $this->makeUser('Cliente', 'cliente-'.uniqid().'@example.com');
+
+        $this->assertFalse($assistant->isAdminPrincipal());
+        $this->assertTrue($assistant->fresh()->isSupportAssistant());
+
+        $mine = $this->makeInquiry('Mia', 'new');
+        $mine->update(['user_id' => $client->id, 'role' => 'cliente']);
+        $other = $this->makeInquiry('Otra', 'new');
+
+        $client->update(['assigned_assistant_id' => $assistant->id]);
+        $visible = $this->actingAs($assistant, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries')
+            ->assertOk()
+            ->json('data');
+        $this->assertCount(1, $visible);
+        $this->assertSame($mine->id, $visible[0]['id']);
+
+        $this->actingAs($assistant, 'sanctum')
+            ->getJson('/api/mobile/v1/contact-inquiries/visits-stats')
+            ->assertStatus(403);
+        $this->actingAs($assistant, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$other->id.'/status', ['status' => 'resolved'])
+            ->assertStatus(403);
+
+        $this->actingAs($assistant, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$mine->id.'/replies', ['body' => 'Te ayudo.'])
+            ->assertCreated();
+        $this->actingAs($assistant, 'sanctum')
+            ->postJson('/api/mobile/v1/contact-inquiries/'.$mine->id.'/status', ['status' => 'resolved'])
+            ->assertOk();
+    }
+
+    private function makeSecondary(User $principal, string $name, string $type = 'Soporte'): User
+    {
+        $secondary = $this->makeUser($type, $principal->email);
+        $secondary->update(['name' => $name]);
+        $secondary->pages()->syncWithoutDetaching([$this->contactInquiriesPage()->id]);
+
+        return $secondary->fresh();
     }
 
     private function contactInquiriesPage(): Page

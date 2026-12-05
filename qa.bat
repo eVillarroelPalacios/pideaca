@@ -20,8 +20,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo [3/7] Tests Soporte (consultas, hilo, email a visitantes)...
-C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --filter "ContactInquiriesTest|ContactSupportMineTest" --log-junit qa/logs/junit-soporte.xml > qa/logs/phpunit-soporte.log 2>&1
+echo [3/7] Tests Soporte (consultas, hilo, email a visitantes, asignacion a asistentes, login secundario, password)...
+C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --filter "ContactInquiriesTest|ContactSupportMineTest|ContactSupportUserAssignmentTest|SecondaryLoginTest|UserPasswordUpdateTest" --log-junit qa/logs/junit-soporte.xml > qa/logs/phpunit-soporte.log 2>&1
 if errorlevel 1 (
   echo La puerta Soporte quedo en ROJO. Revisa qa/logs/phpunit-soporte.log.
   del qa\logs\.lock

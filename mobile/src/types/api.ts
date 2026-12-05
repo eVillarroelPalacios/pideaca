@@ -8,6 +8,8 @@ export type User = {
   phone: string | null;
   role: string | null;
   is_admin: boolean;
+  is_admin_principal: boolean;
+  is_support_assistant: boolean;
   is_driver: boolean;
   has_provider: boolean;
   status: string | null;
@@ -807,6 +809,7 @@ export type ContactInquiry = {
   created_at: string | null;
   user_id?: number | null;
   role?: string | null;
+  assignee?: { id: number; name: string } | null;
   priority?: ContactInquiryPriority | string | null;
   related_source?: 'service' | 'commerce' | string | null;
   related_id?: number | null;
@@ -840,6 +843,7 @@ export type ContactInquiriesFilters = {
   priorities: string[];
   roles: string[];
   privileged: boolean;
+  is_assistant?: boolean;
   my_role: string | null;
 };
 
@@ -869,6 +873,7 @@ export type ContactInquiriesResponse = {
     priorities?: string[];
     roles?: string[];
     privileged?: boolean;
+    is_assistant?: boolean;
     my_role?: string | null;
   };
 };

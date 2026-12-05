@@ -19,6 +19,7 @@ class UserNotification extends Model
     public const TYPE_RATING_RECEIVED = 'rating_received';
     public const TYPE_SUPPORT_REPLY = 'support_reply';
     public const TYPE_SUPPORT_RESOLVED = 'support_resolved';
+    public const TYPE_SUPPORT_ASSIGNED = 'support_assigned';
 
     protected $fillable = [
         'user_id',

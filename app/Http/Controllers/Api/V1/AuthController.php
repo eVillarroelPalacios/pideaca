@@ -251,6 +251,8 @@ class AuthController extends Controller
             'phone' => $user->phone,
             'role' => $user->typeUser?->description,
             'is_admin' => $user->isAdmin(),
+            'is_admin_principal' => $user->isAdminPrincipal(),
+            'is_support_assistant' => $user->isSupportAssistant(),
             'is_driver' => $user->isDriver(),
             'has_provider' => $user->provider()->exists(),
             'status' => $user->status?->status,

@@ -123,10 +123,17 @@ class UsuarioController extends Controller
         // El secundario nace con las páginas directas del principal: es lo que
         // alimenta su navbar (solo páginas asignadas, sin herencias implícitas).
         $principalId = User::whereRaw('LOWER(email) = ?', [$email])->where('id', '!=', $user->id)->min('id');
-        if ($principalId) {
-            $inherited = User::whereKey($principalId)->first()?->pages()->pluck('pages.id')->all() ?? [];
+        $principal = $principalId ? User::whereKey($principalId)->first() : null;
+        if ($principal) {
+            $inherited = $principal->pages()->pluck('pages.id')->all() ?? [];
             if ($inherited !== []) {
                 $user->pages()->syncWithoutDetaching($inherited);
+            }
+            // Misma bandeja ya verificada: hereda la activación del principal.
+            // Sin esto el secundario nunca puede iniciar sesión directa.
+            if ($principal->email_verified_at !== null && $user->email_verified_at === null) {
+                $user->email_verified_at = $principal->email_verified_at;
+                $user->save();
             }
         }
 
@@ -142,20 +149,23 @@ class UsuarioController extends Controller
         if ($this->requireAuth()) return $this->requireAuth();
 
         $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|max:255',
+            'name' => 'sometimes|required|string|max:255',
+            'email' => 'sometimes|required|email|max:255',
             'password' => 'nullable|string|min:4',
             'user_status_id' => 'nullable|integer|exists:user_statuses,id',
             'type_user_id' => 'nullable|integer|exists:type_users,id',
             'email_verified' => 'nullable|boolean',
         ]);
 
-        $data = [
-            'name' => $request->name,
-            'email' => $request->email,
-            'user_status_id' => $request->user_status_id,
-            'type_user_id' => $request->type_user_id,
-        ];
+        // Update parcial: solo viajan los campos presentes (la edición
+        // completa manda todo igual que antes; el cambio de clave en modo
+        // gestionado manda solo password y ya no se rompe ni pisa nada).
+        $data = [];
+        foreach (['name', 'email', 'user_status_id', 'type_user_id'] as $field) {
+            if ($request->has($field)) {
+                $data[$field] = $request->input($field);
+            }
+        }
 
         if ($request->filled('password')) {
             $data['password'] = Hash::make($request->password);

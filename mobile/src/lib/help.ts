@@ -123,12 +123,13 @@ export const HELP_BY_SCREEN: Record<string, HelpGuide> = {
   'contact-inquiries': {
     title: 'Consultas y Soporte',
     steps: [
-      'Ventana única: ves Mis casos o la Bandeja según tu rol.',
-      'Abrí un caso con categoría, prioridad y foto si hace falta.',
+      'Ventana única: el admin principal ve la Bandeja total, el asistente solo sus casos asignados y el resto ve Mis casos.',
+      'El asistente gestiona usuarios y visitantes asignados desde el panel web; acá los atiende igual que en la web.',
+      'Abrí un caso con categoría, prioridad y foto si hace falta (solo en Mis casos).',
       'Seguí la conversación en el detalle: te avisa con push.',
-      'El botón de visitas (solo Admin) muestra de dónde viene el tráfico.',
+      'El botón de visitas (solo Admin principal) muestra de dónde viene el tráfico.',
     ],
-    tip: 'Si sos Admin, resolvée desde la Bandeja; si no, todo lo tuyo está en Mis casos.',
+    tip: 'Si sos Admin, asigná usuarios y visitantes a tus asistentes desde el panel web.',
   },
   pedidos: {
     title: 'Pedidos (Despacho)',

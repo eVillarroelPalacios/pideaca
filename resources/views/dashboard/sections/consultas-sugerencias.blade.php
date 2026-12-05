@@ -7,14 +7,18 @@
     $visitCountries = $visitDefault['countries'] ?? [];
     $visitTop = $visitDefault['top'] ?? [];
 @endphp
-            <section id="dash-consultas-sugerencias" class="dash-section" data-ci-mode="{{ ($user->isAdmin() ?? false) ? 'bandeja' : 'mine' }}" data-ci-user-id="{{ $user->id ?? '' }}" data-ci-admin="{{ ($user->isAdmin() ?? false) ? '1' : '0' }}" style="display:none;max-width:1200px;margin:24px auto;padding:0 20px;">
+            <section id="dash-consultas-sugerencias" class="dash-section" data-ci-mode="{{ (($user->isAdminPrincipal() ?? false) || ($user->isSupportAssistant() ?? false)) ? 'bandeja' : 'mine' }}" data-ci-user-id="{{ $user->id ?? '' }}" data-ci-admin="{{ ($user->isAdminPrincipal() ?? false) ? '1' : '0' }}" style="display:none;max-width:1200px;margin:24px auto;padding:0 20px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
                     <div>
                         <h2 style="font-size:18px;font-weight:700;color:#0c2a4d;margin:0;">{{ $page->description }}</h2>
                         <p id="ci-subtitle" style="font-size:13px;color:#6b7280;margin:4px 0 0;">Mensajes enviados desde el formulario de contacto del sitio</p>
                     </div>
                     <div style="display:flex;gap:8px;align-items:center;">
-                    @if($user->isAdmin() ?? false)
+                    @if($user->isAdminPrincipal() ?? false)
+                    <button type="button" onclick="openAssignModal()" style="background:#ffffff;border:1px solid #0c2a4d;border-radius:4px;padding:8px 14px;cursor:pointer;color:#0c2a4d;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        Asignar a Asistentes
+                    </button>
                     <button type="button" onclick="openCountryVisitsModal()" style="background:#ea580c;border:1px solid #ea580c;border-radius:4px;padding:8px 14px;cursor:pointer;color:#ffffff;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                         Ver Visitas por País
@@ -63,6 +67,15 @@
                         <option value="normal">Normal</option>
                         <option value="urgent">Urgente</option>
                     </select>
+                    @if($user->isAdminPrincipal() ?? false)
+                    <span id="ci-assignee-filter-wrap" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label for="ci-filter-assignee" style="font-size:12px;font-weight:600;color:#374151;">Asistente Asignado</label>
+                    <select id="ci-filter-assignee" onchange="setContactInquiryAssigneeFilter(this.value)" style="padding:6px 12px;border:1px solid #d1d5db;border-radius:4px;background:#fff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;outline:none;">
+                        <option value="all">Todos</option>
+                        <option value="unassigned">Sin asignar</option>
+                    </select>
+                    </span>
+                    @endif
                 </div>
 
                 <div style="background:white;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;">
@@ -123,9 +136,11 @@
                         <table style="width:100%;border-collapse:collapse;">
                             <thead>
                                 <tr style="background:linear-gradient(180deg,#0c2a4d 0%,#071a30 100%);">
-                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Cliente / Mensaje</th>
+                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Usuarios / Clientes</th>
                                     <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Info</th>
-                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Detalles</th>
+                                    @if($user->isAdminPrincipal() ?? false)
+                                    <th style="padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Asistente Asignado</th>
+                                    @endif
                                     <th style="padding:10px 12px;text-align:center;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Acciones</th>
                                 </tr>
                             </thead>
@@ -160,6 +175,10 @@
                             <div style="flex:1 1 140px;">
                                 <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 2px;">Fecha</p>
                                 <p id="ci-detail-date" style="font-size:14px;color:#1f2937;margin:0;"></p>
+                            </div>
+                            <div style="flex:1 1 140px;">
+                                <p style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 2px;">Asistente del usuario</p>
+                                <p id="ci-detail-assistant" style="font-size:14px;font-weight:600;color:#1f2937;margin:0;">—</p>
                             </div>
                         </div>
 
@@ -199,6 +218,79 @@
                     </div>
                 </div>
             </div>
+
+            @if($user->isAdminPrincipal() ?? false)
+            {{-- Modal: Asignar Clientes a Asistentes (solo Admin) --}}
+            <div id="ci-assign-overlay" onclick="if(event.target===this)closeAssignModal()" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:200;align-items:center;justify-content:center;padding:16px;">
+                <div style="background:white;border-radius:8px;width:100%;max-width:860px;box-shadow:0 8px 32px rgba(0,0,0,0.2);max-height:90vh;overflow-y:auto;" role="dialog" aria-modal="true" aria-label="Asignar Clientes a Asistentes">
+                    <div style="padding:16px 20px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#0c2a4d 0%,#071a30 100%);border-radius:8px 8px 0 0;">
+                        <h3 style="font-size:16px;font-weight:700;color:#ffffff;margin:0;">Asignar Clientes a Asistentes</h3>
+                        <button onclick="closeAssignModal()" style="background:none;border:none;cursor:pointer;padding:4px;color:#ffffff;font-size:18px;line-height:1;">&times;</button>
+                    </div>
+                    <div style="padding:20px;">
+                        <div style="margin-bottom:12px;">
+                            <label for="ci-assign-assistant" style="display:block;font-size:12px;font-weight:700;color:#0c2a4d;margin-bottom:4px;">Seleccionar Asistente (Usuario secundario)</label>
+                            <select id="ci-assign-assistant" onchange="onAssignModalAssigneeChange(this.value)" style="width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;outline:none;background:white;">
+                                <option value="">Elegir asistente...</option>
+                            </select>
+                        </div>
+                        <p style="font-size:12px;font-weight:700;color:#0c2a4d;margin:0 0 4px;">Filtrar Usuarios por:</p>
+                        <div style="display:flex;gap:8px;margin-bottom:12px;" role="tablist" aria-label="Vista del modal">
+                            <button type="button" id="ci-assign-view-users" onclick="setAssignModalView('users')" style="padding:7px 14px;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#0c2a4d;border:1px solid #0c2a4d;color:#ffffff;">Usuarios</button>
+                            <button type="button" id="ci-assign-view-visitors" onclick="setAssignModalView('visitors')" style="padding:7px 14px;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;background:#ffffff;border:1px solid #d1d5db;color:#374151;">Solo visitantes</button>
+                        </div>
+                        <div id="ci-assign-filters" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                            <div style="flex:1 1 200px;">
+                                <label for="ci-assign-filter-type" style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Tipo de usuario</label>
+                                <select id="ci-assign-filter-type" onchange="renderAssignModalUsers()" style="width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;outline:none;background:white;">
+                                    <option value="all">Todos</option>
+                                </select>
+                            </div>
+                            <div style="flex:1 1 200px;">
+                                <label for="ci-assign-filter-status" style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Status</label>
+                                <select id="ci-assign-filter-status" onchange="renderAssignModalUsers()" style="width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;outline:none;background:white;">
+                                    <option value="all">Todos</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="ci-assign-loading" style="padding:24px;text-align:center;">
+                            <p style="font-size:13px;color:#6b7280;">Cargando usuarios...</p>
+                        </div>
+                        <div id="ci-assign-empty" style="display:none;padding:24px;text-align:center;">
+                            <p style="font-size:13px;color:#6b7280;">No hay usuarios con esos filtros.</p>
+                        </div>
+                        <div id="ci-assign-table-wrap" style="display:none;overflow-x:auto;border:1px solid #e5e7eb;border-radius:4px;">
+                            <table style="width:100%;border-collapse:collapse;">
+                                <thead id="ci-assign-head-users">
+                                    <tr style="background:linear-gradient(180deg,#0c2a4d 0%,#071a30 100%);">
+                                        <th style="padding:8px 10px;text-align:center;width:36px;"><input type="checkbox" id="ci-assign-select-all" onchange="toggleAssignModalUsers(this.checked)" title="Marcar/desmarcar todos" style="cursor:pointer;width:15px;height:15px;accent-color:#D24C19;"></th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Usuario</th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Tipo / Rol</th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Status</th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Asistente Actual</th>
+                                    </tr>
+                                </thead>
+                                <thead id="ci-assign-head-visitors" style="display:none;">
+                                    <tr style="background:linear-gradient(180deg,#0c2a4d 0%,#071a30 100%);">
+                                        <th style="padding:8px 10px;text-align:center;width:36px;"><input type="checkbox" id="ci-assign-select-all-v" onchange="toggleAssignModalUsers(this.checked)" title="Marcar/desmarcar todos" style="cursor:pointer;width:15px;height:15px;accent-color:#D24C19;"></th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Visitante</th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Casos</th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Último</th>
+                                        <th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#ffffff;text-transform:uppercase;letter-spacing:0.5px;">Asistente Actual</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ci-assign-tbody"></tbody>
+                            </table>
+                        </div>
+                        <p id="ci-assign-msg" style="font-size:12px;margin:12px 0 0;display:none;"></p>
+                    </div>
+                    <div style="padding:12px 20px;border-top:1px solid #e5e7eb;display:flex;gap:8px;justify-content:flex-end;">
+                        <button type="button" onclick="closeAssignModal()" style="padding:8px 16px;background:#f3f4f6;border:1px solid #d1d5db;border-radius:4px;font-size:13px;font-weight:500;cursor:pointer;color:#374151;">Cancelar</button>
+                        <button type="button" id="ci-assign-save" onclick="saveAssignModal()" style="padding:8px 16px;background:#E65100;border:1px solid #E65100;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;color:white;">Guardar Asignación</button>
+                    </div>
+                </div>
+            </div>
+            @endif
 
             {{-- Modal: Estadísticas de Visitas por País (mock data, sin BD) --}}
             <style>

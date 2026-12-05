@@ -98,16 +98,22 @@ class ProfileUsersController extends Controller
             ?? UserStatus::whereRaw('LOWER(status) = ?', ['activo'])->value('id');
 
         $user = DB::transaction(function () use ($data, $principal, $statusId) {
-            return User::create([
+            $created = User::create([
                 'name' => $data['name'],
                 'email' => strtolower(trim((string) $principal->email)),
                 'password' => Hash::make($data['password']),
                 'user_status_id' => $statusId,
                 'type_user_id' => $principal->type_user_id,
-                // Sin correo propio que verificar: la confianza viene del
-                // titular autenticado que lo crea. Nace verificado.
-                'email_verified_at' => now(),
             ]);
+            // Sin correo propio que verificar: la confianza viene del
+            // titular autenticado que lo crea. Hereda su activación (el
+            // fillable ignora email_verified_at, por eso se setea acá).
+            if ($principal->email_verified_at !== null) {
+                $created->email_verified_at = $principal->email_verified_at;
+                $created->save();
+            }
+
+            return $created;
         });
 
         // El secundario nace con las paginas directas del principal.

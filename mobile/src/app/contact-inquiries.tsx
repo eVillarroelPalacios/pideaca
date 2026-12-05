@@ -81,9 +81,13 @@ const VISIT_MAP_SLOTS: VisitMapSlot[] = [
 
 export default function ContactInquiriesScreen() {
   const { user } = useAuth();
-  // Solo el equipo Admin gestiona la bandeja y ve estadísticas; el resto
-  // ve únicamente sus propios casos.
-  const canManage = Boolean(user?.is_admin);
+  // Espejo web: bandeja total solo para el admin principal; el asistente
+  // ve sus asignados; el resto ve únicamente sus propios casos.
+  const isPrincipal = Boolean(user?.is_admin_principal ?? user?.is_admin);
+  const isAssistant = Boolean(user?.is_support_assistant);
+  const canManage = isPrincipal || isAssistant;
+  // + Nuevo caso solo en Mis casos (bandeja nunca crea: ni admin ni asistentes).
+  const canCreate = !canManage;
   const [items, setItems] = useState<ContactInquiry[]>([]);
   const [counts, setCounts] = useState<ContactInquiryCounts>(EMPTY_COUNTS);
   const [filter, setFilter] = useState<InquiryFilter>('all');
@@ -387,7 +391,7 @@ export default function ContactInquiriesScreen() {
         </Pressable>
       </View>
 
-      {canManage ? (
+      {isPrincipal ? (
         <View style={styles.visitsRow}>
           <Pressable
             accessibilityRole="button"
@@ -407,14 +411,14 @@ export default function ContactInquiriesScreen() {
       <View style={styles.scopeRow}>
         {showAll ? (
           <Text style={styles.scopeTitle}>
-            Bandeja{counts.all > 0 ? ` (${counts.all})` : ''}
+            {isAssistant ? 'Tus casos asignados' : `Bandeja${counts.all > 0 ? ` (${counts.all})` : ''}`}
           </Text>
         ) : (
           <Text style={styles.scopeTitle}>
             Mis casos{counts.mine > 0 ? ` (${counts.mine})` : ''}
           </Text>
         )}
-        {user?.is_admin ? null : (
+        {canCreate ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={formOpen ? 'Cerrar nuevo caso' : 'Abrir un caso'}
@@ -425,10 +429,10 @@ export default function ContactInquiriesScreen() {
               {formOpen ? '✕ Cerrar' : '+ Nuevo caso'}
             </Text>
           </Pressable>
-        )}
+        ) : null}
       </View>
 
-      {formOpen && !user?.is_admin ? (
+      {formOpen && canCreate ? (
         <View style={styles.formCard}>
           <Text style={styles.formTitle}>Abrir un caso</Text>
           <ComboField<ContactInquiryType>
@@ -662,6 +666,9 @@ export default function ContactInquiriesScreen() {
                   {item.role ? ` · ${inquiryRoleLabel(item.role)}` : ''}
                   {item.priority && item.priority !== 'normal'
                     ? ` · ${inquiryPriorityLabel(item.priority)}`
+                    : ''}
+                  {isPrincipal
+                    ? ` · Atiende: ${item.assignee?.name ?? 'Sin asignar'}`
                     : ''}
                 </Text>
               </Pressable>

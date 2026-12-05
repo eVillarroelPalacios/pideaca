@@ -117,6 +117,12 @@ Route::middleware('page:consultas-sugerencias')->group(function () {
     Route::post('/contact-inquiries/{contactInquiry}/status', [ContactInquiryController::class, 'updateStatus'])->name('contact-inquiries.status');
     Route::get('/contact-inquiries/{contactInquiry}/replies', [ContactInquiryController::class, 'replies'])->name('contact-inquiries.replies');
     Route::post('/contact-inquiries/{contactInquiry}/replies', [ContactInquiryController::class, 'reply'])->name('contact-inquiries.reply');
+    // Asistentes (solo Admin): lista, clientes del modal y guardado.
+    Route::get('/contact-inquiries-assignees', [ContactInquiryController::class, 'assignees'])->name('contact-inquiries.assignees');
+    Route::get('/contact-inquiries-users', [ContactInquiryController::class, 'supportUsers'])->name('contact-inquiries.users');
+    Route::post('/contact-inquiries-users/assign-modal', [ContactInquiryController::class, 'assignModal'])->name('contact-inquiries.users.assign-modal');
+    Route::get('/contact-inquiries-visitors', [ContactInquiryController::class, 'visitorEmails'])->name('contact-inquiries.visitors');
+    Route::post('/contact-inquiries-visitors/assign-modal', [ContactInquiryController::class, 'assignVisitorsModal'])->name('contact-inquiries.visitors.assign-modal');
 });
 
 // Ventana única en modo propio: casos del usuario autenticado (sin página).

@@ -15,6 +15,10 @@
    con throttle anti-abuso).
 5. **Login.** Recién entonces puede iniciar sesión (web con sesión,
    móvil con token Bearer). Sin activar muestra "revisá tu correo".
+6. **Secundarios.** Los usuarios secundarios (misma cuenta/email del
+   titular, máx. 3) heredan la activación del titular al crearse y
+   entran con su propia clave, sin correo de activación propio. Si el
+   titular no está verificado, el secundario tampoco.
 
 ## Si algo falla
 
