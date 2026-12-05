@@ -460,6 +460,8 @@ export default function ProvidersScreen() {
         <FlatList
           data={visibleProviders}
           keyExtractor={(item) => String(item.id)}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl
@@ -487,23 +489,25 @@ export default function ProvidersScreen() {
             </Text>
           }
           renderItem={({ item }) => (
-            <ProviderAdCard
-              provider={item}
-              onPress={() =>
-                router.push({
-                  pathname: '/provider/[id]',
-                  params: { id: String(item.id) },
-                })
-              }
-              onToggleFavorite={() => void handleToggleFavorite(item)}
-              onSelectService={(code) =>
-                router.push({
-                  pathname: '/request/new',
-                  params: { providerId: String(item.id), service: code },
-                })
-              }
-              favoriteBusy={favoriteBusyId === item.id}
-            />
+            <View style={styles.cell}>
+              <ProviderAdCard
+                provider={item}
+                onPress={() =>
+                  router.push({
+                    pathname: '/provider/[id]',
+                    params: { id: String(item.id) },
+                  })
+                }
+                onToggleFavorite={() => void handleToggleFavorite(item)}
+                onSelectService={(code) =>
+                  router.push({
+                    pathname: '/request/new',
+                    params: { providerId: String(item.id), service: code },
+                  })
+                }
+                favoriteBusy={favoriteBusyId === item.id}
+              />
+            </View>
           )}
         />
       </View>
@@ -837,7 +841,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   list: {
+    gap: spacing.sm,
     paddingBottom: spacing.xxl,
+  },
+  row: {
+    gap: spacing.sm,
+  },
+  cell: {
+    flex: 1,
   },
   empty: {
     alignItems: 'center',

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\CurrenciesController;
 use App\Http\Controllers\Api\V1\DriverController;
 use App\Http\Controllers\Api\V1\GroupsController;
 use App\Http\Controllers\Api\V1\GroupStatusesController;
+use App\Http\Controllers\Api\V1\HomeCategoriesController;
 use App\Http\Controllers\Api\V1\MarketController;
 use App\Http\Controllers\Api\V1\MarketReportsController;
 use App\Http\Controllers\Api\V1\MenuController;
@@ -94,6 +95,10 @@ Route::prefix('mobile/v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::get('/menu', [MenuController::class, 'index'])
+            ->middleware('throttle:30,1');
+        // Hub inicial del cliente (app móvil): categorías de Comercio y
+        // Hogar, espejo del inicio web. Solo lectura, sin permiso de página.
+        Route::get('/home-categories', HomeCategoriesController::class)
             ->middleware('throttle:30,1');
         Route::get('/contact-inquiries', [ContactInquiriesController::class, 'index'])
             ->middleware('throttle:30,1');

@@ -7,11 +7,11 @@
     /* Contenedor principal 95% centrado: exactamente 2.5% de margen por lado */
     #dash-solicitar-servicio { width: 95%; max-width: 95%; margin: 24px auto; padding: 0 1rem; box-sizing: border-box; }
 
-    /* Grilla de tarjetas: 4 columnas en desktop, 3 en md, 2 en sm y 1 en mobile */
+    /* Grilla de tarjetas: 4 columnas en desktop, 3 en md y 2 en sm/mobile */
     #fd-solic-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
     @media (max-width: 1023px) { #fd-solic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 767px) { #fd-solic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 639px) { #fd-solic-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 639px) { #fd-solic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; } }
 
     /* Cabecera de tarjeta de prestador: foto/logo centrado dentro de un circulo */
     #fd-solic-grid .fd-provider-head { height: 160px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: center; margin: -16px -16px 0; }

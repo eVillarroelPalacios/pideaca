@@ -398,6 +398,8 @@ export default function ComerciosScreen() {
         <FlatList
           data={visibleShops}
           keyExtractor={(item) => String(item.id)}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl
@@ -443,20 +445,22 @@ export default function ComerciosScreen() {
             )
           }
           renderItem={({ item }) => (
-            <ComercioCard
-              shop={item}
-              favoriteBusy={favoriteBusyId === item.id}
-              onToggleFavorite={() => void handleToggleFavorite(item)}
-              onSubscribe={() =>
-                setSubscribeTarget({ id: item.id, name: item.business_name })
-              }
-              onOpenCatalog={() =>
-                router.push({
-                  pathname: '/comercio/[id]',
-                  params: { id: String(item.id) },
-                })
-              }
-            />
+            <View style={styles.cell}>
+              <ComercioCard
+                shop={item}
+                favoriteBusy={favoriteBusyId === item.id}
+                onToggleFavorite={() => void handleToggleFavorite(item)}
+                onSubscribe={() =>
+                  setSubscribeTarget({ id: item.id, name: item.business_name })
+                }
+                onOpenCatalog={() =>
+                  router.push({
+                    pathname: '/comercio/[id]',
+                    params: { id: String(item.id) },
+                  })
+                }
+              />
+            </View>
           )}
         />
       </View>
@@ -623,7 +627,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   list: {
+    gap: spacing.sm,
     paddingBottom: spacing.xl,
+  },
+  row: {
+    gap: spacing.sm,
+  },
+  cell: {
+    flex: 1,
   },
   inlineLoading: {
     marginVertical: spacing.lg,

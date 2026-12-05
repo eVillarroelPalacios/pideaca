@@ -541,6 +541,14 @@ export type ServiceSubgroupsResponse = {
   service_types: { code: string; name: string }[];
 };
 
+export type HomeCategoriesResponse = {
+  success: boolean;
+  data: {
+    food: string[];
+    home: string[];
+  };
+};
+
 export type ServiceOrderType = 'EMERGENCY' | 'SCHEDULED' | 'QUOTE';
 
 export type OrderMerchant = {

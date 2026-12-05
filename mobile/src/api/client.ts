@@ -34,6 +34,7 @@ import type {
   GroupPayload,
   GroupResponse,
   GroupsResponse,
+  HomeCategoriesResponse,
   MenuResponse,
   MeResponse,
   MarketAddressesResponse,
@@ -830,6 +831,11 @@ export const api = {
 
   serviceSubgroups(): Promise<ServiceSubgroupsResponse> {
     return request<ServiceSubgroupsResponse>('/service-subgroups');
+  },
+
+  /** Categorías del hub inicial (Comercio + Hogar, espejo del inicio web). */
+  homeCategories(): Promise<HomeCategoriesResponse> {
+    return request<HomeCategoriesResponse>('/home-categories');
   },
 
   serviceOrders(params: ServiceOrdersParams = {}): Promise<ServiceOrdersResponse> {

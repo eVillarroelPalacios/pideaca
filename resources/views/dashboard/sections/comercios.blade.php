@@ -23,7 +23,7 @@
 
                 #fd-shops-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
                 @media (max-width: 1023px) { #fd-shops-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-                @media (max-width: 639px) { #fd-shops-grid { grid-template-columns: 1fr; } }
+                @media (max-width: 639px) { #fd-shops-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; } }
 
                 /* Cabecera de tarjeta de comercio: imagen publicitaria centrada
                    dentro de un circulo, con fallback de iniciales del mismo
