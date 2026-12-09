@@ -208,6 +208,32 @@ class Order extends Model
         return $this->delivery_type === self::DELIVERY_TYPE_TAKEAWAY;
     }
 
+    /**
+     * Medios online: la ruta solo avanza con cobro verificado. Efectivo
+     * (se cobra al entregar) y transferencia (conciliación manual)
+     * mantienen su flujo actual.
+     */
+    public const PREPAID_METHODS = [Charge::METHOD_MERCADOPAGO, 'mercado_pago'];
+
+    /**
+     * ¿Este pedido exige pago verificado para avanzar? Solo Mercado Pago.
+     */
+    public function requiresVerifiedPayment(): bool
+    {
+        return in_array($this->payment_method, self::PREPAID_METHODS, true);
+    }
+
+    /**
+     * ¿Tiene al menos un cobro verificado (webhook MP o conciliación)?
+     */
+    public function hasVerifiedCharge(): bool
+    {
+        return Charge::where('order_type', 'order')
+            ->where('order_id', $this->id)
+            ->where('status', Charge::STATUS_VERIFIED)
+            ->exists();
+    }
+
     public function isCancellable(): bool
     {
         return in_array($this->status, [

@@ -279,6 +279,21 @@ class OrderController extends Controller
 
         $wasPending = $order->status === Order::STATUS_PENDING;
 
+        // Puerta de pago: un pedido con Mercado Pago solo avanza con
+        // cobro verificado (webhook o conciliación). Cancelar y los
+        // ajustes de ETA siguen libres.
+        if ($data['status'] !== Order::STATUS_CANCELLED
+            && $data['status'] !== $order->status
+            && $order->requiresVerifiedPayment()
+            && ! $order->hasVerifiedCharge()
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El pago aún no está acreditado. Verificá el pago antes de continuar.',
+                'errors' => ['status' => ['El pago aún no está acreditado.']],
+            ], 422);
+        }
+
         DB::transaction(function () use ($order, $data) {
             if ($data['status'] === Order::STATUS_CANCELLED) {
                 $this->inventory->restoreCancelledOrder($order);

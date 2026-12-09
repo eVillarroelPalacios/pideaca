@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Address;
 use App\Models\Group;
 use App\Models\Module;
 use App\Models\Provider;
+use App\Models\User;
 
 class AdvertisingController extends Controller
 {
@@ -35,6 +37,7 @@ class AdvertisingController extends Controller
             'services',
             'subgroups.group',
             'user.status',
+            'user.primaryAddress',
         ])
             ->where('is_active', true)
             ->where(function ($query) {
@@ -92,6 +95,27 @@ class AdvertisingController extends Controller
 
                 $primaryGroup = $groupNames[0];
 
+                // Coordenadas reales de la dirección principal para el filtro
+                // de distancia (la etiqueta visible sigue siendo la zona
+                // comercial declarada). Si el usuario no tiene dirección
+                // propia se usa la del principal de la cuenta (memoizado por
+                // email para no sumar consultas por tarjeta).
+                static $principalAddressByEmail = [];
+                $principalAddress = $provider->user?->primaryAddress;
+
+                if (! $principalAddress && $provider->user && trim((string) $provider->user->email) !== '') {
+                    $emailKey = strtolower(trim((string) $provider->user->email));
+
+                    if (! array_key_exists($emailKey, $principalAddressByEmail)) {
+                        $principalId = User::whereRaw('LOWER(email) = ?', [$emailKey])->min('id');
+                        $principalAddressByEmail[$emailKey] = $principalId
+                            ? Address::where('user_id', $principalId)->wherePrimary()->orderBy('sort_order')->orderBy('id')->first()
+                            : null;
+                    }
+
+                    $principalAddress = $principalAddressByEmail[$emailKey];
+                }
+
                 return [
                     'id' => $provider->id,
                     'name' => $provider->business_name,
@@ -105,6 +129,8 @@ class AdvertisingController extends Controller
                     'phone' => $provider->phone,
                     'whatsapp' => $provider->whatsapp,
                     'zone' => $provider->zone,
+                    'latitude' => $principalAddress?->latitude !== null ? (float) $principalAddress->latitude : null,
+                    'longitude' => $principalAddress?->longitude !== null ? (float) $principalAddress->longitude : null,
                     'hours' => $hoursText,
                     'banner_url' => $bannerUrl,
                     'services' => $servicesList,

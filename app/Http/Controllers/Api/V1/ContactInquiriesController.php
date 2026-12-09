@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\ContactInquiry;
 use App\Models\ContactInquiryReply;
+use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\VisitorAssistantAssignment;
 use App\Services\PushNotifier;
@@ -206,6 +207,8 @@ class ContactInquiriesController extends Controller
             'photo_path' => $photoPath,
         ]);
 
+        $this->notifyNewInquiry($inquiry->fresh());
+
         return response()->json([
             'success' => true,
             'message' => 'Caso creado. Te avisamos cuando te respondamos.',
@@ -368,6 +371,54 @@ class ContactInquiriesController extends Controller
             'success' => false,
             'message' => 'No tenés acceso a este caso.',
         ], $forWrite ? 403 : 404);
+    }
+
+    /**
+     * Avisa un caso nuevo: al asistente a cargo del autor (si lo hay) y
+     * a los admins principales (menos el autor). Comparte campana web y
+     * push móvil vía el mismo UserNotification.
+     */
+    private function notifyNewInquiry(ContactInquiry $inquiry): void
+    {
+        try {
+            $targets = [];
+
+            if ($inquiry->user_id !== null) {
+                $aid = $inquiry->user?->assigned_assistant_id;
+                if ($aid) {
+                    $targets[(int) $aid] = true;
+                }
+            }
+
+            $principals = User::with('typeUser')->get()->filter(
+                fn (User $u) => $u->isAdminPrincipal() && ($inquiry->user_id === null || (int) $u->id !== (int) $inquiry->user_id)
+            );
+
+            foreach ($principals as $admin) {
+                $targets[(int) $admin->id] = true;
+            }
+
+            $snippet = trim($inquiry->full_name.' — '.$inquiry->message);
+            if (mb_strlen($snippet) > 120) {
+                $snippet = mb_substr($snippet, 0, 117).'...';
+            }
+
+            foreach (array_keys($targets) as $id) {
+                $target = User::find($id);
+                if (! $target) {
+                    continue;
+                }
+                app(PushNotifier::class)->notify(
+                    $target,
+                    UserNotification::TYPE_SUPPORT_ASSIGNED,
+                    'Nuevo caso de soporte',
+                    $snippet,
+                    ['inquiry_id' => $inquiry->id]
+                );
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /**

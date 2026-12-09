@@ -145,6 +145,7 @@ class ServiceOrderObserver
     private function payload(ServiceOrder $order): array
     {
         return [
+            'kind' => 'service',
             'order_id' => $order->id,
             'order_type' => $order->order_type,
             'url' => '/request/'.$order->id,

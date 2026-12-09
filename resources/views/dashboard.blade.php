@@ -39,10 +39,6 @@
                         <span style="font-size:10px;color:rgba(255,255,255,0.7);">{{ $user->email }}</span>
                     </div>
                 </div>
-                <button type="button" onclick="openDashHelp()" title="Ayuda en línea" aria-label="Ayuda en línea" style="padding:4px 12px;color:white;font-size:13px;font-weight:600;border-radius:4px;background:none;border:none;cursor:pointer;display:flex;align-items:center;gap:6px;">
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1.5px solid #ffffff;font-size:11px;font-weight:800;">?</span>
-                    Ayuda
-                </button>
                 <script>console.log("NAVBAR_MODULOS_FILTRADOS:", @json($modules->map(function ($m) { return ['modulo' => $m->description, 'paginas' => $m->pages->pluck('description')->values()]; })->values()));</script>
                 @foreach($modules->sortBy(function ($m) { return $m->description === 'Administrar' ? 1 : 0; }) as $module)
                 <div class="nav-separator" style="width:1px;height:20px;background:rgba(255,255,255,0.4);"></div>
@@ -98,6 +94,19 @@
                 @if($modules->isEmpty())
                 <a href="#" onclick="event.preventDefault();doLogout()" class="nav-link" style="padding:4px 12px;color:white;font-size:13px;font-weight:600;border-radius:4px;text-decoration:none;">Cerrar Sesión</a>
                 @endif
+                <div style="position:relative;">
+                    <button type="button" id="nb-bell" onclick="toggleNotifPanel(event)" title="Notificaciones" aria-label="Notificaciones" style="background:none;border:none;color:white;cursor:pointer;padding:6px 10px;display:flex;align-items:center;position:relative;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                        <span id="nb-count" style="display:none;position:absolute;top:0px;right:2px;background:#D24C19;color:#fff;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:15px;text-align:center;border-radius:9999px;border:2px solid #0c2a4d;padding:0 3px;">0</span>
+                    </button>
+                    <div id="nb-panel" style="display:none;position:absolute;top:calc(100% + 8px);right:0;width:340px;max-width:88vw;background:#ffffff;border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.25);overflow:hidden;z-index:120;text-align:left;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #e5e7eb;">
+                            <strong style="font-size:14px;color:#0c2a4d;">Notificaciones</strong>
+                            <button type="button" onclick="notifMarkAll(event)" style="background:none;border:none;color:#D24C19;font-size:12px;font-weight:700;cursor:pointer;">Marcar todas como leídas</button>
+                        </div>
+                        <div id="nb-list" style="max-height:380px;overflow-y:auto;"></div>
+                    </div>
+                </div>
                 <button id="menu-toggle" class="block md:hidden" onclick="toggleMenu()" style="background:none;border:none;color:white;font-size:24px;cursor:pointer;padding:4px 8px;">&#9776;</button>
             </div>
             <div id="mobile-menu" style="display:none;background:#ffffff;padding:10px 8px;position:absolute;top:100%;left:0;right:0;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,0.15);">
@@ -1133,8 +1142,9 @@ window.APP_BASE = @json(url('/'));
 window.__CSRF_TOKEN = '{{ csrf_token() }}';
 window.__FD_DELIVERY_FEE = {{ (float) config('fastdelivery.delivery_fee') }};
 </script>
-<script src="{{ url('js/app.js') }}?v={{ filemtime(public_path('js/dashboard-app.js')) }}"></script>
-<script src="{{ url('js/dashboard-help.js') }}?v={{ filemtime(public_path('js/dashboard-help.js')) }}"></script>
+<script src="{{ url('js/app.js') }}?v={{ is_file(base_path('public/js/dashboard-app.js')) ? filemtime(base_path('public/js/dashboard-app.js')) : time() }}"></script>
+<script src="{{ url('js/dashboard-help.js') }}?v={{ is_file(base_path('public/js/dashboard-help.js')) ? filemtime(base_path('public/js/dashboard-help.js')) : time() }}"></script>
+<script src="{{ url('js/dashboard-notifications.js') }}?v={{ is_file(base_path('public/js/dashboard-notifications.js')) ? filemtime(base_path('public/js/dashboard-notifications.js')) : time() }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof umSnapshotSessionNav === 'function') umSnapshotSessionNav();

@@ -29,7 +29,8 @@ rol Visitante y se responden por correo automático.
 1. **+ Nuevo caso** (solo en Mis casos): categoría (consulta,
    sugerencia, reclamo, pedido, pagos, cuenta, error de la app, rubro,
    otro), prioridad (Normal / Urgente), pedido linkeado opcional (tipo +
-   número), mensaje y foto opcional.
+   número), mensaje y foto opcional. Al crearlo se avisa con campana al
+   Admin principal y a tu asistente asignado, si tenés.
 2. **Mis casos**: filtros por estado, categoría y prioridad; cada grupo
    muestra usuario, casos y cuántos siguen activos.
 3. **Ver casos** despliega el historial del usuario y **Ver** abre el

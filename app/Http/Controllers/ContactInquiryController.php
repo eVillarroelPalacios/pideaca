@@ -148,6 +148,98 @@ class ContactInquiryController extends Controller
     }
 
     /**
+     * Detalle de un caso para abrirlo directo desde la campana
+     * (admin principal, dueño o asistente a cargo).
+     */
+    public function show(Request $request, ContactInquiry $contactInquiry)
+    {
+        if (! Auth::check()) {
+            return response()->json(['error' => 'No autenticado'], 401);
+        }
+
+        $user = Auth::user();
+        $isOwner = $contactInquiry->user_id !== null && (int) $contactInquiry->user_id === (int) $user->id;
+
+        if (! $user->isAdminPrincipal() && ! $isOwner && ! $this->isCaseAssignee($contactInquiry, $user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No tenés acceso a este caso.',
+            ], 404);
+        }
+
+        $contactInquiry->loadMissing(['user:id,name', 'user.assignedAssistant:id,name']);
+        $this->attachVisitorAssistants(collect([$contactInquiry]));
+
+        $assignee = null;
+        if ($contactInquiry->user && $contactInquiry->user->assignedAssistant) {
+            $assignee = ['id' => $contactInquiry->user->assignedAssistant->id, 'name' => $contactInquiry->user->assignedAssistant->name];
+        } elseif ($contactInquiry->user_id === null && $contactInquiry->getAttribute('visitor_assistant')) {
+            $assignee = $contactInquiry->getAttribute('visitor_assistant');
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => array_merge($contactInquiry->toArray(), ['assignee' => $assignee]),
+        ]);
+    }
+
+    /**
+     * Avisa un caso nuevo: al asistente a cargo del autor (si lo hay) y
+     * a los admins principales (menos el autor). La campana web y el push
+     * salen del mismo UserNotification (PushNotifier nunca interrumpe).
+     */
+    private function notifyNewInquiry(ContactInquiry $inquiry): void
+    {
+        try {
+            $targets = [];
+
+            if ($inquiry->user_id !== null) {
+                $aid = $inquiry->user?->assigned_assistant_id;
+                if ($aid) {
+                    $targets[(int) $aid] = true;
+                }
+            } else {
+                $email = strtolower(trim((string) $inquiry->email));
+                if ($email !== '') {
+                    $map = VisitorAssistantAssignment::where('email', $email)->first();
+                    if ($map) {
+                        $targets[(int) $map->assistant_id] = true;
+                    }
+                }
+            }
+
+            $principals = User::with('typeUser')->get()->filter(
+                fn (User $u) => $u->isAdminPrincipal() && ($inquiry->user_id === null || (int) $u->id !== (int) $inquiry->user_id)
+            );
+
+            foreach ($principals as $admin) {
+                $targets[(int) $admin->id] = true;
+            }
+
+            $snippet = trim($inquiry->full_name.' — '.$inquiry->message);
+            if (mb_strlen($snippet) > 120) {
+                $snippet = mb_substr($snippet, 0, 117).'...';
+            }
+
+            foreach (array_keys($targets) as $id) {
+                $target = User::find($id);
+                if (! $target) {
+                    continue;
+                }
+                app(PushNotifier::class)->notify(
+                    $target,
+                    UserNotification::TYPE_SUPPORT_ASSIGNED,
+                    'Nuevo caso de soporte',
+                    $snippet,
+                    ['inquiry_id' => $inquiry->id]
+                );
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
      * Asistentes disponibles (solo Admin): usuarios secundarios de SU
      * cuenta (mismo email, los que se gestionan en Gestión de Usuarios),
      * no-admin y con la página Consultas y Soporte.
@@ -789,6 +881,8 @@ class ContactInquiryController extends Controller
             'photo_path' => $photoPath,
         ]);
 
+        $this->notifyNewInquiry($inquiry->fresh());
+
         return response()->json([
             'success' => true,
             'message' => 'Caso creado. Te avisamos cuando te respondamos.',
@@ -882,7 +976,7 @@ class ContactInquiryController extends Controller
             'message.max' => 'El mensaje no puede superar los 5000 caracteres.',
         ]);
 
-        ContactInquiry::create([
+        $inquiry = ContactInquiry::create([
             'full_name' => $data['full_name'],
             'email' => $data['email'],
             'inquiry_type' => $data['inquiry_type'],
@@ -891,6 +985,8 @@ class ContactInquiryController extends Controller
             'role' => 'visitante',
             'priority' => 'normal',
         ]);
+
+        $this->notifyNewInquiry($inquiry->fresh());
 
         return response()->json([
             'success' => true,

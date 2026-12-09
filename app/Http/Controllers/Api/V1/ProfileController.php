@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Api\V1\Concerns\ResolvesAccount;
 use App\Http\Controllers\Controller;
+use App\Models\Address;
 use App\Models\Charge;
 use App\Models\Country;
 use App\Models\DriverWithdrawalRequest;
@@ -15,6 +16,7 @@ use App\Models\Region;
 use App\Models\Settlement;
 use App\Models\User;
 use App\Services\DriverWalletService;
+use App\Services\GeocodingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -702,7 +704,12 @@ class ProfileController extends Controller
             'province_id.exists' => 'La provincia seleccionada no existe.',
         ]);
 
-        $address = $user->primaryAddress();
+        $existing = $user->primaryAddress()->first();
+
+        // Las coordenadas se resuelven con política centralizada: se
+        // conservan si el texto no cambió y solo se geocodifica cuando hace
+        // falta (nunca se pisan con null a ciegas).
+        $coords = app(GeocodingService::class)->resolveFromIds($data, $existing);
 
         $changes = [
             'country_id' => $data['country_id'],
@@ -712,13 +719,13 @@ class ProfileController extends Controller
             'floor_apartment' => $data['floor_apartment'] ?? null,
             'postal_code' => $data['postal_code'] ?? null,
             'notes' => $data['notes'] ?? null,
-            'latitude' => $data['latitude'] ?? null,
-            'longitude' => $data['longitude'] ?? null,
+            'latitude' => $coords['latitude'],
+            'longitude' => $coords['longitude'],
             'is_primary' => true,
         ];
 
-        if ($address->exists()) {
-            $address->update($changes);
+        if ($existing) {
+            $existing->update($changes);
         } else {
             $user->addresses()->create($changes);
         }

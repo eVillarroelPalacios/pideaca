@@ -7,7 +7,11 @@
 La ventana única de soporte en la app (espejo de la ventana web del
 capítulo 2). Misma pantalla para todos, configurada por rol:
 
-- **Admin → Bandeja**: todos los casos + filtro por rol + estadísticas.
+- **Admin principal → Bandeja total**: todos los casos + filtro por
+  rol + estadísticas + asignación a asistentes.
+- **Asistente (secundario de la cuenta del Admin con la página) →
+  Bandeja recortada**: solo los casos de sus usuarios y visitantes
+  asignados; responde y resuelve, pero no crea casos.
 - **Resto → Mis casos**: solo los propios + **+ Nuevo caso**.
 
 ## Cómo se usa
@@ -29,7 +33,10 @@ capítulo 2). Misma pantalla para todos, configurada por rol:
    país con totales y promedio diario, mapa y barras por día.
 7. **Actualizar** recarga manual; además la lista se sondea sola cada 8 s
    mientras la pantalla está enfocada (solo repinta si algo cambió).
-8. Desde **Ayuda en línea** hay botón "Abrir un caso".
+8. La **campana 🔔** del encabezado muestra las no leídas y abre cada
+   aviso en su detalle (pedido, solicitud, trabajo o caso). Ver
+   capítulo 40.
+9. Desde **Ayuda en línea** hay botón "Abrir un caso".
 
 ## Referencia técnica
 

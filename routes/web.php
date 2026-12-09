@@ -19,6 +19,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MarketingController;
 use App\Http\Controllers\MercadoPagoCheckoutController;
 use App\Http\Controllers\ModuleController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OptionController;
 use App\Http\Controllers\OrdenesGestionController;
 use App\Http\Controllers\OrderController;
@@ -123,6 +124,17 @@ Route::middleware('page:consultas-sugerencias')->group(function () {
     Route::post('/contact-inquiries-users/assign-modal', [ContactInquiryController::class, 'assignModal'])->name('contact-inquiries.users.assign-modal');
     Route::get('/contact-inquiries-visitors', [ContactInquiryController::class, 'visitorEmails'])->name('contact-inquiries.visitors');
     Route::post('/contact-inquiries-visitors/assign-modal', [ContactInquiryController::class, 'assignVisitorsModal'])->name('contact-inquiries.visitors.assign-modal');
+});
+
+// Campana de notificaciones: cualquier usuario autenticado (sin página
+// requerida). Sin tocar middlewares ni rutas existentes.
+Route::middleware('auth')->group(function () {
+    Route::get('/notifications/recent', [NotificationController::class, 'recent'])->name('notifications.recent');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
+    // Detalle de un caso para abrirlo directo desde la campana
+    // (el permiso vive en el controlador: admin principal, dueño o asignado).
+    Route::get('/contact-inquiries/{contactInquiry}/detail', [ContactInquiryController::class, 'show'])->name('contact-inquiries.detail');
 });
 
 // Ventana única en modo propio: casos del usuario autenticado (sin página).
@@ -237,6 +249,20 @@ Route::get('/js/app.js', function () {
 
     return response()->file($path, ['Content-Type' => 'application/javascript; charset=utf-8']);
 })->name('assets.appjs');
+
+Route::get('/js/dashboard-help.js', function () {
+    $path = base_path('public/js/dashboard-help.js');
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, ['Content-Type' => 'application/javascript; charset=utf-8']);
+})->name('assets.helpjs');
+
+Route::get('/js/dashboard-notifications.js', function () {
+    $path = base_path('public/js/dashboard-notifications.js');
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, ['Content-Type' => 'application/javascript; charset=utf-8']);
+})->name('assets.notificationsjs');
 
 // Backoffice de dinero - Fase 1 (el controlador verifica Admin).
 Route::prefix('admin/billing')->name('admin.billing.')->group(function () {

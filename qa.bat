@@ -20,8 +20,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo [3/7] Tests Soporte (consultas, hilo, email a visitantes, asignacion a asistentes, login secundario, password)...
-C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --filter "ContactInquiriesTest|ContactSupportMineTest|ContactSupportUserAssignmentTest|SecondaryLoginTest|UserPasswordUpdateTest" --log-junit qa/logs/junit-soporte.xml > qa/logs/phpunit-soporte.log 2>&1
+echo [3/7] Tests Soporte (consultas, hilo, email a visitantes, asignacion a asistentes, login secundario, password, campana y propuestas)...
+C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --filter "ContactInquiriesTest|ContactSupportMineTest|ContactSupportUserAssignmentTest|SecondaryLoginTest|UserPasswordUpdateTest|NotificationBellTest|QuoteProposalNotificationTest|MarketOrderPaymentGateTest|ProviderDistanceGeocodingTest" --log-junit qa/logs/junit-soporte.xml > qa/logs/phpunit-soporte.log 2>&1
 if errorlevel 1 (
   echo La puerta Soporte quedo en ROJO. Revisa qa/logs/phpunit-soporte.log.
   del qa\logs\.lock
@@ -29,10 +29,11 @@ if errorlevel 1 (
   exit /b 1
 )
 echo [4/7] App movil (tipos + lint)...
+if not exist mobile\package.json goto qa_mobile_skip
 cd mobile
 call npx tsc --noEmit > ..\qa\logs\tsc.log 2>&1
 if errorlevel 1 (
-  echo La puerta movil (tsc) quedo en ROJO. Revisa qa/logs/tsc.log.
+  echo La puerta movil tsc quedo en ROJO. Revisa qa/logs/tsc.log.
   cd ..
   del qa\logs\.lock
   pause
@@ -40,8 +41,15 @@ if errorlevel 1 (
 )
 echo OK > ..\qa\logs\tsc.status
 call npx expo lint > ..\qa\logs\lint.log 2>&1
-echo [5/7] Sintaxis JS + vistas Blade...
 cd ..
+goto qa_mobile_done
+:qa_mobile_skip
+echo SKIP: carpeta mobile eliminada del repo, puerta omitida.
+echo SKIP: carpeta mobile eliminada del repo, puerta omitida. > qa\logs\tsc.log
+echo SKIP > qa\logs\tsc.status
+echo SKIP: carpeta mobile eliminada del repo, puerta omitida. > qa\logs\lint.log
+:qa_mobile_done
+echo [5/7] Sintaxis JS + vistas Blade...
 call node --check public\js\dashboard-app.js > qa\logs\js.log 2>&1
 if errorlevel 1 (
   echo La puerta JS quedo en ROJO. Revisa qa/logs/js.log.
@@ -50,6 +58,13 @@ if errorlevel 1 (
   exit /b 1
 )
 call node --check public\js\dashboard-help.js >> qa\logs\js.log 2>&1
+if errorlevel 1 (
+  echo La puerta JS quedo en ROJO. Revisa qa/logs/js.log.
+  del qa\logs\.lock
+  pause
+  exit /b 1
+)
+call node --check public\js\dashboard-notifications.js >> qa\logs\js.log 2>&1
 if errorlevel 1 (
   echo La puerta JS quedo en ROJO. Revisa qa/logs/js.log.
   del qa\logs\.lock

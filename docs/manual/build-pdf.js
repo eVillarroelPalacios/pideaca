@@ -106,6 +106,8 @@ const chapters = [
   'movil/39-mi-dinero.md',
   'web/30-centro-ayuda.md',
   'movil/40-ayuda.md',
+  'web/31-notificaciones.md',
+  'web/32-filtro-distancia.md',
 ];
 
 const sections = chapters.map((f) => {

@@ -309,6 +309,13 @@ class DriverController extends Controller
             ], 422);
         }
 
+        if ($order->requiresVerifiedPayment() && ! $order->hasVerifiedCharge()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El pago aún no está acreditado. Verificá el pago antes de continuar.',
+            ], 422);
+        }
+
         DB::transaction(function () use ($order) {
             $order->update(['delivery_status' => 'picked_up']);
         });
@@ -341,6 +348,13 @@ class DriverController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Este pedido ya fue entregado.',
+            ], 422);
+        }
+
+        if ($order->requiresVerifiedPayment() && ! $order->hasVerifiedCharge()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El pago aún no está acreditado. Verificá el pago antes de continuar.',
             ], 422);
         }
 

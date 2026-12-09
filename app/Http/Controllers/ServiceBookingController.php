@@ -9,6 +9,8 @@ use App\Models\ServiceOrder;
 use App\Models\ServiceQuote;
 use App\Models\ServiceType;
 use App\Models\SubGroup;
+use App\Models\UserNotification;
+use App\Services\PushNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -414,6 +416,27 @@ class ServiceBookingController extends Controller
                 'success' => false,
                 'message' => 'No se pudo enviar la propuesta. Intenta nuevamente.',
             ], 500);
+        }
+
+        // Aviso explícito al cliente en cada envío (haya o no cambios):
+        // el observer solo cubre creates directos y cambios dirty.
+        try {
+            $freshQuote = $quote->fresh();
+            app(PushNotifier::class)->notify(
+                $serviceOrder->customer,
+                UserNotification::TYPE_QUOTE_PROPOSAL,
+                'Nueva propuesta recibida',
+                ($provider->business_name ?? 'Un profesional').' te envió una propuesta.',
+                [
+                    'kind' => 'service',
+                    'order_id' => $serviceOrder->id,
+                    'order_type' => $serviceOrder->order_type,
+                    'quote_id' => $freshQuote ? $freshQuote->id : $quote->id,
+                    'url' => '/request/'.$serviceOrder->id,
+                ]
+            );
+        } catch (\Throwable $notifyError) {
+            report($notifyError);
         }
 
         return response()->json([

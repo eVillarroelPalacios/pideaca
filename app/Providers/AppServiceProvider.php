@@ -2,9 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\Order;
 use App\Models\ServiceOrder;
 use App\Models\ServiceQuote;
 use App\Models\ServiceRating;
+use App\Observers\MarketOrderObserver;
 use App\Observers\ServiceOrderObserver;
 use App\Observers\ServiceQuoteObserver;
 use App\Observers\ServiceRatingObserver;
@@ -33,6 +35,8 @@ class AppServiceProvider extends ServiceProvider
         ServiceOrder::observe(ServiceOrderObserver::class);
         ServiceQuote::observe(ServiceQuoteObserver::class);
         ServiceRating::observe(ServiceRatingObserver::class);
+        // Mercado: avisa cambios de estado de pedidos sin tocar controladores.
+        Order::observe(MarketOrderObserver::class);
 
         // @money($value) o @money($value, $currency)
         Blade::directive('money', function (string $expression) {

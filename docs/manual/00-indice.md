@@ -44,6 +44,8 @@ Idioma: español. Fuentes versionadas junto al código.
 37. `web/30-centro-ayuda.md` — Ventana web: Centro de Ayuda.
 38. `movil/40-ayuda.md` — Pantalla móvil: Ayuda en línea.
 39. `flujos/25-pin-entrega-disputas.md` — Flujo transversal: PIN de entrega y disputas con reembolso.
+40. `web/31-notificaciones.md` — Campana de notificaciones (web y app): badge, panel, destinos y tipos de aviso.
+41. `web/32-filtro-distancia.md` — Filtro de distancia (buscador público y Solicitudes): radio, ubicación de referencia y geocodificación de direcciones.
 
 > Cada capítulo incluye captura real generada por el robot QA (`qa/`).
 > Para regenerar el PDF: `node docs/manual/build-pdf.js` (requiere Chrome).

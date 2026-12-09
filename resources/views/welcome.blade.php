@@ -171,7 +171,7 @@
                                 $initialsPalette = ['#D24C19', '#0c2a4d', '#047857', '#7c3aed', '#b45309', '#0e7490'];
                                 $initialsColor = $initialsPalette[((int) $provider['id']) % count($initialsPalette)];
                             @endphp
-                            <div class="flip-card" data-idx="{{ $idx }}" data-category="{{ mb_strtoupper($provider['category']) }}" data-groups="{{ mb_strtoupper(implode(',', $provider['groups'])) }}" data-zone="{{ $provider['zone'] ?? '' }}" data-search="{{ $searchTerms }}"><div class="flip-inner"><div class="flip-face flip-front"><div class="ad-card" style="position:relative;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;background:white;box-shadow:0 4px 14px rgba(0,0,0,0.05);">
+                            <div class="flip-card" data-idx="{{ $idx }}" data-category="{{ mb_strtoupper($provider['category']) }}" data-groups="{{ mb_strtoupper(implode(',', $provider['groups'])) }}" data-zone="{{ $provider['zone'] ?? '' }}" data-lat="{{ $provider['latitude'] ?? '' }}" data-lng="{{ $provider['longitude'] ?? '' }}" data-search="{{ $searchTerms }}"><div class="flip-inner"><div class="flip-face flip-front"><div class="ad-card" style="position:relative;border:1px solid #e5e7eb;border-radius:0;overflow:hidden;background:white;box-shadow:0 4px 14px rgba(0,0,0,0.05);">
                                 @if(isset($provider['status']) && strtolower($provider['status']) === 'prueba')
                                 <span class="ad-trial-band" style="position:absolute;top:0;right:18px;z-index:3;display:block;width:82px;text-align:center;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#2b313a;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));">
                                     <span style="display:block;height:9px;background:linear-gradient(180deg,#666d78 0%,#8b929d 55%,#b4bac4 100%);border-radius:3px 3px 0 0;box-shadow:inset 0 1px 2px rgba(0,0,0,.4);"></span>
@@ -1781,8 +1781,11 @@
     // Por defecto se busca en todas partes (sin límite de distancia).
     // activo:false equivale a la opción "Buscar en todas partes".
     // La referencia se geocodifica de verdad (Nominatim/OSM) y cada comercio
-    // se ubica por su zona declarada (data-zone). No se inventan posiciones:
-    // si algo no se puede ubicar, se usa coincidencia de zona por texto.
+    // se ubica por sus coordenadas guardadas (data-lat/data-lng de su
+    // dirección principal). Solo sin coordenadas se intenta la zona
+    // declarada (data-zone), y si tampoco se ubica se excluye: con el
+    // filtro activo el radio se respeta estrictamente. La coincidencia de
+    // zona por texto solo se usa cuando la referencia no se pudo ubicar.
     window.filtroDistancia = { activo: false, radioKm: 10, ubicacion: null, lat: null, lng: null, soloTexto: false };
     var adGeoCache = {};
     try { adGeoCache = JSON.parse(sessionStorage.getItem('pideaca_geo_cache') || '{}'); } catch (e) { adGeoCache = {}; }
@@ -1969,11 +1972,19 @@
                 if (soloTexto || refLat === null || refLng === null) {
                     matchDist = adZoneTextMatch(card.getAttribute('data-zone') || '', search, filtro.ubicacion);
                 } else {
-                    var zc = adZoneCoordsSync(card);
-                    if (!zc) {
-                        matchDist = true;
+                    // Coordenadas reales de la dirección guardada: miden de
+                    // verdad contra la referencia.
+                    var plat = parseFloat(card.getAttribute('data-lat'));
+                    var plng = parseFloat(card.getAttribute('data-lng'));
+
+                    if (isFinite(plat) && isFinite(plng)) {
+                        matchDist = haversine(plat, plng, refLat, refLng) <= filtro.radioKm;
                     } else {
-                        matchDist = haversine(zc.lat, zc.lng, refLat, refLng) <= filtro.radioKm;
+                        // Sin coordenadas propias se intenta con la zona
+                        // declarada; si tampoco se ubica, se EXCLUYE (antes
+                        // se incluía y el radio no se respetaba).
+                        var zc = adZoneCoordsSync(card);
+                        matchDist = !!zc && haversine(zc.lat, zc.lng, refLat, refLng) <= filtro.radioKm;
                     }
                 }
             }

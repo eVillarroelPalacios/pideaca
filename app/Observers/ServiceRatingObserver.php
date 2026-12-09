@@ -25,6 +25,7 @@ class ServiceRatingObserver
             'Te calificaron con '.$rating->stars.'★',
             $rating->comment ?: 'Recibiste una nueva calificación.',
             [
+                'kind' => 'service',
                 'order_id' => $rating->service_order_id,
                 'url' => '/request/'.$rating->service_order_id,
             ],

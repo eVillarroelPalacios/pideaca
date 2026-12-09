@@ -54,13 +54,34 @@ try {
   }
 } catch { /* puerta aun no corrida en esta maquina */ }
 
+// Puerta Soporte: consultas, hilo, email a visitantes, asignacion a
+// asistentes, login secundario, password, campana, propuestas, pago
+// Mercado Pago y distancia/geocoding.
+let soporteTotal = 0;
+let soporteFailed = 0;
+let soporteFailList = [];
+try {
+  const junit = fs.readFileSync(path.join(LOGS, 'junit-soporte.xml'), 'utf-8');
+  const m = junit.match(/<testsuite[^>]*tests="(\d+)"[^>]*errors="(\d+)"[^>]*failures="(\d+)"/)
+    ?? junit.match(/tests="(\d+)"[\s\S]{0,200}?errors="(\d+)"[\s\S]{0,200}?failures="(\d+)"/);
+  if (m) {
+    soporteTotal = parseInt(m[1], 10);
+    soporteFailed = parseInt(m[2], 10) + parseInt(m[3], 10);
+  }
+  const re = /<testcase[^>]*class="([^"]+)"[^>]*name="([^"]+)"[^>]*>\s*<(failure|error)[^>]*message="([^"]{0,300})/g;
+  let hit;
+  while ((hit = re.exec(junit)) !== null && soporteFailList.length < 100) {
+    soporteFailList.push(`${hit[1]}::${hit[2]} — ${hit[4]}`);
+  }
+} catch { /* puerta aun no corrida en esta maquina */ }
+
 // App movil: tsc (puerta fail-fast) + eslint (informativo: hay errores
 // preexistentes en archivos no tocados, se reportan sin frenar).
+// Si la carpeta mobile fue eliminada del repo, la puerta queda SKIP.
 let tscState = 'no corrido';
 try {
-  tscState = fs.readFileSync(path.join(LOGS, 'tsc.status'), 'utf-8').trim().toUpperCase() === 'OK'
-    ? 'OK'
-    : 'ROJO';
+  tscState = fs.readFileSync(path.join(LOGS, 'tsc.status'), 'utf-8').trim().toUpperCase();
+  if (tscState !== 'OK' && tscState !== 'SKIP') tscState = 'ROJO';
 } catch { /* sin corrida */ }
 let lintSummary = 'no corrido';
 try {
@@ -95,7 +116,12 @@ ${beFailList.map((t) => `<tr><td>${t}</td><td>ROJO</td></tr>`).join('') || '<tr>
 
 <h2>Puerta PIN + disputas: ${pinTotal ? `${pinTotal - pinFailed}/${pinTotal} OK` : 'no corrida'}</h2>
 
-<h2>App móvil (tsc + lint): tsc ${tscState} · eslint: ${lintSummary}</h2>
+<h2>Puerta Soporte: ${soporteTotal ? `${soporteTotal - soporteFailed}/${soporteTotal} OK` : 'no corrida'}</h2>
+<table><tr><th>Test</th><th>Estado</th></tr>
+${soporteFailList.map((t) => `<tr><td>${t}</td><td>ROJO</td></tr>`).join('') || (soporteTotal ? '<tr><td colspan="2">Sin fallas en la corrida actual</td></tr>' : '<tr><td colspan="2">Puerta Soporte no corrida</td></tr>')}
+</table>
+
+<h2>App móvil (tsc + lint): tsc ${tscState}${tscState === 'SKIP' ? ' (puerta omitida: carpeta mobile eliminada)' : ''} · eslint: ${lintSummary}</h2>
 
 <h2>Navegador (barrido humo): ${smokeOk}/${smokeRows.length} ventanas OK</h2>
 <table><tr><th></th><th>Ventana</th><th>Detalle</th></tr>

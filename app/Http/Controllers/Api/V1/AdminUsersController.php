@@ -6,16 +6,19 @@ use App\Http\Controllers\Api\V1\Concerns\ResolvesAccount;
 use App\Http\Controllers\Controller;
 use App\Models\AccountActivationRequest;
 use App\Models\Address;
+use App\Models\Country;
 use App\Models\Group;
 use App\Models\Module;
 use App\Models\Page;
 use App\Models\Provider;
 use App\Models\ProviderImage;
 use App\Models\ProviderService;
+use App\Models\Region;
 use App\Models\ServiceType;
 use App\Models\TypeUser;
 use App\Models\User;
 use App\Models\UserStatus;
+use App\Services\GeocodingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -435,7 +438,15 @@ class AdminUsersController extends Controller
             ? $user
             : ($this->accountPrincipal($user) ?? $user);
 
-        $owner->addresses()->create($data + ['is_primary' => true]);
+        // El formulario web no manda coordenadas: se geocodifican acá para
+        // que el filtro de distancia tenga con qué medir.
+        $coords = app(GeocodingService::class)->resolveFromIds($data, null);
+
+        $owner->addresses()->create($data + [
+            'latitude' => $coords['latitude'],
+            'longitude' => $coords['longitude'],
+            'is_primary' => true,
+        ]);
 
         return response()->json([
             'success' => true,
@@ -475,7 +486,13 @@ class AdminUsersController extends Controller
 
         $data = $this->validatedAddress($request);
 
-        $address->update($data + ['is_primary' => true]);
+        $coords = app(GeocodingService::class)->resolveFromIds($data, $address);
+
+        $address->update($data + [
+            'latitude' => $coords['latitude'],
+            'longitude' => $coords['longitude'],
+            'is_primary' => true,
+        ]);
 
         return response()->json([
             'success' => true,

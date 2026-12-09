@@ -21,6 +21,8 @@ momento, sin salir de donde estás.
 4. **Preguntas** responde lo más común (permisos, contraseña, pedidos
    trabados, cobros, PIN de entrega y reclamos).
 5. Se cierra con **Cerrar**, la **×** o la tecla **Escape**.
+6. La **campana de notificaciones** vive aparte, en el NAV (ver
+   capítulo 40): no es parte de la Ayuda.
 
 ## Referencia técnica
 
