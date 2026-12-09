@@ -481,6 +481,13 @@ class ContactInquiriesController extends Controller
             return null;
         }
 
+        // Igual que el guard web `page:consultas-sugerencias`: quien tiene
+        // la pagina asignada ve las estadisticas (el modal web usa la misma
+        // fuente). Solo sin la pagina se deniega.
+        if ($request->user()?->hasPageUrl('consultas-sugerencias')) {
+            return null;
+        }
+
         return response()->json([
             'success' => false,
             'message' => 'Esta operación es solo para el equipo Admin.',

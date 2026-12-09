@@ -25,7 +25,7 @@ class ClientHomeTest extends TestCase
             ->assertSee('Pedir comida', false)
             ->assertSee('Necesito un servicio', false)
             ->assertSee('Mis servicios', false)
-            ->assertSee('viewBox="0 0 48 48"', false);
+            ->assertSee('data-ic-flip', false);
     }
 
     public function test_no_cliente_no_ve_la_pantalla_de_inicio(): void
