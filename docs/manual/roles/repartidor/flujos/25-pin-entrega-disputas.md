@@ -20,6 +20,8 @@ mismo funcionamiento:
 1. Al confirmarse el pedido se genera un **PIN de 4 dígitos**.
 2. El cliente lo ve en **Mis Pedidos** (web y app), dentro de la
    tarjeta del pedido activo, con el botón **Generar nuevo**.
+
+![Paso 2 — PIN visible en Mis Pedidos](img/flujo-pin-paso2.jpg)
 3. En destino, el repartidor **ingresa ese PIN** en su terminal para
    marcar entregado. Recién ahí se acredita su tarifa.
 4. En **retiro en local**, el cliente lo muestra en el mostrador.
@@ -37,6 +39,9 @@ mismo funcionamiento:
 1. El comprador toca **Reportar problema** dentro del pedido (desde
    confirmado hasta entregado) y cuenta qué pasó. Solo una disputa
    abierta por pedido; si ya hay una, se reutiliza.
+
+![Paso 1 — Botón Reportar problema](img/flujo-disputa-paso1.jpg)
+
 2. El pedido sigue su curso normal: la disputa vive aparte y no lo
    frena.
 3. El **administrador** ve la bandeja de disputas con el pedido, el

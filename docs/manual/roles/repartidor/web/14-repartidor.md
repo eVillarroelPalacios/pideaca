@@ -11,6 +11,9 @@ ofertas de viaje disponibles y pedidos en curso.
 
 1. **EN LÍNEA / Pausar**: solo en línea recibe ofertas. Antes hay que
    **configurar el vehículo** (sin unidad no llegan pedidos).
+
+![Paso 1 — Terminal e interruptor En línea](img/web-repartidor-paso1.jpg)
+
 2. **Zona de cobertura** y **Radar Sonoro** (aviso de nuevas ofertas).
 3. **KPIs**: ganancias de hoy, meta del día, aceptación y calificación.
 4. **Pedidos Disponibles**: ofertas del pool con tarifa de envío; se

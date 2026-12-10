@@ -4,6 +4,9 @@
 
 1. **Tienda.** El cliente entra al comercio, filtra por categorías y arma
    el carrito (variantes, agregados, cantidades; respeta stock y máximos).
+
+![Paso 1 — Tienda del comercio](img/flujo-compra-paso1.jpg)
+
 2. **Dirección y entrega.** Elige dirección (o la carga) y modalidad de
    envío según lo que ofrezca el comercio.
 3. **Pago.** Efectivo (paga al recibir), transferencia (adjunta
@@ -36,3 +39,6 @@
 - API: `/api/orders` (crear), `/api/orders/mine`, PATCH
   `/api/orders/{id}/status`, Mercado Pago retorno + polling.
 - Móvil: pantallas de comercio y Mis pedidos (Expo, mismo flujo).
+
+![Paso 5 — Seguimiento en Mis Pedidos](img/flujo-compra-paso5.jpg)
+

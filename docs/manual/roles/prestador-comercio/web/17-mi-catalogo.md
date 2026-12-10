@@ -14,6 +14,9 @@ productos, categorías y unidades de medida del comercio.
 2. **Productos**: alta con nombre, precio, variantes (tamaños), opciones
    y adicionales, foto y disponibilidad; se paginan de a 10 y se reagrupan
    por categoría.
+
+![Paso 2 — Alta de productos](img/web-mi-catalogo-paso2.jpg)
+
 3. **Categorías** y **Uds. de medida**: catálogos propios del comercio.
 
 ## Detrás de escena (referencia técnica)

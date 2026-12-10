@@ -4,6 +4,9 @@
 
 1. **Billetera.** Cada usuario carga su billetera según el catálogo de
    su país (capítulo 25): CBU/alias, email, teléfono o banco.
+
+![Paso 1 — Billetera y cuentas de cobro](img/flujo-retiros-paso1.jpg)
+
 2. **El dinero entra** por ventas (comercio), viajes (repartidor) o
    suscripciones, con la comisión de la regla vigente (capítulo 9).
 3. **Retiro.** El usuario pide el retiro e indica el comprobante; el

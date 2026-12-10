@@ -18,8 +18,14 @@ con un clic y se puede marcar como leída.
 
 1. El número indica cuántas tenés sin leer; si no hay número, estás
    al día.
+
+![Paso 1 — Campana con contador](img/web-notif-paso1.jpg)
+
 2. Tocá la campana para abrir el panel con las últimas (icono, título,
    detalle y hace cuánto llegaron); las no leídas se destacan.
+
+![Paso 2 — Panel de notificaciones](img/web-notif-paso2.jpg)
+
 3. Tocá una notificación para ir **directo al detalle**: tu pedido, tu
    solicitud, el trabajo del prestador o el caso de soporte. Al
    abrirla queda como leída y el contador baja solo.

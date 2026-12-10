@@ -81,7 +81,7 @@ if errorlevel 1 (
 C:\xampp\php\php.exe artisan view:clear >> qa\logs\blade.log 2>&1
 echo [6/7] Barrido humo del navegador...
 cd qa
-call npx playwright test > logs/smoke.log 2>&1
+call npx playwright test smoke.spec.ts > logs/smoke.log 2>&1
 echo [7/7] Reporte...
 node report.js
 del ..\qa\logs\.lock

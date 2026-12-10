@@ -13,6 +13,9 @@ stock (sin stock no se puede agregar al carrito).
 1. Requiere comercio asociado (si no, lo indica como en la captura).
 2. Tabla de productos con stock actual, ajustes manuales (+/- con motivo)
    e historial de movimientos.
+
+![Paso 2 — Tabla de stock](img/web-inventario-paso2.jpg)
+
 3. En la tienda, los productos sin stock se muestran deshabilitados con
    aviso "Sin stock en este momento".
 

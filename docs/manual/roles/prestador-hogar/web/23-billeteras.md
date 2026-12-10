@@ -11,6 +11,9 @@ Lo desactivado no aparece en los combos de los usuarios.
 ## Cómo se usa
 
 1. Tabla con país, nombre, código (único por país), campos y estado.
+
+![Paso 1 — Tabla de billeteras por país](img/web-billeteras-paso1.jpg)
+
 2. Alta con país, código, nombre visible y lista de campos; se activa o
    desactiva según corresponda. Los usuarios cargan la suya contra este
    catálogo y piden retiros.

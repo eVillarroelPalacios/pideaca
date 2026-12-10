@@ -10,6 +10,9 @@ presupuestos que le llegaron, con filtros y actualización.
 ## Cómo se usa
 
 1. Requiere perfil de prestador (si no, lo indica como en la captura).
+
+![Paso 1 — Lista de órdenes](img/web-ordenes-servicio-paso1.jpg)
+
 2. Filtro por estado y botón Actualizar (además del refresco automático).
 3. Cada orden muestra cliente, dirección, tipo (urgencia/cita/
    presupuesto), estado y fecha; de ahí se acepta, se presupuesta o se

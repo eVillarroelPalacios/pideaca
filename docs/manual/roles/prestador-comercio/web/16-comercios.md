@@ -12,6 +12,9 @@ una tarjeta se entra a la tienda o se contrata una suscripción.
 
 1. **Buscador** por nombre y **filtros** por rubro/grupo; pestañas de
    favoritos (estrella) y todos.
+
+![Paso 1 — Buscador y filtros de vidrieras](img/web-comercios-paso1.jpg)
+
 2. Cada tarjeta muestra productos/categorías, promo vigente y botones:
    estrella (favorito), suscribirse (plan del comercio) y abrir catálogo.
 3. Clic en la tarjeta → tienda del comercio (capítulo 10, flujo de compra).

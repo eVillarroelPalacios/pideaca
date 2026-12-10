@@ -12,6 +12,9 @@ pedido y su historial con calificación y repetir pedido.
 1. **Buscador** por plato, local o código de pedido.
 2. Pestañas **En curso** (pendiente, cocina, en camino) e **Historial**
    (entregados/cancelados, paginado de a 3) con filtro por estado.
+
+![Paso 2 — Pestañas En curso e Historial](img/web-mis-pedidos-paso2.jpg)
+
 3. Cada tarjeta muestra el tracking (En retiro / En entrega / Entregado),
    el repartidor y el total; desde el historial se califica y se repite.
 4. Cada pedido activo muestra su **PIN de entrega** de 4 dígitos con los

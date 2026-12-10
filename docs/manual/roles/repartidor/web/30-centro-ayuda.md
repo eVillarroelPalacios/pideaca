@@ -14,6 +14,9 @@ momento, sin salir de donde estás.
 
 1. El botón **"Ayuda"** (arriba) o el **"?"** (abajo a la derecha) abren
    el Centro de Ayuda.
+
+![Paso 1 — Modal de ayuda](img/web-ayuda-paso1.jpg)
+
 2. La pestaña **Esta ventana** muestra la guía rápida de la sección
    actual: pasos numerados + un tip.
 3. **Primeros pasos** trae la ruta inicial por rol (Cliente, Comercio,

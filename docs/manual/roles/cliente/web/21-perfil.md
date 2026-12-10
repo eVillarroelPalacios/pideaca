@@ -13,6 +13,9 @@ corresponde a su rol (negocio, dirección, vehículo o cuenta).
 
 1. **Mi Dirección**: país → provincia → calle/número/postal + notas.
    Sin dirección completa, el sistema bloquea la operatoria y trae acá.
+
+![Paso 1 — Panel Mi Dirección](img/web-perfil-paso1.jpg)
+
 2. El resto de los paneles dependen del rol (negocio, horarios y
    **promociones** para prestadores, vehículo para repartidores, etc.).
 3. Cada panel guarda con su botón y muestra mensajes de éxito/error.

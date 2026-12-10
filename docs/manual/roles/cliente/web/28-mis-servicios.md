@@ -11,6 +11,9 @@ tipo y fecha. Es el "Mis Pedidos" del mundo hogar.
 
 1. Filtros por estado/tipo y rango de fechas; la lista muestra el estado
    de cada solicitud con su timeline.
+
+![Paso 1 — Filtros y lista de servicios](img/web-mis-servicios-paso1.jpg)
+
 2. Sin solicitudes, invita a pedir desde Solicitar Servicio.
 3. Se actualiza sola con la ventana visible.
 

@@ -14,6 +14,9 @@ Abajo: pestañas Hoy/Historial con filtros por estado y búsqueda.
    los pedidos solo los ven los de la lista (no se liberan solos); si no,
    van al pool general. La **Lista de confianza** se arma buscando
    repartidores y con "Agregar a la lista".
+
+![Paso 1 — Centro de Despacho](img/web-pedidos-paso1.jpg)
+
 2. Cada pedido avanza: pendiente → en cocina → listo → asignado →
    retirado → entregado. Las acciones las ejecuta el comercio o el
    repartidor según el paso (el repartidor confirma el retiro con PIN).

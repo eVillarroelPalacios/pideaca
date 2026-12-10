@@ -20,6 +20,9 @@ aproximación: si un prestador está fuera del radio, no aparece.
 
 1. Abrí el filtro y elegí **Por distancia** (o **Buscar en todas
    partes** para desactivarlo).
+
+![Paso 1 — Filtro de distancia abierto](img/web-distancia-paso1.jpg)
+
 2. Mové el deslizador para fijar el **Radio** (1 a 50 km; arranca en
    10 km).
 3. Escribí la **Ubicación de referencia** (ej. `Salvador Soreda 6174,
@@ -33,6 +36,9 @@ aproximación: si un prestador está fuera del radio, no aparece.
 
 1. Completá **Mi Dirección** con país, provincia, calle y número
    exactos.
+
+![Paso 1 — Mi Dirección para geocodificar](img/web-distancia-perfil-paso1.jpg)
+
 2. Al guardar, el sistema ubica la dirección en el mapa solo y guarda
    sus coordenadas.
 3. Si cargaste tu dirección hace tiempo (o te mudaste), volvé a

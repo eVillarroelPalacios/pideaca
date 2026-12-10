@@ -11,6 +11,9 @@ las urgencias, citas y presupuestos.
 ## Cómo se usa
 
 1. Buscador por texto + filtros; tabs de favoritos y todos.
+
+![Paso 1 — Buscador y tarjetas de prestadores](img/web-solicitar-paso1.jpg)
+
 2. Cada tarjeta lleva a pedir: urgencia directa (botón 🚨 prendido solo
    si el prestador está dentro de su horario de atención), cita
    programada o presupuesto (con fotos/video y contexto dinámico).

@@ -31,6 +31,9 @@ rol Visitante y se responden por correo automático.
    otro), prioridad (Normal / Urgente), pedido linkeado opcional (tipo +
    número), mensaje y foto opcional. Al crearlo se avisa con campana al
    Admin principal y a tu asistente asignado, si tenés.
+
+![Paso 1 — Bandeja, filtros y botón Nuevo caso](img/web-consultas-paso1.jpg)
+
 2. **Mis casos**: filtros por estado, categoría y prioridad; cada grupo
    muestra usuario, casos y cuántos siguen activos.
 3. **Ver casos** despliega el historial del usuario y **Ver** abre el
@@ -41,6 +44,9 @@ rol Visitante y se responden por correo automático.
 
 1. Botón **"Asignar a Asistentes"** (arriba a la derecha, solo Admin
    principal) abre el modal **Asignar Clientes a Asistentes**.
+
+![Paso 1 — Modal Asignar a Asistentes](img/web-consultas-asignar-paso1.jpg)
+
 2. Elegí el asistente (combo con los secundarios de tu cuenta que
    tienen la página, `Nombre - email`): se tildan solos sus usuarios
    actuales.
