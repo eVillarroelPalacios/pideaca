@@ -1,5 +1,5 @@
 // Arma docs/manual/manual.html desde los .md + capturas y lo imprime a PDF.
-// Uso: node docs/manual/build-pdf.js [--pdf]
+// Uso: node docs/manual/build-pdf.js [--pdf] [--edicion=cliente|prestador-hogar|prestador-comercio|repartidor]
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -66,6 +66,15 @@ function mdToHtml(md) {
   return html;
 }
 
+// Edición completa por defecto; con --edicion=<rol> se arma el manual
+// del rol (capítulos copiados en roles/<rol>/ + edicion.json).
+const edArg = process.argv.find((a) => a.startsWith('--edicion='));
+let baseDir = __dirname;
+let coverSub = 'Guía ilustrada del funcionamiento del sistema (web + móvil) — español';
+let docTitle = 'Manual funcional de PideAca';
+let outHtml = 'manual.html';
+let outPdf = 'Manual-PideAca.pdf';
+
 const chapters = [
   '01-mapa-general.md',
   'web/10-consultas-sugerencias.md',
@@ -110,13 +119,25 @@ const chapters = [
   'web/32-filtro-distancia.md',
 ];
 
+if (edArg) {
+  const ed = edArg.split('=')[1];
+  const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'roles', ed, 'edicion.json'), 'utf-8'));
+  baseDir = path.join(__dirname, 'roles', ed);
+  chapters.length = 0;
+  chapters.push(...cfg.capitulos);
+  docTitle = cfg.titulo;
+  coverSub = `${cfg.titulo} — español`;
+  outHtml = 'manual.html';
+  outPdf = cfg.archivo;
+}
+
 const sections = chapters.map((f) => {
-  const md = fs.readFileSync(path.join(__dirname, f), 'utf-8');
+  const md = fs.readFileSync(path.join(baseDir, f), 'utf-8');
   return `<section class="chapter">${mdToHtml(md)}</section>`;
 }).join('\n');
 
 const doc = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<title>Manual funcional de PideAca</title>
+<title>${esc(docTitle)}</title>
 <style>
   body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.5; color: #111; max-width: 720px; margin: 0 auto; padding: 24px; }
   .cover { text-align: center; padding: 120px 0 60px 0; page-break-after: always; }
@@ -133,18 +154,18 @@ const doc = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
   code { background: #f1f5f9; padding: 1px 5px; border-radius: 3px; font-size: 10pt; }
   blockquote { border-left: 4px solid #ea580c; margin: 10px 0; padding: 6px 12px; background: #fff7ed; }
 </style></head><body>
-<div class="cover"><h1>Manual funcional de PideAca</h1><p>Guía ilustrada del funcionamiento del sistema (web + móvil) — español</p></div>
+<div class="cover"><h1>${esc(docTitle)}</h1><p>${esc(coverSub)}</p></div>
 ${sections}
 </body></html>`;
 
-fs.writeFileSync(path.join(__dirname, 'manual.html'), doc);
-console.log('manual.html generado');
+fs.writeFileSync(path.join(baseDir, outHtml), doc);
+console.log(`${outHtml} generado`);
 
 if (process.argv.includes('--pdf')) {
-  const out = path.join(__dirname, 'Manual-PideAca.pdf');
+  const out = path.join(baseDir, outPdf);
   execFileSync(
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    ['--headless', '--disable-gpu', '--no-sandbox', `--print-to-pdf=${out}`, '--no-pdf-header-footer', path.join(__dirname, 'manual.html')],
+    ['--headless', '--disable-gpu', '--no-sandbox', `--print-to-pdf=${out}`, '--no-pdf-header-footer', path.join(baseDir, outHtml)],
     { stdio: 'inherit' },
   );
   console.log('PDF generado:', out);

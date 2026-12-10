@@ -1,0 +1,25 @@
+{
+    "titulo":  "Manual funcional de PideAca â€” Prestador Hogar",
+    "archivo":  "Manual-PideAca-Prestador-Hogar.pdf",
+    "capitulos":  [
+                      "00-intro-prestador-hogar.md",
+                      "01-mapa-general.md",
+                      "flujos/20-registro-activacion.md",
+                      "web/24-gestionar-solicitudes.md",
+                      "web/19-ordenes-servicio.md",
+                      "web/29-reportes-hogar-repartidor.md",
+                      "flujos/24-suscripciones.md",
+                      "flujos/23-retiros-dinero.md",
+                      "web/23-billeteras.md",
+                      "web/32-filtro-distancia.md",
+                      "web/31-notificaciones.md",
+                      "web/21-perfil.md",
+                      "web/10-consultas-sugerencias.md",
+                      "web/30-centro-ayuda.md",
+                      "movil/32-provider-orders.md",
+                      "movil/34-billetera.md",
+                      "movil/35-menu.md",
+                      "movil/30-consultas.md",
+                      "movil/40-ayuda.md"
+                  ]
+}

@@ -1,0 +1,23 @@
+{
+    "titulo":  "Manual funcional de PideAca â€” Repartidor",
+    "archivo":  "Manual-PideAca-Repartidor.pdf",
+    "capitulos":  [
+                      "00-intro-repartidor.md",
+                      "01-mapa-general.md",
+                      "flujos/20-registro-activacion.md",
+                      "web/14-repartidor.md",
+                      "flujos/22-despacho-reparto.md",
+                      "flujos/25-pin-entrega-disputas.md",
+                      "web/29-reportes-hogar-repartidor.md",
+                      "flujos/23-retiros-dinero.md",
+                      "web/31-notificaciones.md",
+                      "web/21-perfil.md",
+                      "web/10-consultas-sugerencias.md",
+                      "web/30-centro-ayuda.md",
+                      "movil/37-repartidor.md",
+                      "movil/39-mi-dinero.md",
+                      "movil/35-menu.md",
+                      "movil/30-consultas.md",
+                      "movil/40-ayuda.md"
+                  ]
+}

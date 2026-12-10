@@ -1,0 +1,26 @@
+{
+    "titulo":  "Manual funcional de PideAca â€” Cliente",
+    "archivo":  "Manual-PideAca-Cliente.pdf",
+    "capitulos":  [
+                      "00-intro-cliente.md",
+                      "01-mapa-general.md",
+                      "flujos/20-registro-activacion.md",
+                      "web/25-solicitar-servicio.md",
+                      "web/28-mis-servicios.md",
+                      "web/13-mis-pedidos.md",
+                      "flujos/21-compra-mercado.md",
+                      "flujos/22-despacho-reparto.md",
+                      "flujos/25-pin-entrega-disputas.md",
+                      "web/32-filtro-distancia.md",
+                      "web/31-notificaciones.md",
+                      "web/21-perfil.md",
+                      "web/10-consultas-sugerencias.md",
+                      "web/30-centro-ayuda.md",
+                      "movil/31-my-orders.md",
+                      "movil/36-providers.md",
+                      "movil/33-comercios.md",
+                      "movil/35-menu.md",
+                      "movil/30-consultas.md",
+                      "movil/40-ayuda.md"
+                  ]
+}

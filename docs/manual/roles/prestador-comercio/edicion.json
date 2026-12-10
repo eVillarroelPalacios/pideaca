@@ -1,0 +1,31 @@
+{
+    "titulo":  "Manual funcional de PideAca â€” Prestador Comercio",
+    "archivo":  "Manual-PideAca-Prestador-Comercio.pdf",
+    "capitulos":  [
+                      "00-intro-prestador-comercio.md",
+                      "01-mapa-general.md",
+                      "flujos/20-registro-activacion.md",
+                      "web/16-comercios.md",
+                      "web/17-mi-catalogo.md",
+                      "web/18-inventario.md",
+                      "web/12-pedidos.md",
+                      "flujos/21-compra-mercado.md",
+                      "flujos/22-despacho-reparto.md",
+                      "flujos/25-pin-entrega-disputas.md",
+                      "web/22-reportes.md",
+                      "web/23-billeteras.md",
+                      "flujos/24-suscripciones.md",
+                      "flujos/23-retiros-dinero.md",
+                      "web/31-notificaciones.md",
+                      "web/21-perfil.md",
+                      "web/10-consultas-sugerencias.md",
+                      "web/30-centro-ayuda.md",
+                      "movil/33-comercios.md",
+                      "movil/32-provider-orders.md",
+                      "movil/34-billetera.md",
+                      "movil/39-mi-dinero.md",
+                      "movil/35-menu.md",
+                      "movil/30-consultas.md",
+                      "movil/40-ayuda.md"
+                  ]
+}

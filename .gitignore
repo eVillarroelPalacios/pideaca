@@ -32,3 +32,4 @@ database_pideaca*.sql
 /qa/logs
 
 docs/manual/manual.html
+docs/manual/roles/*/manual.html

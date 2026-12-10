@@ -49,3 +49,28 @@ Idioma: español. Fuentes versionadas junto al código.
 
 > Cada capítulo incluye captura real generada por el robot QA (`qa/`).
 > Para regenerar el PDF: `node docs/manual/build-pdf.js` (requiere Chrome).
+
+## Ediciones por rol
+
+El manual completo de arriba es la edición general (Admin). Además hay
+4 ediciones por rol, cada una con su copia independiente de capítulos
+(web + móvil), su intro y su PDF propio en `docs/manual/roles/<rol>/`:
+
+| Edición | Carpeta | PDF | Capítulos |
+|---|---|---|---|
+| Cliente | `roles/cliente/` | `Manual-PideAca-Cliente.pdf` | 20 (intro + registro, solicitar, mis servicios/pedidos, compra, despacho, PIN/disputas, distancia, notificaciones, perfil, soporte, ayuda + 6 móvil) |
+| Prestador Hogar | `roles/prestador-hogar/` | `Manual-PideAca-Prestador-Hogar.pdf` | 19 (intro + registro, gestionar solicitudes, órdenes, reportes hogar, suscripciones, retiros, billeteras, distancia, notificaciones, perfil, soporte, ayuda + 5 móvil) |
+| Prestador Comercio | `roles/prestador-comercio/` | `Manual-PideAca-Prestador-Comercio.pdf` | 25 (intro + registro, comercios, catálogo, inventario, pedidos, compra, despacho, PIN/disputas, reportes, billeteras, suscripciones, retiros, notificaciones, perfil, soporte, ayuda + 8 móvil) |
+| Repartidor | `roles/repartidor/` | `Manual-PideAca-Repartidor.pdf` | 17 (intro + registro, terminal, despacho, PIN/disputas, reportes, retiros, notificaciones, perfil, soporte, ayuda + 5 móvil) |
+
+Para regenerar el PDF de un rol (requiere Chrome):
+
+```sh
+node docs/manual/build-pdf.js --pdf --edicion=cliente
+node docs/manual/build-pdf.js --pdf --edicion=prestador-hogar
+node docs/manual/build-pdf.js --pdf --edicion=prestador-comercio
+node docs/manual/build-pdf.js --pdf --edicion=repartidor
+```
+
+> Las ediciones por rol son copias independientes: si cambia un capítulo
+> original, hay que volver a copiarlo a los roles que lo usan.
