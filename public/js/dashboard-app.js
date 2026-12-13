@@ -14981,6 +14981,7 @@
     function openServiceModal() {
         document.getElementById('service-edit-id').value = '';
         document.getElementById('service-name').value = '';
+        document.getElementById('service-desc').value = '';
         document.getElementById('service-name').classList.remove('err');
         document.getElementById('service-name-error').style.display = 'none';
         document.getElementById('service-msg').style.display = 'none';
@@ -14991,6 +14992,7 @@
     function openEditServiceModal(id, name, description) {
         document.getElementById('service-edit-id').value = id;
         document.getElementById('service-name').value = name;
+        document.getElementById('service-desc').value = description || '';
         document.getElementById('service-name').classList.remove('err');
         document.getElementById('service-name-error').style.display = 'none';
         document.getElementById('service-msg').style.display = 'none';
@@ -15023,11 +15025,12 @@
             ? (umManagedId() ? umAdminUserUrl('/services/') + editId : window.APP_BASE+"/profile/services"+"/" + editId)
             : (umManagedId() ? umAdminUserUrl('/services') : window.APP_BASE+"/profile/services");
         var method = editId ? 'PUT' : 'POST';
+        var description = document.getElementById('service-desc').value.trim();
 
         fetch(url, {
             method: method,
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
-            body: JSON.stringify({ name: name })
+            body: JSON.stringify({ name: name, description: description })
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {

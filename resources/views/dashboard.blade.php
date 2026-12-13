@@ -836,6 +836,7 @@
                         <h3 id="service-modal-title" style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 16px;">Agregar servicio</h3>
                         <input type="hidden" id="service-edit-id" />
                         <div><label class="field-label">Nombre del servicio</label><input type="text" id="service-name" class="field-input" placeholder="Ej: Pizza a la piedra" /><span class="err-msg" id="service-name-error"></span></div>
+                        <div style="margin-top:12px;"><label class="field-label">Descripción breve (opcional)</label><textarea id="service-desc" class="field-input" rows="3" maxlength="500" placeholder="Ej: Pizzas artesanales con masa de fermentación lenta, horno a leña."></textarea></div>
                         <div style="margin-top:20px;text-align:right;">
                             <span class="save-msg err" id="service-msg" style="display:none;margin-right:8px;"></span>
                             <button type="button" onclick="closeServiceModal()" title="Cancelar" aria-label="Cancelar" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:0;margin-right:8px;">
