@@ -1018,16 +1018,22 @@ class MarketController extends Controller
     }
 
     /**
-     * Comercios visibles en Mercado: activos y de la categoria del modulo.
+     * Comercios visibles en Mercado: activos y de la categoria del modulo
+     * o con subgrupos tildados de ese modulo (prestador mixto).
      */
     private function baseQuery(?int $moduleId)
     {
         return Provider::query()
             ->where('is_active', true)
-            ->when($moduleId, fn ($query) => $query->whereHas(
-                'category',
-                fn ($category) => $category->where('module_id', $moduleId)
-            ));
+            ->when($moduleId, fn ($query) => $query->where(function ($query) use ($moduleId) {
+                $query->whereHas(
+                    'category',
+                    fn ($category) => $category->where('groups.module_id', $moduleId)
+                )->orWhereHas(
+                    'subgroups.group',
+                    fn ($group) => $group->where('groups.module_id', $moduleId)
+                );
+            }));
     }
 
     /**

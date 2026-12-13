@@ -18,6 +18,7 @@ use App\Models\ProductOptionGroup;
 use App\Models\ProductVariant;
 use App\Models\Provider;
 use App\Models\ProviderImage;
+use App\Models\SubGroup;
 use App\Models\SubscriptionPlan;
 use App\Models\TypeUser;
 use App\Models\User;
@@ -191,6 +192,59 @@ class ClientPanelTest extends TestCase
 
         $empty = $this->getJson('/api/providers?search=zzzz')->json('providers');
         $this->assertSame([], $empty);
+    }
+
+    public function test_providers_module_filter_includes_mixed_and_subgroup_only_providers(): void
+    {
+        $mercado = Module::create(['description' => 'Mercado Test']);
+        $hogar = Module::create(['description' => 'Hogar Test']);
+        $comercioGroup = Group::create(['description' => 'Pizzerías Test', 'module_id' => $mercado->id]);
+        $hogarGroup = Group::create(['description' => 'Plomeros Test', 'module_id' => $hogar->id]);
+        $sub = SubGroup::firstOrCreate(['description' => 'Pizzas Test', 'group_id' => $comercioGroup->id]);
+
+        $makeUser = fn (string $name, string $email) => User::create([
+            'name' => $name,
+            'email' => $email,
+            'type_user_id' => $this->prestadorType->id,
+            'password' => 'password',
+        ]);
+
+        // Mixto: categoría principal en Hogar + subgrupo tildado en Comercio.
+        $mix = Provider::create([
+            'user_id' => $makeUser('Mixto Uno', 'mixto@example.com')->id,
+            'business_name' => 'Mixto Uno',
+            'is_active' => true,
+            'category_id' => $hogarGroup->id,
+        ]);
+        $mix->subgroups()->attach($sub->id);
+
+        // Solo subgrupo (caso Pizzería Paysandú): sin categoría principal.
+        $subOnly = Provider::create([
+            'user_id' => $makeUser('Solo Subgrupo', 'solo@example.com')->id,
+            'business_name' => 'Solo Subgrupo',
+            'is_active' => true,
+            'category_id' => null,
+        ]);
+        $subOnly->subgroups()->attach($sub->id);
+
+        // Sin categoría ni subgrupos: no aparece bajo filtro de módulo.
+        $none = Provider::create([
+            'user_id' => $makeUser('Sin Nada', 'nada@example.com')->id,
+            'business_name' => 'Sin Nada',
+            'is_active' => true,
+        ]);
+
+        $ids = collect($this->getJson('/api/providers?module_id=' . $mercado->id)->json('providers'))
+            ->pluck('id')->all();
+
+        $this->assertContains($mix->id, $ids);
+        $this->assertContains($subOnly->id, $ids);
+        $this->assertNotContains($none->id, $ids);
+
+        // El mixto también sigue visible en Hogar por su categoría principal.
+        $hogarIds = collect($this->getJson('/api/providers?module_id=' . $hogar->id)->json('providers'))
+            ->pluck('id')->all();
+        $this->assertContains($mix->id, $hogarIds);
     }
 
     public function test_providers_listing_reports_active_subscription_plans(): void

@@ -60,11 +60,18 @@ class ProviderController extends Controller
             ? Module::find($request->integer('module_id'))
             : null;
 
+        // Módulo por categoría principal O por subgrupos tildados: un
+        // prestador mixto (ej. principal en Hogar + subgrupo en Comercio)
+        // aparece en ambos lados.
         $base = Provider::query()
             ->where('is_active', true)
             ->when($module, function ($query) use ($module) {
-                $query->whereHas('category', fn ($category) => $category
-                    ->where('module_id', $module->id));
+                $query->where(function ($query) use ($module) {
+                    $query->whereHas('category', fn ($category) => $category
+                        ->where('groups.module_id', $module->id))
+                        ->orWhereHas('subgroups.group', fn ($group) => $group
+                            ->where('groups.module_id', $module->id));
+                });
             })
             ->when($search !== '', function ($query) use ($search) {
                 $query->whereRaw('LOWER(business_name) LIKE ?', ['%'.mb_strtolower($search).'%']);
