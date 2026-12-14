@@ -107,6 +107,11 @@
                         <div id="nb-list" style="max-height:380px;overflow-y:auto;"></div>
                     </div>
                 </div>
+                @php
+                    // $esAndroid se define acá porque el NAV lo necesita antes
+                    // del bloque de perfil (línea ~285), que lo vuelve a asignar igual.
+                    $esAndroid = str_contains(strtolower((string) request()->header('User-Agent', '')), 'android');
+                @endphp
                 @if($esAndroid)
                 <a id="nav-apk-dl" href="{{ $androidApkUrl ?? '' }}" data-apk-url="{{ $androidApkUrl ?? '' }}" title="Descargar app" aria-label="Descargar app" style="display:none;background:#D24C19;border-radius:4px;color:white;padding:6px 10px;align-items:center;text-decoration:none;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg>

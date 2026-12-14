@@ -33,6 +33,24 @@ class DashboardHomeRouteTest extends TestCase
             ->assertDontSee('id="profile-sidebar"', false);
     }
 
+    public function test_panel_muestra_boton_descarga_en_android(): void
+    {
+        // Regresión: el botón del NAV usaba $esAndroid antes de su
+        // definición y rompía el panel con 500 (Undefined variable).
+        $this->actingAs($this->makeClient())
+            ->get('/', ['User-Agent' => 'Mozilla/5.0 (Linux; Android 14)'])
+            ->assertOk()
+            ->assertSee('id="nav-apk-dl"', false);
+    }
+
+    public function test_panel_no_muestra_boton_descarga_en_escritorio(): void
+    {
+        $this->actingAs($this->makeClient())
+            ->get('/', ['User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'])
+            ->assertOk()
+            ->assertDontSee('id="nav-apk-dl"', false);
+    }
+
     public function test_la_url_vieja_del_panel_redirige_a_la_raiz(): void
     {
         $this->get('/dashboard')
