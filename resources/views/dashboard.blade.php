@@ -529,8 +529,8 @@
                                     <div class="pcard">
                                         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:2px;">
                                             <div><h3 class="pcard-title" style="margin-bottom:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z"/><path d="M6 6h.008v.008H6V6Z"/></svg> Servicios</h3></div>
-                                            <button type="button" onclick="openServiceModal()" title="Agregar servicio" aria-label="Agregar servicio" style="background:#D24C19;color:#fff;border:none;padding:8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:0;">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                                            <button type="button" onclick="openServiceModal()" title="Agregar servicio" aria-label="Agregar servicio" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;">
+                                                Agregar
                                             </button>
                                         </div>
                                         <div id="services-loading" style="text-align:center;padding:20px;color:#94a3b8;font-size:12px;">Cargando servicios...</div>
@@ -544,8 +544,8 @@
                                     <div class="pcard">
                                         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:2px;">
                                             <div><h3 class="pcard-title" style="margin-bottom:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg> Mis Promociones</h3></div>
-                                            <button type="button" onclick="fdPromoNew()" title="Nueva promoción" aria-label="Nueva promoción" style="background:#D24C19;color:#fff;border:none;padding:8px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                                            <button type="button" onclick="fdPromoNew()" title="Nueva promoción" aria-label="Nueva promoción" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;">
+                                                Agregar
                                             </button>
                                         </div>
                                         <p class="pcard-sub">Descuentos que definís vos: se muestran en tu tarjeta y tu detalle. Informativos por ahora.</p>
@@ -799,7 +799,7 @@
                                         </div>
                                         <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;">
                                             <span class="save-msg" id="wallet-msg"></span>
-                                            <button type="button" onclick="submitPayoutAccount()" title="Agregar billetera" aria-label="Agregar billetera" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;">+ Agregar</button>
+                                            <button type="button" onclick="submitPayoutAccount()" title="Agregar billetera" aria-label="Agregar billetera" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;">Agregar</button>
                                         </div>
                                         <p style="font-size:11.5px;line-height:1.5;color:#64748b;margin:12px 0 0;">Necesitás al menos una billetera activa para operar (recibir pedidos, trabajos o repartos). La primera que agregues queda como predeterminada para tus liquidaciones.</p>
                                     </div>
