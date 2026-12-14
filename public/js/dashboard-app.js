@@ -15947,6 +15947,8 @@
         sel.innerHTML = '';
         (walletTypesCache || []).forEach(function (t) {
             if (String(t.country || '').toUpperCase() !== country) return;
+            // Solo Mercado Pago: no se ofrecen otros tipos de billetera.
+            if (!/mercado/i.test(t.name || '')) return;
             var opt = document.createElement('option');
             opt.value = t.id;
             opt.textContent = t.name;
