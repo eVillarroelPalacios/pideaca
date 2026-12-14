@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CompanySetting;
+use App\Models\Charge;
 use App\Models\FeeRule;
 use App\Models\LedgerEntry;
 use App\Models\MembershipInvoice;
@@ -116,6 +117,23 @@ class AdminBillingController extends Controller
             'success' => true,
             'message' => 'Regla actualizada. Rige para cobros nuevos.',
             'rule' => $rule->fresh(),
+        ]);
+    }
+
+    public function destroyFeeRule(FeeRule $rule)
+    {
+        if ($denied = $this->deny()) {
+            return $denied;
+        }
+
+        // Los cobros ya hechos conservan sus montos; solo se suelta la
+        // referencia a la regla para no dejar punteros colgados.
+        Charge::where('fee_rule_id', $rule->id)->update(['fee_rule_id' => null]);
+        $rule->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Regla eliminada. No afecta cobros ya hechos.',
         ]);
     }
 

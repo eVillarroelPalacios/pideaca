@@ -269,6 +269,7 @@ Route::prefix('admin/billing')->name('admin.billing.')->group(function () {
     Route::get('/fee-rules', [AdminBillingController::class, 'feeRules'])->name('fee-rules.index');
     Route::post('/fee-rules', [AdminBillingController::class, 'storeFeeRule'])->name('fee-rules.store');
     Route::put('/fee-rules/{rule}', [AdminBillingController::class, 'updateFeeRule'])->name('fee-rules.update');
+    Route::delete('/fee-rules/{rule}', [AdminBillingController::class, 'destroyFeeRule'])->name('fee-rules.destroy');
     Route::get('/company', [AdminBillingController::class, 'companyMatrix'])->name('company.index');
     Route::put('/company', [AdminBillingController::class, 'updateCompanyMatrix'])->name('company.update');
     Route::get('/settlements', [AdminBillingController::class, 'settlements'])->name('settlements.index');

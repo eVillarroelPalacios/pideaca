@@ -67,7 +67,7 @@
             <div><label class="field-label">Mínimo por cobro</label><input type="number" id="dn-rule-min" class="field-input" min="0" step="0.01" placeholder="150" /></div>
             <div><label class="field-label">Activa</label><select id="dn-rule-active" class="field-input"><option value="1">Sí</option><option value="0">No</option></select></div>
         </div>
-        <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="dnSaveRule()" class="dn-btn-full" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar regla</button></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;"><button type="button" id="dn-rule-cancel-btn" onclick="dnCancelEdit()" style="display:none;background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Cancelar</button><button type="button" id="dn-rule-save-btn" onclick="dnSaveRule()" class="dn-btn-full" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar regla</button></div>
         <p style="font-size:11.5px;color:#64748b;">Cambiar el % rige para cobros futuros. Lo ya cobrado conserva su foto.</p>
     </div>
 

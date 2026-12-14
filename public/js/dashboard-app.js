@@ -16180,6 +16180,9 @@
         };
     }
 
+    var dnRulesCache = [];
+    var dnEditingRuleId = null;
+
     async function dnLoadRules() {
         var r = await dnFetch('/admin/billing/fee-rules');
         var body = document.getElementById('dn-rules-body');
@@ -16193,7 +16196,8 @@
             return;
         }
         body.innerHTML = '';
-        r.data.data.forEach(function (rule) {
+        dnRulesCache = Array.isArray(r.data.data) ? r.data.data : [];
+        dnRulesCache.forEach(function (rule) {
             var tr = document.createElement('tr');
             tr.innerHTML = '<td style="padding:8px;border:1px solid #e2e8f0;"></td>'.repeat(0);
             var cells = [rule.module, rule.country || '—', rule.currency || '—', rule.percent + '%', rule.min_fee, rule.active ? 'Sí' : 'No'];
@@ -16204,13 +16208,25 @@
                 tr.appendChild(td);
             });
             var act = document.createElement('td');
-            act.style.cssText = 'padding:8px;border:1px solid #e2e8f0;';
+            act.style.cssText = 'padding:8px;border:1px solid #e2e8f0;white-space:nowrap;';
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.textContent = rule.active ? 'Desactivar' : 'Activar';
-            btn.style.cssText = 'background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;';
+            btn.style.cssText = 'background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;margin-right:6px;';
             btn.onclick = function () { dnToggleRule(rule.id, !rule.active); };
             act.appendChild(btn);
+            var del = document.createElement('button');
+            del.type = 'button';
+            del.textContent = 'Eliminar';
+            del.style.cssText = 'background:#fff;color:#b91c1d;border:1px solid #fca5a5;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;';
+            del.onclick = function () { dnDeleteRule(rule.id); };
+            act.appendChild(del);
+            var edit = document.createElement('button');
+            edit.type = 'button';
+            edit.textContent = 'Editar';
+            edit.style.cssText = 'background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;';
+            edit.onclick = function () { dnEditRule(rule.id); };
+            act.appendChild(edit);
             tr.appendChild(act);
             body.appendChild(tr);
         });
@@ -16225,14 +16241,60 @@
             min_fee: parseFloat(document.getElementById('dn-rule-min').value) || 0,
             active: document.getElementById('dn-rule-active').value === '1'
         };
-        var r = await dnFetch('/admin/billing/fee-rules', { method: 'POST', headers: dnCsrf(), body: JSON.stringify(body) });
+        var url = '/admin/billing/fee-rules';
+        var method = 'POST';
+        if (dnEditingRuleId) {
+            url += '/' + dnEditingRuleId;
+            method = 'PUT';
+            delete body.module;
+        }
+        var r = await dnFetch(url, { method: method, headers: dnCsrf(), body: JSON.stringify(body) });
         dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Guardado.' : 'Error.'), !!(r.ok && r.data && r.data.success));
-        if (r.ok) dnLoadRules();
+        if (r.ok) { dnCancelEdit(); dnLoadRules(); }
+    }
+
+    function dnEditRule(id) {
+        var rule = null;
+        (dnRulesCache || []).forEach(function (r) {
+            if (String(r.id) === String(id)) rule = r;
+        });
+        if (!rule) return;
+        dnEditingRuleId = rule.id;
+        document.getElementById('dn-rule-module').value = rule.module || 'mercado';
+        document.getElementById('dn-rule-module').disabled = true;
+        document.getElementById('dn-rule-country').value = rule.country || '';
+        document.getElementById('dn-rule-currency').value = rule.currency || '';
+        document.getElementById('dn-rule-percent').value = rule.percent;
+        document.getElementById('dn-rule-min').value = rule.min_fee;
+        document.getElementById('dn-rule-active').value = rule.active ? '1' : '0';
+        document.getElementById('dn-rule-save-btn').textContent = 'Actualizar regla';
+        document.getElementById('dn-rule-cancel-btn').style.display = '';
+        document.getElementById('dn-rules-table').scrollIntoView();
+    }
+
+    function dnCancelEdit() {
+        dnEditingRuleId = null;
+        document.getElementById('dn-rule-module').value = 'mercado';
+        document.getElementById('dn-rule-module').disabled = false;
+        document.getElementById('dn-rule-country').value = '';
+        document.getElementById('dn-rule-currency').value = '';
+        document.getElementById('dn-rule-percent').value = '';
+        document.getElementById('dn-rule-min').value = '';
+        document.getElementById('dn-rule-active').value = '1';
+        document.getElementById('dn-rule-save-btn').textContent = 'Guardar regla';
+        document.getElementById('dn-rule-cancel-btn').style.display = 'none';
     }
 
     async function dnToggleRule(id, active) {
         var r = await dnFetch('/admin/billing/fee-rules/' + id, { method: 'PUT', headers: dnCsrf(), body: JSON.stringify({ active: active }) });
         dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Actualizado.' : 'Error.'), !!(r.ok && r.data && r.data.success));
+        if (r.ok) dnLoadRules();
+    }
+
+    async function dnDeleteRule(id) {
+        if (!window.confirm('¿Eliminar esta regla? No afecta cobros ya hechos.')) return;
+        var r = await dnFetch('/admin/billing/fee-rules/' + id, { method: 'DELETE', headers: dnCsrf() });
+        dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Eliminada.' : 'Error.'), !!(r.ok && r.data && r.data.success));
         if (r.ok) dnLoadRules();
     }
 
