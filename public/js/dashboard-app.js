@@ -13845,18 +13845,11 @@
 
     /* ---------- App móvil: checklist de cuenta completa (Fase 2) ---------- */
 
-    function appMovilChecklist() {
-        var prov = (typeof profileProvider !== 'undefined') ? profileProvider : null;
-        var user = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
+    function appMovilItems(prov, user) {
         var addr = user ? (user.primary_address || user.primaryAddress || null) : null;
-
+        // Sin proveedor (clientes): la descarga no exige nada.
+        if (!prov) return [];
         return [
-            {
-                label: 'Billetera activa para operar',
-                ok: false,
-                pending: 'wallets',
-                panel: 'billetera'
-            },
             {
                 label: 'Datos del negocio con nombre',
                 ok: !!(prov && prov.business_name && String(prov.business_name).trim() !== ''),
@@ -13868,6 +13861,12 @@
                 panel: 'direccion'
             }
         ];
+    }
+
+    function appMovilChecklist() {
+        var prov = (typeof profileProvider !== 'undefined') ? profileProvider : null;
+        var user = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
+        return appMovilItems(prov, user);
     }
 
     function appMovilRender(items, canOperate) {
@@ -13884,6 +13883,13 @@
         }).join('');
 
         box.innerHTML = full;
+
+        var allOk = items.every(function (it) { return it.ok; });
+        var navBtn = document.getElementById('nav-apk-dl');
+        if (navBtn) {
+            var navApk = (navBtn.getAttribute('data-apk-url') || '').trim();
+            navBtn.style.display = (allOk && navApk) ? 'inline-flex' : 'none';
+        }
 
         if (acts) {
             if (items.every(function (it) { return it.ok; })) {
@@ -13931,6 +13937,26 @@
         void canOperate;
     }
 
+    function navApkInit() {
+        var btn = document.getElementById('nav-apk-dl');
+        if (!btn) return;
+        var apk = (btn.getAttribute('data-apk-url') || '').trim();
+        if (!apk) return;
+        var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        var csrf = csrfMeta ? csrfMeta.content : '';
+        fetch(window.APP_BASE + '/profile', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (user) {
+            var prov = (user && user.provider) || null;
+            var items = appMovilItems(prov, user);
+            var ok = items.every(function (it) { return it.ok; });
+            btn.style.display = ok ? 'inline-flex' : 'none';
+        })
+        .catch(function () { /* queda oculto */ });
+    }
+
     function appMovilInit() {
         var box = document.getElementById('appmovil-checklist');
         if (!box) return;
@@ -13956,11 +13982,7 @@
             })
             .then(function (r) { return r.json(); })
             .then(function (res) {
-                var can = !!(res && res.data && res.data.can_operate);
-                appMovilRender(items.map(function (it) {
-                    if (it.pending === 'wallets') return { label: it.label, ok: can, panel: it.panel };
-                    return it;
-                }), can);
+                appMovilRender(items);
             })
             .catch(function () {
                 appMovilRenderError();

@@ -107,6 +107,11 @@
                         <div id="nb-list" style="max-height:380px;overflow-y:auto;"></div>
                     </div>
                 </div>
+                @if($esAndroid)
+                <a id="nav-apk-dl" href="{{ $androidApkUrl ?? '' }}" data-apk-url="{{ $androidApkUrl ?? '' }}" title="Descargar app" aria-label="Descargar app" style="display:none;background:#D24C19;border-radius:4px;color:white;padding:6px 10px;align-items:center;text-decoration:none;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg>
+                </a>
+                @endif
                 <button id="menu-toggle" class="block md:hidden" onclick="toggleMenu()" style="background:none;border:none;color:white;font-size:24px;cursor:pointer;padding:4px 8px;">&#9776;</button>
             </div>
             <div id="mobile-menu" style="display:none;background:#ffffff;padding:10px 8px;position:absolute;top:100%;left:0;right:0;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,0.15);">
@@ -409,7 +414,7 @@
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3"/></svg>
                                 <span>Billetera</span>
                             </a>
-                            @if($esAndroid && ! $esPerfilCliente)
+                            @if($esAndroid)
                             <a href="#" onclick="event.preventDefault();showProfilePanel('app-movil')" class="sidebar-link" data-panel="app-movil" id="sidebar-link-app-movil">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg>
                                 <span>App móvil</span>
@@ -815,7 +820,7 @@
                                     </div>
                                     @endif
                                 </div>
-                                @if($esAndroid && ! $esPerfilCliente)
+                                @if($esAndroid)
                                 <div class="profile-panel" data-panel="app-movil">
                                     <div class="pcard">
                                         <h3 class="pcard-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg> App móvil</h3>
@@ -1149,6 +1154,7 @@ window.__FD_DELIVERY_FEE = {{ (float) config('fastdelivery.delivery_fee') }};
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof umSnapshotSessionNav === 'function') umSnapshotSessionNav();
+        if (typeof navApkInit === 'function') navApkInit();
         var origShow = showDashSection;
         showDashSection = function(key) {
             if (fdDireccionBloqueada && key !== 'perfil') {
