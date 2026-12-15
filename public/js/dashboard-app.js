@@ -13890,12 +13890,29 @@
         }).catch(function () { return false; });
     }
 
-    function appMovilItems(prov, user, can, esHogar) {
+    // Señal verdadera de billetera: existencia de al menos una activa en
+    // /profile/payout-accounts (mismo endpoint que pinta la lista del panel).
+    // No se usa can_operate de billing/status porque su semántica mezcla
+    // suscripción/deudas y acá solo importa si hay billetera o no.
+    function resolveTieneBilletera(csrf, signal) {
+        var opts = { headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } };
+        if (signal) opts.signal = signal;
+        return fetch(window.APP_BASE + '/profile/payout-accounts', opts)
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            var list = (res && Array.isArray(res.data)) ? res.data : null;
+            if (list) return list.some(function (a) { return !!(a && a.is_active); });
+            if (res && typeof res.can_operate !== 'undefined') return !!res.can_operate;
+            throw new Error('sin-datos');
+        });
+    }
+
+    function appMovilItems(prov, user, hasWallet, esHogar) {
         // Repartidor: solo descarga si tiene billetera de cobro registrada.
         if (appMovilRole(user) === 'repartidor') {
             return [{
                 label: 'Billetera de cobro registrada',
-                ok: !!can,
+                ok: !!hasWallet,
                 panel: 'billetera'
             }];
         }
@@ -13918,17 +13935,17 @@
         if (esHogar) {
             items.push({
                 label: 'Billetera de cobro registrada',
-                ok: !!can,
+                ok: !!hasWallet,
                 panel: 'billetera'
             });
         }
         return items;
     }
 
-    function appMovilChecklist(can, esHogar) {
+    function appMovilChecklist(hasWallet, esHogar) {
         var prov = (typeof profileProvider !== 'undefined') ? profileProvider : null;
         var user = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
-        return appMovilItems(prov, user, can, esHogar);
+        return appMovilItems(prov, user, hasWallet, esHogar);
     }
 
     function appMovilRender(items, canOperate) {
@@ -14050,17 +14067,11 @@
         .then(function (r) { return r.json(); })
         .then(function (user) {
             var prov = (user && user.provider) || null;
-            fetch(window.APP_BASE + '/profile/billing/status', {
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
-            })
-            .then(function (r2) { return r2.json(); })
-            .then(function (res) {
-                var can = !!(res && res.data && res.data.can_operate);
-                resolveEsHogar(prov).then(function (esHogar) {
-                    var items = appMovilItems(prov, user, can, esHogar);
-                    var ok = items.every(function (it) { return it.ok; });
-                    btn.style.display = ok ? 'inline-flex' : 'none';
-                });
+            Promise.all([resolveTieneBilletera(csrf), resolveEsHogar(prov)])
+            .then(function (vals) {
+                var items = appMovilItems(prov, user, vals[0], vals[1]);
+                var ok = items.every(function (it) { return it.ok; });
+                btn.style.display = ok ? 'inline-flex' : 'none';
             })
             .catch(function () { /* queda oculto */ });
         })
@@ -14092,16 +14103,9 @@
             .then(function (r) { return r.json(); })
             .then(function (user) {
                 var prov = (user && user.provider) || null;
-                fetch(window.APP_BASE + '/profile/billing/status', {
-                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                    signal: signal
-                })
-                .then(function (r2) { return r2.json(); })
-                .then(function (res) {
-                    var can = !!(res && res.data && res.data.can_operate);
-                    resolveEsHogar(prov).then(function (esHogar) {
-                        appMovilRender(appMovilItems(prov, user, can, esHogar));
-                    });
+                Promise.all([resolveTieneBilletera(csrf, signal), resolveEsHogar(prov)])
+                .then(function (vals) {
+                    appMovilRender(appMovilItems(prov, user, vals[0], vals[1]));
                 })
                 .catch(function () {
                     appMovilRenderError();
@@ -17174,13 +17178,9 @@
         try {
             var vCsrfMeta = document.querySelector('meta[name="csrf-token"]');
             var vCsrf = vCsrfMeta ? vCsrfMeta.content : '';
-            fetch(window.APP_BASE + '/profile/billing/status', {
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': vCsrf }
-            })
-            .then(function (r2) { return r2.json(); })
-            .then(function (res2) {
-                var can2 = !!(res2 && res2.data && res2.data.can_operate);
-                if (!can2) {
+            resolveTieneBilletera(vCsrf)
+            .then(function (tiene) {
+                if (!tiene) {
                     window.__appMovilGuide = true;
                     if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
                     if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert();
