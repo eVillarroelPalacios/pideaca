@@ -13949,7 +13949,9 @@
 
         var needWallet = items.some(function (it) { return !it.ok && it.panel === 'billetera'; });
         if (needWallet) {
-            // Guiado automático: lo lleva a Billetera y el cartel explica por qué.
+            // Guiado automático: marca el origen, lo lleva a Billetera y el
+            // cartel explica por qué. Al guardar, vuelve solo a App móvil.
+            window.__appMovilGuide = true;
             if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
             appMovilWalletAlert();
         }
@@ -16144,6 +16146,10 @@
                 ['wallet-label', 'wallet-holder', 'wallet-cbu', 'wallet-alias', 'wallet-iban', 'wallet-bank'].forEach(function (id) { document.getElementById(id).value = ''; });
                 showMsg('wallet-msg', r.data.message, true);
                 loadPayoutAccounts();
+                if (window.__appMovilGuide) {
+                    window.__appMovilGuide = false;
+                    if (typeof showProfilePanel === 'function') showProfilePanel('app-movil');
+                }
             } else {
                 var errs = (r.data && r.data.errors) || {};
                 var map = { label: 'wallet-label-error', holder_name: 'wallet-holder-error', cbu: 'wallet-cbu-error', alias_cbu: 'wallet-alias-error', account_ref: 'wallet-ref-error', iban: 'wallet-iban-error', bank: 'wallet-bank-error', wallet_type_id: 'wallet-type-error' };
