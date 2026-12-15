@@ -13948,7 +13948,11 @@
         }
 
         var needWallet = items.some(function (it) { return !it.ok && it.panel === 'billetera'; });
-        if (needWallet) appMovilWalletAlert();
+        if (needWallet) {
+            // Guiado automático: lo lleva a Billetera y el cartel explica por qué.
+            if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+            appMovilWalletAlert();
+        }
 
         void canOperate;
     }
@@ -13963,7 +13967,7 @@
                 + '<h3 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">Registrá tu billetera de cobro</h3>'
                 + '<p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">Para descargar la app y poder operar (cobrar tus repartos) primero tenés que registrar tu billetera de cobro.</p>'
                 + '<div style="font-size:13px;color:#0f172a;line-height:1.8;margin-bottom:16px;">'
-                + '<div><strong>1.</strong> Tocá <strong>Ir a Billetera</strong>.</div>'
+                + '<div><strong>1.</strong> Estás en Billetera (te trajimos automáticamente).</div>'
                 + '<div><strong>2.</strong> Agregá tu cuenta (elegí Mercado Pago y cargá tus datos).</div>'
                 + '<div><strong>3.</strong> Volvé acá y descargá la app.</div>'
                 + '</div>'
