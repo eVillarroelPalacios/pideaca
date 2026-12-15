@@ -1118,13 +1118,13 @@
     @media (max-width: 768px) {
         .nav-link, .nav-separator, .nav-dropdown { display: none !important; }
         #menu-toggle { display: block !important; }
-        .logo-img { width: 84px !important; height: auto !important; }
-        .nav-container { padding: 1px 8px !important; justify-content: space-between !important; }
-        .user-badge { padding: 2px 6px !important; gap: 6px !important; min-width: 0 !important; }
+        .logo-img { width: 68px !important; height: auto !important; }
+        .nav-container { padding: 1px 8px !important; justify-content: space-between !important; flex-wrap: wrap !important; row-gap: 1px !important; }
+        .user-badge { flex-basis: 100% !important; order: 3 !important; margin: 0 !important; padding: 1px 0 2px !important; gap: 6px !important; }
         .user-badge > div:last-child { min-width: 0 !important; }
-        .user-badge-avatar { width: 20px !important; height: 20px !important; font-size: 10px !important; flex: none !important; }
+        .user-badge-avatar { width: 18px !important; height: 18px !important; font-size: 9px !important; flex: none !important; }
         .user-badge-name { font-size: 11px !important; white-space: nowrap !important; }
-        .user-badge-email { font-size: 9px !important; max-width: 38vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+        .user-badge-email { font-size: 8px !important; max-width: 62vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
         .tab-label { display: none !important; }
         #fd-myorders-range, #fd-orders-range {
             margin-left: 0 !important;
