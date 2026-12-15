@@ -13947,7 +13947,39 @@
             }
         }
 
+        var needWallet = items.some(function (it) { return !it.ok && it.panel === 'billetera'; });
+        if (needWallet) appMovilWalletAlert();
+
         void canOperate;
+    }
+
+    function appMovilWalletAlert() {
+        var ov = document.getElementById('appmovil-wallet-overlay');
+        if (!ov) {
+            ov = document.createElement('div');
+            ov.id = 'appmovil-wallet-overlay';
+            ov.style.cssText = 'display:none;position:fixed;inset:0;z-index:300;background:rgba(15,23,42,0.6);align-items:center;justify-content:center;padding:16px;';
+            ov.innerHTML = '<div style="background:#fff;border-radius:8px;padding:24px;width:100%;max-width:420px;box-shadow:0 24px 60px rgba(15,23,42,0.2);box-sizing:border-box;">'
+                + '<h3 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">Registrá tu billetera de cobro</h3>'
+                + '<p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">Para descargar la app y poder operar (cobrar tus repartos) primero tenés que registrar tu billetera de cobro.</p>'
+                + '<div style="font-size:13px;color:#0f172a;line-height:1.8;margin-bottom:16px;">'
+                + '<div><strong>1.</strong> Tocá <strong>Ir a Billetera</strong>.</div>'
+                + '<div><strong>2.</strong> Agregá tu cuenta (elegí Mercado Pago y cargá tus datos).</div>'
+                + '<div><strong>3.</strong> Volvé acá y descargá la app.</div>'
+                + '</div>'
+                + '<div style="display:flex;justify-content:flex-end;gap:8px;">'
+                + '<button type="button" id="appmovil-wallet-close" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Cerrar</button>'
+                + '<button type="button" id="appmovil-wallet-go" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Ir a Billetera</button>'
+                + '</div></div>';
+            document.body.appendChild(ov);
+            document.getElementById('appmovil-wallet-close').onclick = function () { ov.style.display = 'none'; };
+            document.getElementById('appmovil-wallet-go').onclick = function () {
+                ov.style.display = 'none';
+                if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+            };
+            ov.onclick = function (e) { if (e.target === ov) ov.style.display = 'none'; };
+        }
+        ov.style.display = 'flex';
     }
 
     function navApkInit() {
