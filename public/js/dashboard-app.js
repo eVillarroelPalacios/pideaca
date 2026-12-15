@@ -17162,6 +17162,27 @@
             applyVehicle(data.vehicle_type, data.vehicle_plate);
             setVehicleFeedback(sourceEl, data.message || 'Vehículo actualizado', 'success');
             fdToast('Vehículo actualizado', false);
+            // Guiado (solo perfil): si aún le falta la billetera, lo lleva a
+            // cargarla para seguir con lo indispensable.
+            if (fromProfile) {
+                try {
+                    var vCsrfMeta = document.querySelector('meta[name="csrf-token"]');
+                    var vCsrf = vCsrfMeta ? vCsrfMeta.content : '';
+                    fetch(window.APP_BASE + '/profile/billing/status', {
+                        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': vCsrf }
+                    })
+                    .then(function (r2) { return r2.json(); })
+                    .then(function (res2) {
+                        var can2 = !!(res2 && res2.data && res2.data.can_operate);
+                        if (!can2) {
+                            window.__appMovilGuide = true;
+                            if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert();
+                        }
+                    })
+                    .catch(function () {});
+                } catch (e2) {}
+            }
         })
         .catch(function () {
             sourceEl.value = previous;
