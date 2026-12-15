@@ -26,7 +26,7 @@ class ProfileController extends Controller
             return response()->json(['error' => 'No autenticado'], 401);
         }
 
-        $user = Auth::user()->load(['status', 'typeUser', 'primaryAddress', 'provider.category', 'provider.services', 'provider.images']);
+        $user = Auth::user()->load(['status', 'typeUser', 'primaryAddress', 'provider.category.module', 'provider.services', 'provider.images']);
 
         return response()->json($user);
     }
@@ -506,7 +506,7 @@ class ProfileController extends Controller
         // "Categorias y servicios" (los grupos sin estado siguen visibles).
         $groups = Group::with(['subgroups' => function ($q) {
             $q->orderBy('description');
-        }])
+        }, 'module'])
             ->active()
             ->orderBy('description')
             ->get();

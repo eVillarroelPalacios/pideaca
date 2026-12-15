@@ -13852,42 +13852,68 @@
 
     var hogarModuleIdsCache = null;
 
+    // Detecta si el prestador es de Hogar sin depender de /modules (ese
+    // endpoint devuelve 403 para prestadores por el middleware de páginas).
+    // Usa los datos embebidos: provider.category.module en /profile y
+    // group.module en /profile/subgroups. Si el backend aún no los expone,
+    // recurre al método legacy por /modules.
+    function resolveEsHogarLegacyIds(csrf) {
+        if (hogarModuleIdsCache) return Promise.resolve(hogarModuleIdsCache);
+        return fetch(window.APP_BASE + '/modules', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (list) {
+            var arr = Array.isArray(list) ? list : ((list && list.data) || []);
+            hogarModuleIdsCache = arr
+                .filter(function (m) { return /hogar/i.test(String((m && m.description) || '')); })
+                .map(function (m) { return String(m.id); });
+            return hogarModuleIdsCache;
+        })
+        .catch(function () { return []; });
+    }
+
     function resolveEsHogar(prov) {
         if (!prov) return Promise.resolve(false);
         var csrfMeta = document.querySelector('meta[name="csrf-token"]');
         var csrf = csrfMeta ? csrfMeta.content : '';
-        var getIds = hogarModuleIdsCache
-            ? Promise.resolve(hogarModuleIdsCache)
-            : fetch(window.APP_BASE + '/modules', {
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
-            })
-            .then(function (r) { return r.json(); })
-            .then(function (list) {
-                var arr = Array.isArray(list) ? list : ((list && list.data) || []);
-                hogarModuleIdsCache = arr
-                    .filter(function (m) { return /hogar/i.test(String((m && m.description) || '')); })
-                    .map(function (m) { return String(m.id); });
-                return hogarModuleIdsCache;
-            })
-            .catch(function () { return []; });
-        return getIds.then(function (ids) {
-            if (!ids.length) return false;
-            var catMod = prov.category ? prov.category.module_id : null;
-            if (catMod !== null && catMod !== undefined && ids.indexOf(String(catMod)) !== -1) return true;
-            return fetch(window.APP_BASE + '/profile/subgroups', {
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
-            })
-            .then(function (r) { return r.json(); })
-            .then(function (res) {
-                var byId = {};
-                (((res && res.groups) || (res && res.data)) || []).forEach(function (g) {
-                    (g.subgroups || []).forEach(function (s) { byId[String(s.id)] = String(g.module_id); });
+        // 1) Categoría principal con módulo embebido (sin fetch extra).
+        try {
+            var catModDesc = prov.category && prov.category.module
+                ? String(prov.category.module.description || '') : '';
+            if (/hogar/i.test(catModDesc)) return Promise.resolve(true);
+        } catch (e) {}
+        // 2) Subgrupos tildados con módulo embebido por grupo.
+        return fetch(window.APP_BASE + '/profile/subgroups', {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            var groups = (res && res.groups) || [];
+            var withModule = groups.some(function (g) { return !!(g && g.module && g.module.description); });
+            if (withModule) {
+                var byDesc = {};
+                groups.forEach(function (g) {
+                    var md = g.module ? String(g.module.description || '') : '';
+                    (g.subgroups || []).forEach(function (s) { byDesc[String(s.id)] = md; });
                 });
                 var selected = (res && res.selected) || [];
-                return selected.some(function (id) { return ids.indexOf(byId[String(id)]) !== -1; });
-            })
-            .catch(function () { return false; });
-        }).catch(function () { return false; });
+                return selected.some(function (id) { return /hogar/i.test(byDesc[String(id)] || ''); });
+            }
+            // 3) Compat: backend sin módulo embebido, intento legacy.
+            return resolveEsHogarLegacyIds(csrf).then(function (ids) {
+                if (!ids.length) return false;
+                var catMod = prov.category ? prov.category.module_id : null;
+                if (catMod !== null && catMod !== undefined && ids.indexOf(String(catMod)) !== -1) return true;
+                var byId = {};
+                groups.forEach(function (g) {
+                    (g.subgroups || []).forEach(function (s) { byId[String(s.id)] = String(g.module_id); });
+                });
+                var sel = (res && res.selected) || [];
+                return sel.some(function (id) { return ids.indexOf(byId[String(id)]) !== -1; });
+            });
+        })
+        .catch(function () { return false; });
     }
 
     // Señal verdadera de billetera: existencia de al menos una activa en
