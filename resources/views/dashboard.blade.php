@@ -1126,6 +1126,7 @@
         .user-badge-name { font-size: 11px !important; white-space: nowrap !important; }
         .user-badge-email { font-size: 8px !important; max-width: 62vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
         #nav-bell-wrap { margin-left: auto !important; }
+        #nb-panel { position: fixed !important; top: 76px !important; left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important; max-height: 380px !important; max-height: calc(100vh - 170px) !important; }
         .tab-label { display: none !important; }
         #fd-myorders-range, #fd-orders-range {
             margin-left: 0 !important;
