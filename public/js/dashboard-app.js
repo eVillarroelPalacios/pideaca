@@ -13845,7 +13845,20 @@
 
     /* ---------- App móvil: checklist de cuenta completa (Fase 2) ---------- */
 
-    function appMovilItems(prov, user) {
+    function appMovilRole(user) {
+        var t = user ? (user.type_user || user.typeUser || null) : null;
+        return String((t && t.description) || '').trim().toLowerCase();
+    }
+
+    function appMovilItems(prov, user, can) {
+        // Repartidor: solo descarga si tiene billetera de cobro registrada.
+        if (appMovilRole(user) === 'repartidor') {
+            return [{
+                label: 'Billetera de cobro registrada',
+                ok: !!can,
+                panel: 'billetera'
+            }];
+        }
         var addr = user ? (user.primary_address || user.primaryAddress || null) : null;
         // Sin proveedor (clientes): la descarga no exige nada.
         if (!prov) return [];
@@ -13863,10 +13876,10 @@
         ];
     }
 
-    function appMovilChecklist() {
+    function appMovilChecklist(can) {
         var prov = (typeof profileProvider !== 'undefined') ? profileProvider : null;
         var user = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
-        return appMovilItems(prov, user);
+        return appMovilItems(prov, user, can);
     }
 
     function appMovilRender(items, canOperate) {
@@ -13950,9 +13963,17 @@
         .then(function (r) { return r.json(); })
         .then(function (user) {
             var prov = (user && user.provider) || null;
-            var items = appMovilItems(prov, user);
-            var ok = items.every(function (it) { return it.ok; });
-            btn.style.display = ok ? 'inline-flex' : 'none';
+            fetch(window.APP_BASE + '/profile/billing/status', {
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+            })
+            .then(function (r2) { return r2.json(); })
+            .then(function (res) {
+                var can = !!(res && res.data && res.data.can_operate);
+                var items = appMovilItems(prov, user, can);
+                var ok = items.every(function (it) { return it.ok; });
+                btn.style.display = ok ? 'inline-flex' : 'none';
+            })
+            .catch(function () { /* queda oculto */ });
         })
         .catch(function () { /* queda oculto */ });
     }
@@ -13964,7 +13985,6 @@
         try {
             box.innerHTML = '<p style="font-size:13px;color:#64748b;">Cargando…</p>';
 
-            var items = appMovilChecklist();
             var csrfMeta = document.querySelector('meta[name="csrf-token"]');
             var csrf = csrfMeta ? csrfMeta.content : '';
 
@@ -13982,7 +14002,8 @@
             })
             .then(function (r) { return r.json(); })
             .then(function (res) {
-                appMovilRender(items);
+                var can = !!(res && res.data && res.data.can_operate);
+                appMovilRender(appMovilChecklist(can));
             })
             .catch(function () {
                 appMovilRenderError();
