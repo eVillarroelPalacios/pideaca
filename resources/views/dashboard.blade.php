@@ -94,7 +94,7 @@
                 @if($modules->isEmpty())
                 <a href="#" onclick="event.preventDefault();doLogout()" class="nav-link" style="padding:4px 12px;color:white;font-size:13px;font-weight:600;border-radius:4px;text-decoration:none;">Cerrar Sesión</a>
                 @endif
-                <div style="position:relative;">
+                <div id="nav-bell-wrap" style="position:relative;">
                     <button type="button" id="nb-bell" onclick="toggleNotifPanel(event)" title="Notificaciones" aria-label="Notificaciones" style="background:none;border:none;color:white;cursor:pointer;padding:6px 10px;display:flex;align-items:center;position:relative;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
                         <span id="nb-count" style="display:none;position:absolute;top:0px;right:2px;background:#D24C19;color:#fff;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:15px;text-align:center;border-radius:9999px;border:2px solid #0c2a4d;padding:0 3px;">0</span>
@@ -1125,6 +1125,7 @@
         .user-badge-avatar { width: 18px !important; height: 18px !important; font-size: 9px !important; flex: none !important; }
         .user-badge-name { font-size: 11px !important; white-space: nowrap !important; }
         .user-badge-email { font-size: 8px !important; max-width: 62vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+        #nav-bell-wrap { margin-left: auto !important; }
         .tab-label { display: none !important; }
         #fd-myorders-range, #fd-orders-range {
             margin-left: 0 !important;
