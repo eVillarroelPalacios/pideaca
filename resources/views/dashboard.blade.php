@@ -31,12 +31,12 @@
                     <img class="logo-img" src="{{ asset('images/logo.png') }}" alt="PideAca" style="width:170px;height:58px;border-radius:0;object-fit:contain;" />
                 </div>
                 <div class="user-badge" style="display:flex;align-items:center;gap:8px;padding:4px 12px;color:white;font-size:12px;border-radius:4px;margin-right:auto;">
-                    <div style="width:28px;height:28px;border-radius:50%;background:#D24C19;color:white;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">
+                    <div class="user-badge-avatar" style="width:28px;height:28px;border-radius:50%;background:#D24C19;color:white;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">
                         {{ strtoupper(substr($user->name, 0, 1)) }}
                     </div>
                     <div style="display:flex;flex-direction:column;line-height:1.2;">
-                        <span style="font-weight:600;font-size:12px;">{{ $user->name }}</span>
-                        <span style="font-size:10px;color:rgba(255,255,255,0.7);">{{ $user->email }}</span>
+                        <span class="user-badge-name" style="font-weight:600;font-size:12px;">{{ $user->name }}</span>
+                        <span class="user-badge-email" style="font-size:10px;color:rgba(255,255,255,0.7);">{{ $user->email }}</span>
                     </div>
                 </div>
                 <script>console.log("NAVBAR_MODULOS_FILTRADOS:", @json($modules->map(function ($m) { return ['modulo' => $m->description, 'paginas' => $m->pages->pluck('description')->values()]; })->values()));</script>
@@ -1118,8 +1118,13 @@
     @media (max-width: 768px) {
         .nav-link, .nav-separator, .nav-dropdown { display: none !important; }
         #menu-toggle { display: block !important; }
-        .logo-img { width: 140px !important; height: 52px !important; }
-        .nav-container { padding: 1px 8px !important; justify-content: space-between !important; }
+        .logo-img { width: 110px !important; height: auto !important; }
+        .nav-container { padding: 1px 8px !important; justify-content: space-between !important; flex-wrap: wrap !important; row-gap: 2px !important; }
+        .user-badge { flex-basis: 100% !important; order: 3 !important; margin: 0 !important; padding: 2px 0 4px !important; gap: 6px !important; }
+        .user-badge > div:last-child { min-width: 0 !important; }
+        .user-badge-avatar { width: 22px !important; height: 22px !important; font-size: 10px !important; flex: none !important; }
+        .user-badge-name { font-size: 11px !important; white-space: nowrap !important; }
+        .user-badge-email { font-size: 9px !important; max-width: 62vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
         .tab-label { display: none !important; }
         #fd-myorders-range, #fd-orders-range {
             margin-left: 0 !important;
