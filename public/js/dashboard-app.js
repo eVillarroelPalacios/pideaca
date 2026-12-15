@@ -14501,6 +14501,9 @@
                 if (umManagedId() && umManagedProfile) umManagedProfile.provider = data.provider;
                 var successMsg = (msgId === 'tab2-msg') ? 'Horarios de atención actualizados correctamente.' : data.message;
                 showMsg(msgId, successMsg, true);
+                // Guiado (solo Negocio): si es repartidor/hogar sin billetera,
+                // avanza solo a Billetera para seguir con lo indispensable.
+                if (msgId === 'tab1-msg') pideacaNegocioGuideNext();
             } else {
                 showMsg(msgId, data.message || 'Error al guardar.', false);
             }
@@ -17216,6 +17219,34 @@
             })
             .catch(function () {});
         } catch (e2) {}
+    }
+
+    // Guiado al guardar Negocio: si es repartidor o prestador hogar y aún
+    // no tiene billetera, lo lleva a registrarla (igual que Vehículo).
+    function pideacaNegocioGuideNext() {
+        try {
+            var nCsrfMeta = document.querySelector('meta[name="csrf-token"]');
+            var nCsrf = nCsrfMeta ? nCsrfMeta.content : '';
+            fetch(window.APP_BASE + '/profile', {
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': nCsrf }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (user) {
+                var prov = (user && user.provider) || null;
+                var role = appMovilRole(user);
+                Promise.all([resolveEsHogar(prov), resolveTieneBilletera(nCsrf)])
+                .then(function (vals) {
+                    var esHogar = vals[0], tiene = vals[1];
+                    if ((role === 'repartidor' || esHogar) && !tiene) {
+                        window.__appMovilGuide = true;
+                        if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert();
+                    }
+                })
+                .catch(function () {});
+            })
+            .catch(function () {});
+        } catch (e) {}
     }
 
     window.pideacaSaveVehicle = function (sourceEl) {
