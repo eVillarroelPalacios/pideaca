@@ -94,6 +94,16 @@
                 @if($modules->isEmpty())
                 <a href="#" onclick="event.preventDefault();doLogout()" class="nav-link" style="padding:4px 12px;color:white;font-size:13px;font-weight:600;border-radius:4px;text-decoration:none;">Cerrar Sesión</a>
                 @endif
+                @php
+                    // $esAndroid se define acá porque el NAV lo necesita antes
+                    // del bloque de perfil (línea ~285), que lo vuelve a asignar igual.
+                    $esAndroid = str_contains(strtolower((string) request()->header('User-Agent', '')), 'android');
+                @endphp
+                @if($esAndroid)
+                <a id="nav-apk-dl" href="{{ $androidApkUrl ?? '' }}" data-apk-url="{{ $androidApkUrl ?? '' }}" title="Descargar APK" aria-label="Descargar APK" style="display:none;background:#D24C19;border-radius:4px;color:white;padding:6px 10px;align-items:center;gap:6px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg><span>Descargar APK</span>
+                </a>
+                @endif
                 <div id="nav-bell-wrap" style="position:relative;">
                     <button type="button" id="nb-bell" onclick="toggleNotifPanel(event)" title="Notificaciones" aria-label="Notificaciones" style="background:none;border:none;color:white;cursor:pointer;padding:6px 10px;display:flex;align-items:center;position:relative;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -107,16 +117,6 @@
                         <div id="nb-list" style="max-height:380px;overflow-y:auto;"></div>
                     </div>
                 </div>
-                @php
-                    // $esAndroid se define acá porque el NAV lo necesita antes
-                    // del bloque de perfil (línea ~285), que lo vuelve a asignar igual.
-                    $esAndroid = str_contains(strtolower((string) request()->header('User-Agent', '')), 'android');
-                @endphp
-                @if($esAndroid)
-                <a id="nav-apk-dl" href="{{ $androidApkUrl ?? '' }}" data-apk-url="{{ $androidApkUrl ?? '' }}" title="Descargar APK" aria-label="Descargar APK" style="display:none;background:#D24C19;border-radius:4px;color:white;padding:6px 10px;align-items:center;gap:6px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg><span>Descargar APK</span>
-                </a>
-                @endif
                 <button id="menu-toggle" class="block md:hidden" onclick="toggleMenu()" style="background:none;border:none;color:white;font-size:24px;cursor:pointer;padding:4px 8px;">&#9776;</button>
             </div>
             <div id="mobile-menu" style="display:none;background:#ffffff;padding:10px 8px;position:absolute;top:100%;left:0;right:0;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,0.15);">
@@ -1125,7 +1125,7 @@
         .user-badge-avatar { width: 18px !important; height: 18px !important; font-size: 9px !important; flex: none !important; }
         .user-badge-name { font-size: 11px !important; white-space: nowrap !important; }
         .user-badge-email { font-size: 8px !important; max-width: 62vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
-        #nav-bell-wrap { margin-left: auto !important; }
+        #nav-apk-dl { margin-left: auto !important; }
         #nb-panel { position: fixed !important; top: 76px !important; left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important; max-height: 380px !important; max-height: calc(100vh - 170px) !important; }
         .tab-label { display: none !important; }
         #fd-myorders-range, #fd-orders-range {
