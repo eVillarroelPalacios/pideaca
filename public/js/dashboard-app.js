@@ -13850,7 +13850,47 @@
         return String((t && t.description) || '').trim().toLowerCase();
     }
 
-    function appMovilItems(prov, user, can) {
+    var hogarModuleIdsCache = null;
+
+    function resolveEsHogar(prov) {
+        if (!prov) return Promise.resolve(false);
+        var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        var csrf = csrfMeta ? csrfMeta.content : '';
+        var getIds = hogarModuleIdsCache
+            ? Promise.resolve(hogarModuleIdsCache)
+            : fetch(window.APP_BASE + '/modules', {
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (list) {
+                var arr = Array.isArray(list) ? list : ((list && list.data) || []);
+                hogarModuleIdsCache = arr
+                    .filter(function (m) { return /hogar/i.test(String((m && m.description) || '')); })
+                    .map(function (m) { return String(m.id); });
+                return hogarModuleIdsCache;
+            })
+            .catch(function () { return []; });
+        return getIds.then(function (ids) {
+            if (!ids.length) return false;
+            var catMod = prov.category ? prov.category.module_id : null;
+            if (catMod !== null && catMod !== undefined && ids.indexOf(String(catMod)) !== -1) return true;
+            return fetch(window.APP_BASE + '/profile/subgroups', {
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                var byId = {};
+                (((res && res.groups) || (res && res.data)) || []).forEach(function (g) {
+                    (g.subgroups || []).forEach(function (s) { byId[String(s.id)] = String(g.module_id); });
+                });
+                var selected = (res && res.selected) || [];
+                return selected.some(function (id) { return ids.indexOf(byId[String(id)]) !== -1; });
+            })
+            .catch(function () { return false; });
+        }).catch(function () { return false; });
+    }
+
+    function appMovilItems(prov, user, can, esHogar) {
         // Repartidor: solo descarga si tiene billetera de cobro registrada.
         if (appMovilRole(user) === 'repartidor') {
             return [{
@@ -13862,7 +13902,7 @@
         var addr = user ? (user.primary_address || user.primaryAddress || null) : null;
         // Sin proveedor (clientes): la descarga no exige nada.
         if (!prov) return [];
-        return [
+        var items = [
             {
                 label: 'Datos del negocio con nombre',
                 ok: !!(prov && prov.business_name && String(prov.business_name).trim() !== ''),
@@ -13874,12 +13914,21 @@
                 panel: 'direccion'
             }
         ];
+        // Hogar: además exige billetera de cobro registrada.
+        if (esHogar) {
+            items.push({
+                label: 'Billetera de cobro registrada',
+                ok: !!can,
+                panel: 'billetera'
+            });
+        }
+        return items;
     }
 
-    function appMovilChecklist(can) {
+    function appMovilChecklist(can, esHogar) {
         var prov = (typeof profileProvider !== 'undefined') ? profileProvider : null;
         var user = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
-        return appMovilItems(prov, user, can);
+        return appMovilItems(prov, user, can, esHogar);
     }
 
     function appMovilRender(items, canOperate) {
@@ -13967,7 +14016,7 @@
             ov.style.cssText = 'display:none;position:fixed;inset:0;z-index:300;background:rgba(15,23,42,0.6);align-items:center;justify-content:center;padding:16px;';
             ov.innerHTML = '<div style="background:#fff;border-radius:8px;padding:24px;width:100%;max-width:420px;box-shadow:0 24px 60px rgba(15,23,42,0.2);box-sizing:border-box;">'
                 + '<h3 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">Registrá tu billetera de cobro</h3>'
-                + '<p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">Para descargar la app y poder operar (cobrar tus repartos) primero tenés que registrar tu billetera de cobro.</p>'
+                + '<p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">Para descargar la app y poder operar (cobrar tus trabajos) primero tenés que registrar tu billetera de cobro.</p>'
                 + '<div style="font-size:13px;color:#0f172a;line-height:1.8;margin-bottom:16px;">'
                 + '<div><strong>1.</strong> Estás en Billetera (te trajimos automáticamente).</div>'
                 + '<div><strong>2.</strong> Agregá tu cuenta (elegí Mercado Pago y cargá tus datos).</div>'
@@ -14007,9 +14056,11 @@
             .then(function (r2) { return r2.json(); })
             .then(function (res) {
                 var can = !!(res && res.data && res.data.can_operate);
-                var items = appMovilItems(prov, user, can);
-                var ok = items.every(function (it) { return it.ok; });
-                btn.style.display = ok ? 'inline-flex' : 'none';
+                resolveEsHogar(prov).then(function (esHogar) {
+                    var items = appMovilItems(prov, user, can, esHogar);
+                    var ok = items.every(function (it) { return it.ok; });
+                    btn.style.display = ok ? 'inline-flex' : 'none';
+                });
             })
             .catch(function () { /* queda oculto */ });
         })
@@ -14048,7 +14099,9 @@
                 .then(function (r2) { return r2.json(); })
                 .then(function (res) {
                     var can = !!(res && res.data && res.data.can_operate);
-                    appMovilRender(appMovilItems(prov, user, can));
+                    resolveEsHogar(prov).then(function (esHogar) {
+                        appMovilRender(appMovilItems(prov, user, can, esHogar));
+                    });
                 })
                 .catch(function () {
                     appMovilRenderError();
