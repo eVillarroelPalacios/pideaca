@@ -14034,14 +14034,25 @@
                 setTimeout(function () { try { controller.abort(); } catch (e) {} }, 15000);
             }
 
-            fetch(window.APP_BASE + '/profile/billing/status', {
+            fetch(window.APP_BASE + '/profile', {
                 headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
                 signal: signal
             })
             .then(function (r) { return r.json(); })
-            .then(function (res) {
-                var can = !!(res && res.data && res.data.can_operate);
-                appMovilRender(appMovilChecklist(can));
+            .then(function (user) {
+                var prov = (user && user.provider) || null;
+                fetch(window.APP_BASE + '/profile/billing/status', {
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                    signal: signal
+                })
+                .then(function (r2) { return r2.json(); })
+                .then(function (res) {
+                    var can = !!(res && res.data && res.data.can_operate);
+                    appMovilRender(appMovilItems(prov, user, can));
+                })
+                .catch(function () {
+                    appMovilRenderError();
+                });
             })
             .catch(function () {
                 appMovilRenderError();
