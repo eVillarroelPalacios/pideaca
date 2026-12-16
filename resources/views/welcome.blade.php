@@ -189,7 +189,23 @@
                                     @endif
                                 </div>
                                 <div class="ad-body" style="position:relative;z-index:1;background:white;">
-                                    <span class="ad-badge">{{ mb_strtoupper($provider['category']) }}</span>
+                                    @php
+                                        $grpUp = array_map(function ($g) { return mb_strtoupper(trim((string) $g)); }, $provider['groups'] ?? []);
+                                        $hasComercio = false;
+                                        $hasHogar = false;
+                                        foreach ($grpUp as $g) {
+                                            if (str_starts_with($g, 'COMERCIO')) { $hasComercio = true; }
+                                            if (str_contains($g, 'HOGAR')) { $hasHogar = true; }
+                                        }
+                                    @endphp
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                                    @if($hasComercio && $hasHogar)
+                                        <span class="ad-badge">HOGAR</span>
+                                        <span class="ad-badge">COMERCIO</span>
+                                    @else
+                                        <span class="ad-badge">{{ mb_strtoupper($provider['category']) }}</span>
+                                    @endif
+                                    </div>
                                     <div class="ad-card-info" style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
                                         <div>
                                             <h4 class="ad-title" style="font-size:14px;font-weight:bold;color:#1f2937;margin:0;">{{ $provider['name'] }}</h4>
