@@ -99,6 +99,8 @@
                     // del bloque de perfil (línea ~285), que lo vuelve a asignar igual.
                     $esAndroid = str_contains(strtolower((string) request()->header('User-Agent', '')), 'android');
                 @endphp
+                {{-- Grupo derecho del NAV: siempre pegado (APK + campana + hamburguesa). --}}
+                <div id="nav-actions" style="margin-left:auto;display:flex;align-items:center;gap:4px;">
                 @if($esAndroid)
                 <a id="nav-apk-dl" href="{{ $androidApkUrl ?? '' }}" data-apk-url="{{ $androidApkUrl ?? '' }}" title="Descargar APK" aria-label="Descargar APK" style="display:none;background:#D24C19;border-radius:4px;color:white;padding:6px 10px;align-items:center;gap:6px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 6v6m0 0-2.5-2.5M12 12l2.5-2.5"/></svg><span>Descargar APK</span>
@@ -118,6 +120,7 @@
                     </div>
                 </div>
                 <button id="menu-toggle" class="block md:hidden" onclick="toggleMenu()" style="background:none;border:none;color:white;font-size:24px;cursor:pointer;padding:4px 8px;">&#9776;</button>
+                </div>
             </div>
             <div id="mobile-menu" style="display:none;background:#ffffff;padding:10px 8px;position:absolute;top:100%;left:0;right:0;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,0.15);">
                 <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:8px 0;">
@@ -1125,7 +1128,7 @@
         .user-badge-avatar { width: 18px !important; height: 18px !important; font-size: 9px !important; flex: none !important; }
         .user-badge-name { font-size: 11px !important; white-space: nowrap !important; }
         .user-badge-email { font-size: 8px !important; max-width: 62vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
-        #nav-apk-dl { margin-left: auto !important; }
+        #nav-actions { margin-left: auto !important; display: flex !important; align-items: center !important; gap: 4px !important; }
         #nb-panel { position: fixed !important; top: 76px !important; left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important; max-height: 380px !important; max-height: calc(100vh - 170px) !important; }
         .tab-label { display: none !important; }
         #fd-myorders-range, #fd-orders-range {
