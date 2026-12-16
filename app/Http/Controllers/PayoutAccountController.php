@@ -58,6 +58,7 @@ class PayoutAccountController extends Controller
         return response()->json([
             'success' => true,
             'can_operate' => PayoutAccountService::canOperate(Auth::user()),
+            'mp_connected' => PayoutAccountService::mpConnected(Auth::user()),
             'data' => collect($this->wallets->list(Auth::user()))->map(fn ($a) => $this->payload($a))->values()->all(),
         ]);
     }

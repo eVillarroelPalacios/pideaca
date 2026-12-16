@@ -9,6 +9,7 @@ use App\Models\ProviderDriver;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\DriverWalletService;
+use App\Services\PayoutAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -315,6 +316,14 @@ class DeliveryOrderController extends Controller
         }
 
         $user = Auth::user();
+
+        // Sin billetera + MP conectado el repartidor no opera.
+        if ($user->isDriver() && ! PayoutAccountService::readyToOperate($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Para operar necesitás tener tu billetera registrada y tu cuenta de Mercado Pago conectada.',
+            ], 403);
+        }
 
         $hasDriver = ! empty($order->driver_id);
         $deliveryType = $order->delivery_type;

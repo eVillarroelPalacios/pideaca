@@ -11,6 +11,7 @@ use App\Services\PayoutAccountService;
  * Estado operativo del usuario para el panel y la app.
  *
  * - can_operate: tiene al menos una billetera activa.
+ * - mp_connected: tiene Mercado Pago conectado (OAuth del vendedor).
  * - cash_debt: deuda de comisiones en efectivo (por moneda).
  * - membership: estado de la suscripción Hogar (si es prestador).
  */
@@ -47,6 +48,7 @@ class OperatingGate
 
         return [
             'can_operate' => PayoutAccountService::canOperate($user),
+            'mp_connected' => PayoutAccountService::mpConnected($user),
             'cash_debt' => BillingService::cashDebt($user, $currency),
             'currency' => $currency,
             'membership' => $membership,

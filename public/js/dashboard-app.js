@@ -13933,14 +13933,40 @@
         });
     }
 
-    function appMovilItems(prov, user, hasWallet, esHogar) {
-        // Repartidor: solo descarga si tiene billetera de cobro registrada.
+    // Estado de Mercado Pago conectado (OAuth del vendedor). Solo se
+    // consulta para repartidores: ellos operan si billetera + MP.
+    function resolveMpConectado(csrf, signal) {
+        var opts = { headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } };
+        if (signal) opts.signal = signal;
+        return fetch(window.APP_BASE + '/billetera/mercadopago/status', opts)
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            return !!(res && res.data && res.data.connected);
+        });
+    }
+
+    function appMovilItems(prov, user, hasWallet, esHogar, mpOk) {
+        // Repartidor: cadena Dirección -> Vehículo -> Billetera+MP.
+        // Recién con todo completo se habilita la descarga.
         if (appMovilRole(user) === 'repartidor') {
-            return [{
-                label: 'Billetera de cobro registrada',
-                ok: !!hasWallet,
-                panel: 'billetera'
-            }];
+            var addrR = user ? (user.primary_address || user.primaryAddress || null) : null;
+            return [
+                {
+                    label: 'Dirección con calle y número',
+                    ok: !!(addrR && addrR.street && addrR.number),
+                    panel: 'direccion'
+                },
+                {
+                    label: 'Vehículo registrado',
+                    ok: !!(user && user.vehicle_type && String(user.vehicle_type).trim() !== ''),
+                    panel: 'vehiculo'
+                },
+                {
+                    label: 'Billetera registrada y Mercado Pago conectado',
+                    ok: !!(hasWallet && mpOk),
+                    panel: 'billetera'
+                }
+            ];
         }
         var addr = user ? (user.primary_address || user.primaryAddress || null) : null;
         // Sin proveedor (clientes): la descarga exige dirección activa
@@ -13975,10 +14001,10 @@
         return items;
     }
 
-    function appMovilChecklist(hasWallet, esHogar) {
+    function appMovilChecklist(hasWallet, esHogar, mpOk) {
         var prov = (typeof profileProvider !== 'undefined') ? profileProvider : null;
         var user = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
-        return appMovilItems(prov, user, hasWallet, esHogar);
+        return appMovilItems(prov, user, hasWallet, esHogar, mpOk);
     }
 
     function appMovilRender(items, canOperate) {
@@ -14047,16 +14073,31 @@
         }
 
         var needWallet = items.some(function (it) { return !it.ok && it.panel === 'billetera'; });
-        if (needWallet) {
+        var needAddr = items.some(function (it) { return !it.ok && it.panel === 'direccion'; });
+        var needVehicle = items.some(function (it) { return !it.ok && it.panel === 'vehiculo'; });
+        var esCadenaRepartidor = items.some(function (it) { return it.panel === 'vehiculo'; });
+        if (esCadenaRepartidor) {
+            // Cadena del repartidor: Dirección -> Vehículo -> Billetera+MP.
+            // Recién al final se habilita la descarga.
+            if (needAddr) {
+                window.__appMovilGuideAddr = true;
+                if (typeof showProfilePanel === 'function') showProfilePanel('direccion');
+                if (typeof fdToast === 'function') fdToast('Completá tu dirección para seguir', false);
+            } else if (needVehicle) {
+                if (typeof showProfilePanel === 'function') showProfilePanel('vehiculo');
+                if (typeof fdToast === 'function') fdToast('Ahora completá los datos de tu vehículo', false);
+            } else if (needWallet) {
+                window.__appMovilGuide = true;
+                if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                appMovilWalletAlert(true);
+            }
+        } else if (needWallet) {
             // Guiado automático: marca el origen, lo lleva a Billetera y el
             // cartel explica por qué. Al guardar, vuelve solo a App móvil.
             window.__appMovilGuide = true;
             if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-            appMovilWalletAlert();
-        }
-
-        var needAddr = items.some(function (it) { return !it.ok && it.panel === 'direccion'; });
-        if (needAddr && !needWallet) {
+            appMovilWalletAlert(false);
+        } else if (needAddr) {
             // Guiado de dirección: lo lleva a Mi Dirección con un aviso.
             // Al guardar, vuelve solo a App móvil. La billetera tiene
             // prioridad cuando faltan ambas.
@@ -14068,32 +14109,51 @@
         void canOperate;
     }
 
-    function appMovilWalletAlert() {
+    function appMovilWalletAlert(esRepParam) {
         var ov = document.getElementById('appmovil-wallet-overlay');
+        // Pasos según rol: el repartidor debe registrar billetera Y conectar
+        // Mercado Pago para operar; el resto solo registra la billetera. Se
+        // recibe por parámetro porque profileData puede no estar cargado.
+        var esRep;
+        if (typeof esRepParam !== 'undefined') {
+            esRep = !!esRepParam;
+        } else {
+            var au = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
+            esRep = appMovilRole(au) === 'repartidor';
+        }
+        var intro = esRep
+            ? 'Para descargar la app y poder operar necesitás tu billetera registrada y tu Mercado Pago conectado.'
+            : 'Para descargar la app y poder operar (cobrar tus trabajos) primero tenés que registrar tu billetera de cobro.';
+        var pasos = esRep
+            ? '<div><strong>1.</strong> Estás en Billetera (te trajimos automáticamente).</div>'
+                + '<div><strong>2.</strong> Registrá tu billetera de Mercado Pago.</div>'
+                + '<div><strong>3.</strong> Conectá tu cuenta con el botón Conectar.</div>'
+                + '<div><strong>4.</strong> Volvé acá y descargá la app.</div>'
+            : '<div><strong>1.</strong> Estás en Billetera (te trajimos automáticamente).</div>'
+                + '<div><strong>2.</strong> Agregá tu cuenta (elegí Mercado Pago y cargá tus datos).</div>'
+                + '<div><strong>3.</strong> Volvé acá y descargá la app.</div>';
         if (!ov) {
             ov = document.createElement('div');
             ov.id = 'appmovil-wallet-overlay';
             ov.style.cssText = 'display:none;position:fixed;inset:0;z-index:300;background:rgba(15,23,42,0.6);align-items:center;justify-content:center;padding:16px;';
-            ov.innerHTML = '<div style="background:#fff;border-radius:8px;padding:24px;width:100%;max-width:420px;box-shadow:0 24px 60px rgba(15,23,42,0.2);box-sizing:border-box;">'
-                + '<h3 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">Registrá tu billetera de cobro</h3>'
-                + '<p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">Para descargar la app y poder operar (cobrar tus trabajos) primero tenés que registrar tu billetera de cobro.</p>'
-                + '<div style="font-size:13px;color:#0f172a;line-height:1.8;margin-bottom:16px;">'
-                + '<div><strong>1.</strong> Estás en Billetera (te trajimos automáticamente).</div>'
-                + '<div><strong>2.</strong> Agregá tu cuenta (elegí Mercado Pago y cargá tus datos).</div>'
-                + '<div><strong>3.</strong> Volvé acá y descargá la app.</div>'
-                + '</div>'
-                + '<div style="display:flex;justify-content:flex-end;gap:8px;">'
-                + '<button type="button" id="appmovil-wallet-close" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Cerrar</button>'
-                + '<button type="button" id="appmovil-wallet-go" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Ir a Billetera</button>'
-                + '</div></div>';
             document.body.appendChild(ov);
-            document.getElementById('appmovil-wallet-close').onclick = function () { ov.style.display = 'none'; };
-            document.getElementById('appmovil-wallet-go').onclick = function () {
-                ov.style.display = 'none';
-                if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-            };
             ov.onclick = function (e) { if (e.target === ov) ov.style.display = 'none'; };
         }
+        ov.innerHTML = '<div style="background:#fff;border-radius:8px;padding:24px;width:100%;max-width:420px;box-shadow:0 24px 60px rgba(15,23,42,0.2);box-sizing:border-box;">'
+            + '<h3 style="font-size:16px;font-weight:800;color:#0f172a;margin:0 0 8px;">Registrá tu billetera de cobro</h3>'
+            + '<p style="font-size:13px;color:#475569;margin:0 0 12px;line-height:1.5;">' + intro + '</p>'
+            + '<div style="font-size:13px;color:#0f172a;line-height:1.8;margin-bottom:16px;">'
+            + pasos
+            + '</div>'
+            + '<div style="display:flex;justify-content:flex-end;gap:8px;">'
+            + '<button type="button" id="appmovil-wallet-close" style="background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Cerrar</button>'
+            + '<button type="button" id="appmovil-wallet-go" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Ir a Billetera</button>'
+            + '</div></div>';
+        document.getElementById('appmovil-wallet-close').onclick = function () { ov.style.display = 'none'; };
+        document.getElementById('appmovil-wallet-go').onclick = function () {
+            ov.style.display = 'none';
+            if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+        };
         ov.style.display = 'flex';
     }
 
@@ -14110,9 +14170,10 @@
         .then(function (r) { return r.json(); })
         .then(function (user) {
             var prov = (user && user.provider) || null;
-            Promise.all([resolveTieneBilletera(csrf), resolveEsHogar(prov)])
+            var needMp = appMovilRole(user) === 'repartidor';
+            Promise.all([resolveTieneBilletera(csrf), resolveEsHogar(prov), needMp ? resolveMpConectado(csrf) : Promise.resolve(true)])
             .then(function (vals) {
-                var items = appMovilItems(prov, user, vals[0], vals[1]);
+                var items = appMovilItems(prov, user, vals[0], vals[1], vals[2]);
                 var ok = items.every(function (it) { return it.ok; });
                 btn.style.display = ok ? 'inline-flex' : 'none';
             })
@@ -14146,9 +14207,10 @@
             .then(function (r) { return r.json(); })
             .then(function (user) {
                 var prov = (user && user.provider) || null;
-                Promise.all([resolveTieneBilletera(csrf, signal), resolveEsHogar(prov)])
+                var needMp2 = appMovilRole(user) === 'repartidor';
+                Promise.all([resolveTieneBilletera(csrf, signal), resolveEsHogar(prov), needMp2 ? resolveMpConectado(csrf, signal) : Promise.resolve(true)])
                 .then(function (vals) {
-                    appMovilRender(appMovilItems(prov, user, vals[0], vals[1]));
+                    appMovilRender(appMovilItems(prov, user, vals[0], vals[1], vals[2]));
                 })
                 .catch(function () {
                     appMovilRenderError();
@@ -17219,27 +17281,55 @@
         }
     }
 
+    // Guiado al guardar Vehículo: sigue la cadena del rol. El repartidor
+    // avanza a Dirección (si falta) o a Billetera+MP (si falta); el resto
+    // mantiene la regla anterior (solo billetera).
     function pideacaVehicleGuideNext(fromProfile, silentOk) {
         if (!fromProfile) return;
         try {
             var vCsrfMeta = document.querySelector('meta[name="csrf-token"]');
             var vCsrf = vCsrfMeta ? vCsrfMeta.content : '';
-            resolveTieneBilletera(vCsrf)
-            .then(function (tiene) {
-                if (!tiene) {
-                    window.__appMovilGuide = true;
-                    if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                    if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert();
-                } else if (!silentOk) {
-                    fdToast('Sin cambios para guardar.', false);
-                }
+            fetch(window.APP_BASE + '/profile', {
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': vCsrf }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (user) {
+                var prov = (user && user.provider) || null;
+                var role = appMovilRole(user);
+                var needMpV = role === 'repartidor';
+                Promise.all([resolveEsHogar(prov), resolveTieneBilletera(vCsrf), needMpV ? resolveMpConectado(vCsrf) : Promise.resolve(true)])
+                .then(function (vals) {
+                    var esHogar = vals[0], tiene = vals[1], mp = vals[2];
+                    if (role === 'repartidor') {
+                        var av = user ? (user.primary_address || user.primaryAddress || null) : null;
+                        if (!(av && av.street && av.number)) {
+                            if (typeof showProfilePanel === 'function') showProfilePanel('direccion');
+                            if (typeof fdToast === 'function') fdToast('Completá tu dirección para seguir', false);
+                            return;
+                        }
+                        if (!(tiene && mp)) {
+                            window.__appMovilGuide = true;
+                            if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(true);
+                            return;
+                        }
+                        if (!silentOk) fdToast('Sin cambios para guardar.', false);
+                    } else if (!tiene) {
+                        window.__appMovilGuide = true;
+                        if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(false);
+                    } else if (!silentOk) {
+                        fdToast('Sin cambios para guardar.', false);
+                    }
+                })
+                .catch(function () {});
             })
             .catch(function () {});
         } catch (e2) {}
     }
 
-    // Guiado al guardar Negocio: si es repartidor o prestador hogar y aún
-    // no tiene billetera, lo lleva a registrarla (igual que Vehículo).
+    // Guiado al guardar Negocio: el repartidor necesita billetera + MP y
+    // el prestador hogar solo billetera; si falta, va a Billetera.
     function pideacaNegocioGuideNext() {
         try {
             var nCsrfMeta = document.querySelector('meta[name="csrf-token"]');
@@ -17251,13 +17341,15 @@
             .then(function (user) {
                 var prov = (user && user.provider) || null;
                 var role = appMovilRole(user);
-                Promise.all([resolveEsHogar(prov), resolveTieneBilletera(nCsrf)])
+                var needMpN = role === 'repartidor';
+                Promise.all([resolveEsHogar(prov), resolveTieneBilletera(nCsrf), needMpN ? resolveMpConectado(nCsrf) : Promise.resolve(true)])
                 .then(function (vals) {
-                    var esHogar = vals[0], tiene = vals[1];
-                    if ((role === 'repartidor' || esHogar) && !tiene) {
+                    var esHogar = vals[0], tiene = vals[1], mpN = vals[2];
+                    var falta = needMpN ? !(tiene && mpN) : (esHogar && !tiene);
+                    if (falta) {
                         window.__appMovilGuide = true;
                         if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert();
+                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(needMpN);
                     }
                 })
                 .catch(function () {});
@@ -17266,13 +17358,14 @@
         } catch (e) {}
     }
 
-    // Revalida la descarga al guardar Dirección: actualiza el botón NAV y,
-    // si venía de la guía de dirección y ya cumple, vuelve a App móvil.
-    // Con dirección bloqueada (primer ingreso) manda el flujo existente.
+    // Revalida la descarga al guardar Dirección: actualiza el botón NAV y
+    // sigue la cadena del rol. El repartidor avanza a Vehículo (si falta) o
+    // a Billetera+MP (si falta); con todo completo vuelve a App móvil.
+    // Con dirección bloqueada (primer ingreso) manda el flujo existente,
+    // salvo que la guía deba continuar.
     function pideacaDireccionGuideNext(soloNav) {
         try {
             if (typeof navApkInit === 'function') navApkInit();
-            if (soloNav || !window.__appMovilGuideAddr) return;
             var dCsrfMeta = document.querySelector('meta[name="csrf-token"]');
             var dCsrf = dCsrfMeta ? dCsrfMeta.content : '';
             fetch(window.APP_BASE + '/profile', {
@@ -17280,6 +17373,31 @@
             })
             .then(function (r) { return r.json(); })
             .then(function (user) {
+                var roleD = appMovilRole(user);
+                if (roleD === 'repartidor') {
+                    var continuar = soloNav || window.__appMovilGuideAddr || window.__appMovilGuide;
+                    if (!continuar) return;
+                    Promise.all([resolveTieneBilletera(dCsrf), resolveMpConectado(dCsrf)])
+                    .then(function (wm) {
+                        var vehOk = !!(user && user.vehicle_type && String(user.vehicle_type).trim() !== '');
+                        window.__appMovilGuideAddr = false;
+                        if (!vehOk) {
+                            if (typeof showProfilePanel === 'function') showProfilePanel('vehiculo');
+                            if (typeof fdToast === 'function') fdToast('Ahora completá los datos de tu vehículo', false);
+                            return;
+                        }
+                        if (!(wm[0] && wm[1])) {
+                            window.__appMovilGuide = true;
+                            if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(true);
+                            return;
+                        }
+                        if (typeof showProfilePanel === 'function') showProfilePanel('app-movil');
+                    })
+                    .catch(function () {});
+                    return;
+                }
+                if (soloNav || !window.__appMovilGuideAddr) return;
                 var a = user ? (user.primary_address || user.primaryAddress || null) : null;
                 if (a && a.street && a.number) {
                     window.__appMovilGuideAddr = false;

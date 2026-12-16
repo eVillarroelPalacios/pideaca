@@ -12,6 +12,7 @@ use App\Models\ProviderDriver;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\DriverWalletService;
+use App\Services\PayoutAccountService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -102,6 +103,15 @@ class DriverController extends Controller
         ]);
 
         $hasPosition = isset($data['latitude'], $data['longitude']);
+
+        // Sin billetera + MP conectado no se puede salir a operar.
+        if ($data['online'] && ! $user->isAdmin() && ! PayoutAccountService::readyToOperate($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Para operar necesitás tener tu billetera registrada y tu cuenta de Mercado Pago conectada.',
+                'code' => 'WALLET_REQUIRED',
+            ], 403);
+        }
 
         $status = [
             'online' => (bool) $data['online'],
@@ -224,6 +234,14 @@ class DriverController extends Controller
     public function takeOrder(Request $request, Order $order): JsonResponse
     {
         $user = $this->driverOrFail($request);
+
+        if (! $user->isAdmin() && ! PayoutAccountService::readyToOperate($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Para operar necesitás tener tu billetera registrada y tu cuenta de Mercado Pago conectada.',
+                'code' => 'WALLET_REQUIRED',
+            ], 403);
+        }
 
         $hasDriver = ! empty($order->driver_id);
         $deliveryType = $order->delivery_type;

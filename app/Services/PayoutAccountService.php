@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MpSellerAccount;
 use App\Models\PayoutAccount;
 use App\Models\User;
 use App\Models\WalletType;
@@ -141,10 +142,28 @@ class PayoutAccountService
 
     /**
      * ¿Puede operar? Al menos una billetera activa (cualquier moneda).
+     * No incluye Mercado Pago: los prestadores cobran por la plataforma.
      */
     public static function canOperate(User $user): bool
     {
         return PayoutAccount::where('user_id', $user->id)->where('is_active', true)->exists();
+    }
+
+    /**
+     * ¿Mercado Pago conectado? OAuth del vendedor completado.
+     */
+    public static function mpConnected(User $user): bool
+    {
+        return MpSellerAccount::where('user_id', $user->id)->exists();
+    }
+
+    /**
+     * ¿Repartidor listo para operar? Billetera activa + MP conectado.
+     * Solo repartidores: prestadores y clientes mantienen sus reglas.
+     */
+    public static function readyToOperate(User $user): bool
+    {
+        return self::canOperate($user) && self::mpConnected($user);
     }
 
     private function assertOwner(User $user, PayoutAccount $account): void
