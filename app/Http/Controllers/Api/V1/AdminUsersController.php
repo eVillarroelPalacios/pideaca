@@ -611,6 +611,7 @@ class AdminUsersController extends Controller
                 'can_see_withdrawals' => $canConfigureBusiness && $provider !== null && \App\Support\ProviderCommerce::isComercio($provider),
                 'can_manage_promos' => $canConfigureBusiness && $provider !== null && ! \App\Support\ProviderCommerce::isComercio($provider),
                 'can_see_membership' => $canConfigureBusiness && $provider !== null && ! \App\Support\ProviderCommerce::isComercio($provider),
+                'can_see_payments' => $canConfigureBusiness && $provider !== null,
                 'can_see_service_types' => $canConfigureBusiness && $user->hasPageUrl('ordenes-servicio'),
                 'initial_panel' => $initialPanel,
             ],

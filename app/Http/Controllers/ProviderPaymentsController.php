@@ -22,11 +22,13 @@ class ProviderPaymentsController extends Controller
 {
     public function mpDashboard(Request $request): JsonResponse
     {
-        if (! Auth::check()) {
+        // Web (sesión) y app móvil (Sanctum): el usuario viene del guard
+        // que resolvió la ruta; Auth::user() es el fallback web.
+        $user = $request->user() ?? Auth::user();
+
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
         }
-
-        $user = Auth::user();
         $provider = $this->resolveAccountProvider($user);
 
         if (! $provider) {

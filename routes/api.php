@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\ProviderInventoryController;
 use App\Http\Controllers\Api\V1\ProviderMarketingController;
 use App\Http\Controllers\Api\V1\ProviderMembershipController;
 use App\Http\Controllers\Api\V1\ProviderOptionController;
+use App\Http\Controllers\ProviderPaymentsController;
 use App\Http\Controllers\Api\V1\ProviderOrdersController;
 use App\Http\Controllers\Api\V1\ProviderPromoController;
 use App\Http\Controllers\Api\V1\ProviderReportsController;
@@ -249,6 +250,9 @@ Route::prefix('mobile/v1')->group(function () {
         Route::get('/profile/billing/settlements', [ProfileController::class, 'ownSettlements'])
             ->middleware('throttle:30,1');
         Route::get('/profile/billing/charges', [ProfileController::class, 'ownCharges'])
+            ->middleware('throttle:30,1');
+        // Mis Pagos móvil: mismo panel de cobros MP que la web.
+        Route::get('/profile/payments/mp-dashboard', [ProviderPaymentsController::class, 'mpDashboard'])
             ->middleware('throttle:30,1');
         Route::get('/profile/provider/auto-approve', [ProfileController::class, 'providerAutoApprove']);
         Route::put('/profile/provider/auto-approve', [ProfileController::class, 'updateProviderAutoApprove']);
