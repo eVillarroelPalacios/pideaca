@@ -83,7 +83,8 @@ class ProviderPaymentsController extends Controller
             ->get()
             ->map(fn ($c) => $this->rowArray($c, 'comercio'));
 
-        $all = $hogar->merge($mercado);
+        // Colecciones base: merge() de Eloquent espera modelos (getKey).
+        $all = collect($hogar->all())->merge(collect($mercado->all()));
 
         // Etiquetas servicio/cliente para el buscador y la tabla.
         $all = $this->attachLabels($all, $provider);
