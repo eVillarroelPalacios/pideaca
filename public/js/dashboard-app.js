@@ -13943,8 +13943,15 @@
             }];
         }
         var addr = user ? (user.primary_address || user.primaryAddress || null) : null;
-        // Sin proveedor (clientes): la descarga no exige nada.
-        if (!prov) return [];
+        // Sin proveedor (clientes): la descarga exige dirección activa
+        // (calle + número). Sin dirección no hay botón ni descarga.
+        if (!prov) {
+            return [{
+                label: 'Dirección con calle y número',
+                ok: !!(addr && addr.street && addr.number),
+                panel: 'direccion'
+            }];
+        }
         var items = [
             {
                 label: 'Datos del negocio con nombre',
@@ -14046,6 +14053,16 @@
             window.__appMovilGuide = true;
             if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
             appMovilWalletAlert();
+        }
+
+        var needAddr = items.some(function (it) { return !it.ok && it.panel === 'direccion'; });
+        if (needAddr && !needWallet) {
+            // Guiado de dirección: lo lleva a Mi Dirección con un aviso.
+            // Al guardar, vuelve solo a App móvil. La billetera tiene
+            // prioridad cuando faltan ambas.
+            window.__appMovilGuideAddr = true;
+            if (typeof showProfilePanel === 'function') showProfilePanel('direccion');
+            if (typeof fdToast === 'function') fdToast('Completá tu dirección para descargar la app', false);
         }
 
         void canOperate;
@@ -17249,6 +17266,30 @@
         } catch (e) {}
     }
 
+    // Revalida la descarga al guardar Dirección: actualiza el botón NAV y,
+    // si venía de la guía de dirección y ya cumple, vuelve a App móvil.
+    // Con dirección bloqueada (primer ingreso) manda el flujo existente.
+    function pideacaDireccionGuideNext(soloNav) {
+        try {
+            if (typeof navApkInit === 'function') navApkInit();
+            if (soloNav || !window.__appMovilGuideAddr) return;
+            var dCsrfMeta = document.querySelector('meta[name="csrf-token"]');
+            var dCsrf = dCsrfMeta ? dCsrfMeta.content : '';
+            fetch(window.APP_BASE + '/profile', {
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': dCsrf }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (user) {
+                var a = user ? (user.primary_address || user.primaryAddress || null) : null;
+                if (a && a.street && a.number) {
+                    window.__appMovilGuideAddr = false;
+                    if (typeof showProfilePanel === 'function') showProfilePanel('app-movil');
+                }
+            })
+            .catch(function () {});
+        } catch (e) {}
+    }
+
     window.pideacaSaveVehicle = function (sourceEl) {
         if (!sourceEl || vehicleSaving) return;
 
@@ -17636,6 +17677,10 @@
                     if (!document.getElementById('dash-' + destino)) destino = 'perfil';
                     showDashSection(destino);
                 }
+                // Revalida botón NAV + posible vuelta a App móvil (guía).
+                // La guía manda sobre el flujo de bloqueada: si venía a
+                // descargar, aterriza en App móvil (dentro de Mi Panel).
+                pideacaDireccionGuideNext(estabaBloqueada && !window.__appMovilGuideAddr);
             }
         })
         .catch(function() {
