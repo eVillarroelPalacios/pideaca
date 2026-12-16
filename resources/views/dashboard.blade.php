@@ -289,6 +289,10 @@
                         // Repartidores de confianza: solo comercios (grupo Comercio).
                         // El prestador de Hogar no ve la seccion.
                         $esComercio = \App\Support\ProviderCommerce::isComercio($user->provider ?? null);
+                        // Sectores activos (badges): por módulo de los grupos tildados.
+                        $providerModules = $user->provider ? $user->provider->subgroups->map(fn ($s) => mb_strtoupper(trim((string) ($s->group?->module?->description ?? ''))))->filter()->unique()->values() : collect();
+                        $esHogarPanel = $providerModules->contains(fn ($m) => str_contains($m, 'HOGAR'));
+                        $esComercioPanel = $providerModules->contains(fn ($m) => str_contains($m, 'MERCADO'));
                         // App movil: la seccion de descarga solo existe si se abre desde un telefono Android.
                         $esAndroid = str_contains(strtolower((string) request()->header('User-Agent', '')), 'android');
                         $perfilDireccion = $user->primaryAddress;
@@ -344,6 +348,16 @@
                                     <div style="font-size:11px;color:#94a3b8;">{{ $user->typeUser ? $user->typeUser->description : '' }}</div>
                                 </div>
                             </div>
+                            @if($user->provider && ($esHogarPanel || $esComercioPanel))
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+                                @if($esHogarPanel)
+                                <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:9999px;background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;">Hogar</span>
+                                @endif
+                                @if($esComercioPanel)
+                                <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:9999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">Comercio</span>
+                                @endif
+                            </div>
+                            @endif
                             <div id="profile-managed-badge" style="display:none;margin-top:12px;padding:10px 12px;background:#fff7ed;border:1px solid #fdba74;border-radius:4px;">
                                 <div style="font-size:10px;font-weight:700;color:#9a3412;text-transform:uppercase;letter-spacing:.5px;">Administrando</div>
                                 <div style="font-size:13px;font-weight:700;color:#0f172a;margin-top:2px;"><span id="profile-managed-name"></span> <span style="font-weight:500;color:#64748b;">(<span id="profile-managed-role"></span>)</span></div>
@@ -371,7 +385,7 @@
                                 <span>Mis Promociones</span>
                             </a>
                             @endif
-                            @if($user->provider && !$esComercio)
+                            @if($user->provider)
                             <a href="#" onclick="event.preventDefault();showProfilePanel('pagos')" class="sidebar-link" data-panel="pagos" id="sidebar-link-pagos">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
                                 <span>Mis Pagos</span>
@@ -594,15 +608,86 @@
                                 </div>
                                 @endif
 
-                                @if($user->provider && !$esComercio)
+                                @if($user->provider)
                                 <div class="profile-panel" data-panel="pagos">
                                     <div class="pcard">
-                                        <h3 class="pcard-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg> Mis Pagos</h3>
-                                        <p class="pcard-sub">Tu plan de membresía, el estado de tu cuenta y tus facturas. Para pagar coordiná con el equipo PideAca.</p>
-                                        <div id="payments-loading" style="text-align:center;padding:20px;color:#94a3b8;font-size:12px;">Cargando pagos…</div>
-                                        <div id="payments-empty" style="display:none;text-align:center;padding:24px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:1rem;">Todavía no tenés movimientos: cuando te suscribas a un plan van a aparecer acá.</div>
-                                        <div id="payments-summary" style="display:none;margin-bottom:12px;"></div>
-                                        <div id="payments-list" style="display:none;flex-direction:column;gap:10px;"></div>
+                                        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                                            <div>
+                                                <h3 class="pcard-title" style="margin:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg> Mis Pagos <span id="payments-sector-badges"></span></h3>
+                                                <p class="pcard-sub" id="payments-subtitle" style="margin-top:4px;">Control de cobros y transacciones de Mercado Pago</p>
+                                            </div>
+                                            <div id="payments-mp-state"></div>
+                                        </div>
+                                        <div id="payments-kpis" style="display:none;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0;">
+                                            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#fff;">
+                                                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Total cobrado</div>
+                                                <div id="payments-kpi-total" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
+                                                <div id="payments-kpi-total-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+                                            </div>
+                                            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#fff;">
+                                                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Transacciones</div>
+                                                <div id="payments-kpi-count" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">0</div>
+                                                <div id="payments-kpi-count-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+                                            </div>
+                                            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#fff;">
+                                                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Ticket promedio</div>
+                                                <div id="payments-kpi-avg" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
+                                                <div id="payments-kpi-avg-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+                                            </div>
+                                            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#fff;">
+                                                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Neto cobrado</div>
+                                                <div id="payments-kpi-net" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
+                                                <div id="payments-kpi-net-legend" style="font-size:11px;color:#64748b;margin-top:2px;">Cobrado directo en tu cuenta MP</div>
+                                            </div>
+                                        </div>
+                                        <div id="payments-filters" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+                                            <input id="payments-q" type="text" placeholder="Buscar por ID de operación, cliente o servicio…" style="flex:1 1 240px;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12.5px;" />
+                                            <select id="payments-sector" style="flex:0 1 210px;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12.5px;background:#fff;">
+                                                <option value="all">Sector: Todos (Hogar &amp; Comercio)</option>
+                                                <option value="hogar">Hogar</option>
+                                                <option value="mercado">Comercio</option>
+                                            </select>
+                                            <select id="payments-range" style="flex:0 1 170px;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12.5px;background:#fff;">
+                                                <option value="7">Últimos 7 días</option>
+                                                <option value="30" selected>Últimos 30 días</option>
+                                                <option value="90">Últimos 90 días</option>
+                                                <option value="0">Todos</option>
+                                            </select>
+                                            <select id="payments-status" style="flex:0 1 150px;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12.5px;background:#fff;">
+                                                <option value="all">Estado: Todos</option>
+                                                <option value="verified">Aprobado</option>
+                                                <option value="pending_verification">Pendiente</option>
+                                            </select>
+                                            <button type="button" id="payments-export" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 14px;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer;">Exportar</button>
+                                            <a href="https://www.mercadopago.com.ar" target="_blank" rel="noopener" style="background:#009ee3;color:#fff;border-radius:6px;padding:8px 14px;font-size:12.5px;font-weight:700;text-decoration:none;">Ir a Mercado Pago</a>
+                                        </div>
+                                        <div id="payments-loading" style="text-align:center;padding:20px;color:#94a3b8;font-size:12px;">Cargando cobros…</div>
+                                        <div id="payments-empty" style="display:none;text-align:center;padding:24px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:1rem;">Todavía no tenés cobros por Mercado Pago.</div>
+                                        <div id="payments-table-wrap" style="display:none;overflow-x:auto;">
+                                            <table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:760px;">
+                                                <thead>
+                                                    <tr style="text-align:left;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.4px;">
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Fecha</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;">ID Operación MP</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Sector</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Servicio / Cliente</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Método</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">Monto</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Estado</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:center;">Comprobante</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="payments-rows"></tbody>
+                                            </table>
+                                        </div>
+                                        <div id="payments-pagination" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;">
+                                            <span id="payments-page-info" style="font-size:12px;color:#64748b;"></span>
+                                            <div style="display:flex;gap:6px;">
+                                                <button type="button" id="payments-prev" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">‹ Anterior</button>
+                                                <button type="button" id="payments-next" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">Siguiente ›</button>
+                                            </div>
+                                        </div>
+                                        <div id="payments-membership" style="display:none;margin-top:16px;"></div>
                                     </div>
                                 </div>
                                 @endif
