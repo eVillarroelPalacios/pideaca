@@ -17,6 +17,7 @@ use App\Models\Settlement;
 use App\Models\User;
 use App\Services\DriverWalletService;
 use App\Services\GeocodingService;
+use App\Support\ProviderCommerce;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -220,11 +221,40 @@ class ProfileController extends Controller
             'zone' => ['nullable', 'string', 'max:255'],
             'promo' => ['nullable', 'string', 'max:500'],
             'hours' => ['nullable', 'array'],
+            // Motor de tarifas de envio (paridad con la web).
+            'delivery_fee_mode' => ['nullable', 'string', 'in:global,flat,distance'],
+            'delivery_fee_flat' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'delivery_fee_base' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'delivery_fee_per_km' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'delivery_fee_min' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'delivery_fee_max' => ['nullable', 'numeric', 'min:0', 'max:999999'],
         ], [
             'business_name.required' => 'El nombre del negocio es obligatorio.',
         ]);
 
         $provider = $user->provider;
+
+        $delivery = [];
+
+        if ($request->hasAny([
+            'delivery_fee_mode',
+            'delivery_fee_flat',
+            'delivery_fee_base',
+            'delivery_fee_per_km',
+            'delivery_fee_min',
+            'delivery_fee_max',
+        ])) {
+            // Update parcial (igual que la web): los campos no enviados
+            // conservan el valor guardado.
+            $delivery = [
+                'delivery_fee_mode' => $data['delivery_fee_mode'] ?? $provider?->delivery_fee_mode ?? 'global',
+                'delivery_fee_flat' => $request->has('delivery_fee_flat') ? (float) ($data['delivery_fee_flat'] ?? 0) : (float) ($provider?->delivery_fee_flat ?? 0),
+                'delivery_fee_base' => $request->has('delivery_fee_base') ? (float) ($data['delivery_fee_base'] ?? 0) : (float) ($provider?->delivery_fee_base ?? 0),
+                'delivery_fee_per_km' => $request->has('delivery_fee_per_km') ? (float) ($data['delivery_fee_per_km'] ?? 0) : (float) ($provider?->delivery_fee_per_km ?? 0),
+                'delivery_fee_min' => $request->has('delivery_fee_min') ? (float) ($data['delivery_fee_min'] ?? 0) : (float) ($provider?->delivery_fee_min ?? 0),
+                'delivery_fee_max' => $request->has('delivery_fee_max') ? (float) ($data['delivery_fee_max'] ?? 0) : (float) ($provider?->delivery_fee_max ?? 0),
+            ];
+        }
 
         if (! $provider) {
             $provider = Provider::create([
@@ -237,9 +267,9 @@ class ProfileController extends Controller
                 'promo' => $data['promo'] ?? null,
                 'hours' => $data['hours'] ?? null,
                 'is_active' => true,
-            ]);
+            ] + $delivery);
         } else {
-            $provider->update([
+            $provider->update(array_merge([
                 'business_name' => $data['business_name'],
                 'description' => $data['description'] ?? null,
                 'phone' => $data['phone'] ?? null,
@@ -247,7 +277,7 @@ class ProfileController extends Controller
                 'zone' => $data['zone'] ?? null,
                 'promo' => $data['promo'] ?? null,
                 'hours' => $data['hours'] ?? null,
-            ]);
+            ], $delivery));
         }
 
         $provider->load(['category', 'services', 'images', 'subgroups', 'serviceTypes']);
@@ -809,6 +839,13 @@ class ProfileController extends Controller
             'promo' => $provider->promo,
             'hours' => $provider->hours ?: (object) [],
             'is_active' => (bool) $provider->is_active,
+            'is_comercio' => ProviderCommerce::isComercio($provider),
+            'delivery_fee_mode' => $provider->delivery_fee_mode ?? 'global',
+            'delivery_fee_flat' => (float) ($provider->delivery_fee_flat ?? 0),
+            'delivery_fee_base' => (float) ($provider->delivery_fee_base ?? 0),
+            'delivery_fee_per_km' => (float) ($provider->delivery_fee_per_km ?? 0),
+            'delivery_fee_min' => (float) ($provider->delivery_fee_min ?? 0),
+            'delivery_fee_max' => (float) ($provider->delivery_fee_max ?? 0),
             'trusted_drivers_enabled' => (bool) $provider->trusted_drivers_enabled,
             'category_id' => $provider->category_id,
             'category' => $provider->category ? [
