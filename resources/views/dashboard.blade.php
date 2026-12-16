@@ -1141,6 +1141,8 @@
     }
     @media (min-width: 769px) {
         #mobile-menu { display: none !important; }
+        /* Desktop: el único auto es el del badge; el grupo va pegado a los módulos. */
+        #nav-actions { margin-left: 0 !important; }
     }
 </style>
 <script>
