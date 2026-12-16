@@ -14089,14 +14089,14 @@
             } else if (needWallet) {
                 window.__appMovilGuide = true;
                 if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                appMovilWalletAlert(true);
+                appMovilWalletAlert('repartidor');
             }
         } else if (needWallet) {
             // Guiado automático: marca el origen, lo lleva a Billetera y el
             // cartel explica por qué. Al guardar, vuelve solo a App móvil.
             window.__appMovilGuide = true;
             if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-            appMovilWalletAlert(false);
+            appMovilWalletAlert('hogar');
         } else if (needAddr) {
             // Guiado de dirección: lo lleva a Mi Dirección con un aviso.
             // Al guardar, vuelve solo a App móvil. La billetera tiene
@@ -14109,22 +14109,30 @@
         void canOperate;
     }
 
-    function appMovilWalletAlert(esRepParam) {
+    function appMovilWalletAlert(mode) {
         var ov = document.getElementById('appmovil-wallet-overlay');
         // Pasos según rol: el repartidor debe registrar billetera Y conectar
-        // Mercado Pago para operar; el resto solo registra la billetera. Se
-        // recibe por parámetro porque profileData puede no estar cargado.
-        var esRep;
-        if (typeof esRepParam !== 'undefined') {
-            esRep = !!esRepParam;
+        // Mercado Pago para operar; al hogar se le guía a registrar y conectar
+        // (la descarga solo exige billetera); el resto solo registra.
+        // Se recibe por parámetro porque profileData puede no estar cargado.
+        var esRep, esHogar;
+        if (typeof mode === 'string') {
+            esRep = mode === 'repartidor';
+            esHogar = mode === 'hogar';
+        } else if (typeof mode !== 'undefined') {
+            esRep = !!mode;
+            esHogar = false;
         } else {
             var au = (typeof profileData !== 'undefined' && profileData) ? profileData : null;
             esRep = appMovilRole(au) === 'repartidor';
+            esHogar = false;
         }
         var intro = esRep
             ? 'Para descargar la app y poder operar necesitás tu billetera registrada y tu Mercado Pago conectado.'
-            : 'Para descargar la app y poder operar (cobrar tus trabajos) primero tenés que registrar tu billetera de cobro.';
-        var pasos = esRep
+            : (esHogar
+                ? 'Para descargar la app registrá tu billetera y conectá tu Mercado Pago para cobrar directo.'
+                : 'Para descargar la app y poder operar (cobrar tus trabajos) primero tenés que registrar tu billetera de cobro.');
+        var pasos = (esRep || esHogar)
             ? '<div><strong>1.</strong> Estás en Billetera (te trajimos automáticamente).</div>'
                 + '<div><strong>2.</strong> Registrá tu billetera de Mercado Pago.</div>'
                 + '<div><strong>3.</strong> Conectá tu cuenta con el botón Conectar.</div>'
@@ -17352,14 +17360,14 @@
                         if (!(tiene && mp)) {
                             window.__appMovilGuide = true;
                             if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(true);
+                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert('repartidor');
                             return;
                         }
                         if (!silentOk) fdToast('Sin cambios para guardar.', false);
                     } else if (!tiene) {
                         window.__appMovilGuide = true;
                         if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(false);
+                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert('hogar');
                     } else if (!silentOk) {
                         fdToast('Sin cambios para guardar.', false);
                     }
@@ -17391,7 +17399,7 @@
                     if (falta) {
                         window.__appMovilGuide = true;
                         if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(needMpN);
+                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(needMpN ? 'repartidor' : 'hogar');
                     }
                 })
                 .catch(function () {});
@@ -17431,7 +17439,7 @@
                         if (!(wm[0] && wm[1])) {
                             window.__appMovilGuide = true;
                             if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
-                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert(true);
+                            if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert('repartidor');
                             return;
                         }
                         if (typeof showProfilePanel === 'function') showProfilePanel('app-movil');
@@ -17439,12 +17447,26 @@
                     .catch(function () {});
                     return;
                 }
-                if (soloNav || !window.__appMovilGuideAddr) return;
-                var a = user ? (user.primary_address || user.primaryAddress || null) : null;
-                if (a && a.street && a.number) {
-                    window.__appMovilGuideAddr = false;
-                    if (typeof showProfilePanel === 'function') showProfilePanel('app-movil');
-                }
+                var provD = (user && user.provider) || null;
+                Promise.all([resolveEsHogar(provD), resolveTieneBilletera(dCsrf)])
+                .then(function (valsD) {
+                    // Hogar sin billetera: va directo a Billetera a registrarla
+                    // y activar Mercado Pago (sin pasar por App móvil).
+                    if (valsD[0] && !valsD[1]) {
+                        window.__appMovilGuide = true;
+                        window.__appMovilGuideAddr = false;
+                        if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
+                        if (typeof appMovilWalletAlert === 'function') appMovilWalletAlert('hogar');
+                        return;
+                    }
+                    if (soloNav || !window.__appMovilGuideAddr) return;
+                    var a = user ? (user.primary_address || user.primaryAddress || null) : null;
+                    if (a && a.street && a.number) {
+                        window.__appMovilGuideAddr = false;
+                        if (typeof showProfilePanel === 'function') showProfilePanel('app-movil');
+                    }
+                })
+                .catch(function () {});
             })
             .catch(function () {});
         } catch (e) {}
