@@ -14538,6 +14538,10 @@
             return;
         }
 
+        // Si todavía no tenía negocio, crearlo cambia el menú superior
+        // (renderizado en el servidor): se avisa igual que con rubros.
+        var teniaProveedor = !!(typeof profileProvider !== 'undefined' && profileProvider && profileProvider.id);
+
         var payload = {
             business_name: businessName,
             description: document.getElementById('provider-description').value.trim(),
@@ -14583,6 +14587,9 @@
                 // Guiado (solo Negocio): si es repartidor/hogar sin billetera,
                 // avanza solo a Billetera para seguir con lo indispensable.
                 if (msgId === 'tab1-msg') pideacaNegocioGuideNext();
+                // Primer negocio creado: el menú superior (servidor) quedó
+                // viejo; se avisa (cuenta propia, no gestión del admin).
+                if (!teniaProveedor && data.provider && !umManagedId()) pideacaMenuDirty();
             } else {
                 showMsg(msgId, data.message || 'Error al guardar.', false);
             }
@@ -15462,6 +15469,38 @@
 
     // ---------- Categorías y subgrupos ----------
 
+    // El menú superior (módulos) se renderiza en el servidor al cargar la
+    // página: al tildar rubros queda desactualizado hasta recargar. Esta
+    // bandera + banner guían al usuario a actualizarlo sin recargas
+    // sorpresivas a cada tilde.
+    var menuDirtyBanner = null;
+    function pideacaMenuDirty() {
+        try {
+            var primeraVez = !window.__menuDirty;
+            window.__menuDirty = true;
+            if (!primeraVez && menuDirtyBanner && menuDirtyBanner.parentNode) return;
+            if (primeraVez && typeof fdToast === 'function') fdToast('Categorías actualizadas. Actualizá el menú para ver los cambios.', false);
+            if (menuDirtyBanner && menuDirtyBanner.parentNode) return;
+            menuDirtyBanner = document.createElement('div');
+            menuDirtyBanner.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:250;display:flex;align-items:center;gap:12px;background:#0f172a;color:#fff;border-radius:6px;padding:10px 14px;font-size:13px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:94vw;box-sizing:border-box;';
+            menuDirtyBanner.innerHTML = '<span>Tus categorías cambiaron.</span>';
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Actualizar menú';
+            btn.style.cssText = 'background:#D24C19;color:#fff;border:none;border-radius:4px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;';
+            btn.onclick = function () { window.location.reload(); };
+            var x = document.createElement('button');
+            x.type = 'button';
+            x.textContent = '✕';
+            x.setAttribute('aria-label', 'Cerrar aviso');
+            x.style.cssText = 'background:none;border:none;color:#94a3b8;font-size:14px;cursor:pointer;padding:4px 6px;';
+            x.onclick = function () { if (menuDirtyBanner && menuDirtyBanner.parentNode) menuDirtyBanner.parentNode.removeChild(menuDirtyBanner); menuDirtyBanner = null; };
+            menuDirtyBanner.appendChild(btn);
+            menuDirtyBanner.appendChild(x);
+            document.body.appendChild(menuDirtyBanner);
+        } catch (e) {}
+    }
+
     function loadProviderSubgroups() {
         var list = document.getElementById('categorias-list');
         var loading = document.getElementById('categorias-loading');
@@ -15556,6 +15595,9 @@
                 cb.checked = isSelected;
                 if (ctx.onSelectionChange) ctx.onSelectionChange(data.selected);
                 showMsg(msgId, data.message, true);
+                // El menú superior lo arma el servidor: avisar que hay que
+                // actualizarlo (solo cuenta propia, no gestión del admin).
+                if (!umManagedId()) pideacaMenuDirty();
             } else {
                 cb.checked = !cb.checked;
                 showMsg(msgId, data.message || 'Error al guardar.', false);
