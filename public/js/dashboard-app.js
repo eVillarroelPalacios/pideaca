@@ -13990,14 +13990,13 @@
                 panel: 'direccion'
             }
         ];
-        // Hogar: además exige billetera de cobro registrada.
-        if (esHogar) {
-            items.push({
-                label: 'Billetera de cobro registrada',
-                ok: !!hasWallet,
-                panel: 'billetera'
-            });
-        }
+        // Todo prestador con proveedor (hogar o comercio) además exige
+        // billetera de cobro registrada para descargar la app.
+        items.push({
+            label: 'Billetera de cobro registrada',
+            ok: !!hasWallet,
+            panel: 'billetera'
+        });
         return items;
     }
 
@@ -17395,7 +17394,7 @@
                 Promise.all([resolveEsHogar(prov), resolveTieneBilletera(nCsrf), needMpN ? resolveMpConectado(nCsrf) : Promise.resolve(true)])
                 .then(function (vals) {
                     var esHogar = vals[0], tiene = vals[1], mpN = vals[2];
-                    var falta = needMpN ? !(tiene && mpN) : (esHogar && !tiene);
+                    var falta = needMpN ? !(tiene && mpN) : (!!prov && !tiene);
                     if (falta) {
                         window.__appMovilGuide = true;
                         if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
@@ -17450,9 +17449,9 @@
                 var provD = (user && user.provider) || null;
                 Promise.all([resolveEsHogar(provD), resolveTieneBilletera(dCsrf)])
                 .then(function (valsD) {
-                    // Hogar sin billetera: va directo a Billetera a registrarla
-                    // y activar Mercado Pago (sin pasar por App móvil).
-                    if (valsD[0] && !valsD[1]) {
+                    // Prestador (hogar o comercio) sin billetera: va directo a
+                    // Billetera a registrarla y activar Mercado Pago.
+                    if (provD && !valsD[1]) {
                         window.__appMovilGuide = true;
                         window.__appMovilGuideAddr = false;
                         if (typeof showProfilePanel === 'function') showProfilePanel('billetera');
