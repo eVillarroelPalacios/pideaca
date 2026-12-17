@@ -14985,31 +14985,82 @@
         if (next) next.disabled = paymentsState.page >= totalPages;
     }
 
+    // ---------- Modal de comprobante (misma pagina) ----------
+    function pideacaShowReceiptModal(title, rowsHtml, options) {
+        options = options || {};
+        var ov = document.getElementById('pideaca-receipt-modal');
+        if (!ov) {
+            ov = document.createElement('div');
+            ov.id = 'pideaca-receipt-modal';
+            ov.style.cssText = 'display:none;position:fixed;inset:0;z-index:400;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;';
+            ov.innerHTML = '<div data-receipt-card style="background:#fff;border-radius:10px;width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden;">'
+                + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid #e2e8f0;">'
+                + '<strong data-receipt-title style="font-size:14px;color:#0f172a;"></strong>'
+                + '<button type="button" data-receipt-close title="Cerrar" aria-label="Cerrar" style="background:none;border:none;font-size:18px;line-height:1;cursor:pointer;color:#64748b;padding:2px 6px;">✕</button>'
+                + '</div>'
+                + '<div data-receipt-body style="padding:16px;overflow:auto;"></div>'
+                + '<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0;">'
+                + '<button type="button" data-receipt-print style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:8px 14px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;">Imprimir</button>'
+                + '<button type="button" data-receipt-close-2 style="background:#D24C19;color:#fff;border:none;border-radius:6px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;">Cerrar</button>'
+                + '</div></div>';
+            document.body.appendChild(ov);
+
+            var close = function () { ov.style.display = 'none'; };
+            ov.querySelector('[data-receipt-close]').onclick = close;
+            ov.querySelector('[data-receipt-close-2]').onclick = close;
+            ov.onclick = function (e) { if (e.target === ov) close(); };
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && ov.style.display !== 'none') close();
+            });
+            ov.querySelector('[data-receipt-print]').onclick = function () {
+                var content = ov.querySelector('[data-receipt-body]');
+                var printHtml = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + String(title || 'Comprobante') + '</title>'
+                    + '<style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:12px}td{padding:7px;border-bottom:1px solid #e2e8f0}td:first-child{color:#64748b;width:170px}.monto{font-size:22px;font-weight:800;margin:6px 0 0}</style></head><body>'
+                    + (content ? content.innerHTML : '') + '</body></html>';
+                var iframe = document.createElement('iframe');
+                iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+                document.body.appendChild(iframe);
+                var doc = iframe.contentWindow.document;
+                doc.open();
+                doc.write(printHtml);
+                doc.close();
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                setTimeout(function () { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1500);
+            };
+        }
+        ov.querySelector('[data-receipt-title]').textContent = title || 'Comprobante';
+        ov.querySelector('[data-receipt-body]').innerHTML = rowsHtml || '';
+        var printBtn = ov.querySelector('[data-receipt-print]');
+        if (printBtn) printBtn.style.display = options.print === false ? 'none' : '';
+        ov.style.display = 'flex';
+    }
+
+    function pideacaReceiptRows(pairs, amountText) {
+        var html = '<div class="monto">' + escapeHtml(amountText || '') + '</div><table>';
+        pairs.forEach(function (pair) {
+            html += '<tr><td>' + escapeHtml(pair[0]) + '</td><td>' + escapeHtml(pair[1]) + '</td></tr>';
+        });
+        return html + '</table><p style="color:#64748b;font-size:12px;margin-top:14px;">Comprobante generado desde tu panel PideAca (Mis Pagos).</p>';
+    }
+
     function fdPaymentsReceipt(id) {
         var row = paymentsState.byId[id];
         if (!row) return;
-        var w = window.open('', '_blank');
-        if (!w) return;
         var sectorLabel = row.sector === 'hogar' ? 'Hogar' : 'Comercio';
-        var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Comprobante MP ' + escapeHtml(row.mp_id || row.id) + '</title>'
-            + '<style>body{font-family:Arial,sans-serif;padding:32px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border-bottom:1px solid #e2e8f0}td:first-child{color:#64748b;width:190px}.monto{font-size:22px;font-weight:800}</style></head><body>'
-            + '<h2>Comprobante de cobro — Mercado Pago</h2>'
-            + '<p class="monto">' + escapeHtml(fdPaymentsMoney0(row.amount)) + '</p>'
-            + '<table>'
-            + '<tr><td>Fecha</td><td>' + escapeHtml(fdPaymentsDateTime(row.date)) + '</td></tr>'
-            + '<tr><td>ID operación MP</td><td>' + escapeHtml(row.mp_id || '—') + '</td></tr>'
-            + '<tr><td>Sector</td><td>' + escapeHtml(sectorLabel) + '</td></tr>'
-            + '<tr><td>Servicio / Cliente</td><td>' + escapeHtml(row.label || '—') + '</td></tr>'
-            + '<tr><td>Método</td><td>Mercado Pago</td></tr>'
-            + '<tr><td>Monto cobrado</td><td>' + escapeHtml(fdPaymentsMoney0(row.amount)) + '</td></tr>'
-            + '<tr><td>Comisión PideAca</td><td>' + escapeHtml(fdPaymentsMoney0(row.fee)) + '</td></tr>'
-            + '<tr><td>Neto recibido</td><td>' + escapeHtml(fdPaymentsMoney0(row.net)) + '</td></tr>'
-            + '<tr><td>Estado</td><td>' + escapeHtml(fdPaymentsStatusLabel(row.status)) + '</td></tr>'
-            + '</table>'
-            + '<p style="color:#64748b;font-size:12px;margin-top:16px;">Comprobante generado desde tu panel PideAca (Mis Pagos).</p>'
-            + '<script>window.print()<\/script></body></html>';
-        w.document.write(html);
-        w.document.close();
+        var estado = row.status === 'verified' ? 'Aprobado' : (row.status === 'pending_verification' ? 'Pendiente' : fdPaymentsStatusLabel(row.status));
+        var pairs = [
+            ['Fecha', fdPaymentsDateTime(row.date)],
+            ['ID operación MP', row.mp_id || '—'],
+            ['Sector', sectorLabel],
+            ['Servicio / Cliente', row.label || '—'],
+            ['Método', 'Mercado Pago'],
+            ['Monto cobrado', fdPaymentsMoney0(row.amount)],
+            ['Comisión PideAca', fdPaymentsMoney0(row.fee)],
+            ['Neto recibido', fdPaymentsMoney0(row.net)],
+            ['Estado', estado],
+        ];
+        pideacaShowReceiptModal('Comprobante de cobro — Mercado Pago', pideacaReceiptRows(pairs, fdPaymentsMoney0(row.amount)));
     }
     window.fdPaymentsReceipt = fdPaymentsReceipt;
 
@@ -17130,30 +17181,26 @@
     function dnMpReceipt(id) {
         var row = dnMpState.byId[id];
         if (!row) return;
-        var w = window.open('', '_blank');
-        if (!w) return;
         var sectorLabel = row.sector === 'hogar' ? 'Hogar' : 'Comercio';
         var estado = row.status === 'verified' ? 'Aprobado' : 'Pendiente';
-        var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Comprobante MP ' + escapeHtml(row.mp_id || row.id) + '</title>'
-            + '<style>body{font-family:Arial,sans-serif;padding:32px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border-bottom:1px solid #e2e8f0}td:first-child{color:#64748b;width:190px}.monto{font-size:22px;font-weight:800}</style></head><body>'
-            + '<h2>Comprobante de cobro — Mercado Pago</h2>'
-            + '<p class="monto">' + escapeHtml(dnMpMoney(row.amount)) + '</p>'
-            + '<table>'
-            + '<tr><td>Fecha</td><td>' + escapeHtml(dnMpDateTime(row.date)) + '</td></tr>'
-            + '<tr><td>ID operación MP</td><td>' + escapeHtml(row.mp_id || '—') + '</td></tr>'
-            + '<tr><td>Prestador</td><td>' + escapeHtml(row.provider_name || '—') + '</td></tr>'
-            + '<tr><td>Sector</td><td>' + escapeHtml(sectorLabel) + '</td></tr>'
-            + '<tr><td>Servicio / Cliente</td><td>' + escapeHtml(row.label || '—') + '</td></tr>'
-            + '<tr><td>Método</td><td>Mercado Pago</td></tr>'
-            + '<tr><td>Monto cobrado</td><td>' + escapeHtml(dnMpMoney(row.amount)) + '</td></tr>'
-            + '<tr><td>Comisión PideAca</td><td>' + escapeHtml(dnMpMoney(row.fee)) + '</td></tr>'
-            + '<tr><td>Neto recibido</td><td>' + escapeHtml(dnMpMoney(row.net)) + '</td></tr>'
-            + '<tr><td>Estado</td><td>' + escapeHtml(estado) + '</td></tr>'
-            + '</table>'
-            + '<p style="color:#64748b;font-size:12px;margin-top:16px;">Comprobante generado desde el backoffice PideAca (Dinero).</p>'
-            + '<script>window.print()<\/script></body></html>';
-        w.document.write(html);
-        w.document.close();
+        var pairs = [
+            ['Fecha', dnMpDateTime(row.date)],
+            ['ID operación MP', row.mp_id || '—'],
+            ['Prestador', row.provider_name || '—'],
+            ['Sector', sectorLabel],
+            ['Servicio / Cliente', row.label || '—'],
+            ['Método', 'Mercado Pago'],
+            ['Monto cobrado', dnMpMoney(row.amount)],
+            ['Comisión PideAca', dnMpMoney(row.fee)],
+            ['Neto recibido', dnMpMoney(row.net)],
+            ['Estado', estado],
+        ];
+        var html = '<div class="monto">' + escapeHtml(dnMpMoney(row.amount)) + '</div><table>';
+        pairs.forEach(function (pair) {
+            html += '<tr><td>' + escapeHtml(pair[0]) + '</td><td>' + escapeHtml(pair[1]) + '</td></tr>';
+        });
+        html += '</table><p style="color:#64748b;font-size:12px;margin-top:14px;">Comprobante generado desde el backoffice PideAca (Dinero).</p>';
+        pideacaShowReceiptModal('Comprobante de cobro — Mercado Pago', html);
     }
     window.dnMpReceipt = dnMpReceipt;
 
