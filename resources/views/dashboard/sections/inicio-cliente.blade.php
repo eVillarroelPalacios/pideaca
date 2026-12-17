@@ -97,7 +97,7 @@
                             <span style="font-size:12px;color:#94a3b8;">Sin categorías por ahora</span>
                         @endforelse
                     </div>
-                    <button type="button" onclick="showDashSection('comercios')" style="background:#D24C19;border:1px solid #D24C19;border-radius:6px;padding:10px 14px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Ir a Comercios →</button>
+                    <button type="button" onclick="showDashSection('comercios')" style="background:#D24C19;border:1px solid #D24C19;border-radius:6px;padding:10px 14px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Comercios →</button>
                 </div>
             </div>
         </div>
@@ -129,7 +129,7 @@
                             <span style="font-size:12px;color:#94a3b8;">Sin categorías por ahora</span>
                         @endforelse
                     </div>
-                    <button type="button" onclick="showDashSection('solicitar-servicio')" style="background:#D24C19;border:1px solid #D24C19;border-radius:6px;padding:10px 14px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Buscar prestadores →</button>
+                    <button type="button" onclick="showDashSection('solicitar-servicio')" style="background:#D24C19;border:1px solid #D24C19;border-radius:6px;padding:10px 14px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Prestadores →</button>
                 </div>
             </div>
         </div>
