@@ -170,8 +170,9 @@ class ServiceBookingController extends Controller
             'provider_id' => ['nullable', 'integer', 'exists:providers,id'],
             'scheduled_at' => ['required', 'date', 'after:now'],
             'fulfillment' => ['required', 'string', 'in:AT_HOME,AT_MERCHANT_LOCATION'],
-            'payment_method' => ['required', 'string', 'max:30'],
-            'payment_mode' => ['required', 'string', 'in:DEPOSIT,FULL'],
+            'payment_method' => ['nullable', 'string', 'max:30'],
+            // La seña es siempre el modo de pago: no hay elección.
+            'payment_mode' => ['nullable', 'string', 'in:DEPOSIT,FULL'],
             'notes' => ['nullable', 'string', 'max:1000'],
             // Datos de acceso de la cita: direccion estructurada + recordatorio.
             'address_street' => ['nullable', 'string', 'max:150'],
@@ -199,8 +200,8 @@ class ServiceBookingController extends Controller
                     'status' => ServiceOrder::STATUS_REQUESTED,
                     'scheduled_at' => $data['scheduled_at'],
                     'fulfillment' => $data['fulfillment'],
-                    'payment_method' => $data['payment_method'],
-                    'payment_mode' => $data['payment_mode'],
+                    'payment_method' => $data['payment_method'] ?? 'mercado_pago',
+                    'payment_mode' => 'DEPOSIT',
                     'deposit_amount' => 0,
                     'visit_fee' => 0,
                     'additional_cost' => 0,

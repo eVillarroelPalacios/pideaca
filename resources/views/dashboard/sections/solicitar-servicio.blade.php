@@ -217,27 +217,7 @@
                 <div id="fd-solic-emergency-audio-info" style="display:none;align-items:center;gap:8px;margin-top:8px;font-size:11.5px;color:#047857;font-weight:600;"></div>
             </div>
         </div>
-        {{-- Medio de pago de la tarifa base --}}
-        <div style="margin-top:16px;padding-top:14px;border-top:1px solid #eef2f7;">
-            <label style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:8px;">Medio de pago de la tarifa base</label>
-            <div id="fd-solic-emergency-payment" role="radiogroup" aria-label="Medio de pago de la tarifa base" style="display:flex;gap:8px;flex-wrap:wrap;">
-                <label class="fd-pay">
-                    <input type="radio" name="fd-solic-payment" value="mercado_pago" checked>
-                    <span class="fd-pay-face">
-                        <span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;flex:none;border-radius:4px;background:#00b6ea;color:#fff;font-size:10px;font-weight:800;">MP</span>
-                        Mercado Pago
-                    </span>
-                </label>
-                <label class="fd-pay">
-                    <input type="radio" name="fd-solic-payment" value="efectivo">
-                    <span class="fd-pay-face">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>
-                        Efectivo
-                    </span>
-                </label>
-            </div>
-            <p style="font-size:11px;color:#6b7280;margin:8px 0 0;">Se aplica a la tarifa base de la visita. Podés cambiarlo al confirmar el trabajo.</p>
-        </div>
+        {{-- El medio de pago ya no se elige: la sena se paga siempre con Mercado Pago cuando el cliente aprueba el presupuesto. --}}
 
         {{-- CTA principal --}}
         <button type="submit" id="fd-solic-emergency-submit" title="Solicitar urgencia ahora" aria-label="Solicitar urgencia ahora" style="width:100%;margin-top:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#D24C19;color:#fff;border:none;padding:17px 24px;border-radius:6px;cursor:pointer;box-shadow:0 6px 16px rgba(210,76,25,.30);">
@@ -299,18 +279,11 @@
                 </select>
             </div>
             <div>
-                <label for="fd-solic-payment-method" style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:4px;">Medio de pago</label>
-                <select id="fd-solic-payment-method" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;background:#fff;outline:none;">
-                    <option value="efectivo">Efectivo</option>
-                    <option value="transferencia">Transferencia</option>
-                </select>
-            </div>
-            <div>
-                <label for="fd-solic-payment-mode" style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:4px;">Pago</label>
-                <select id="fd-solic-payment-mode" onchange="fdSolicRenderDeposit()" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;background:#fff;outline:none;">
-                    <option value="DEPOSIT">Seña (50%)</option>
-                    <option value="FULL">Pago total</option>
-                </select>
+                <label style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:4px;">Pago de la seña</label>
+                <div style="width:100%;padding:8px 10px;border:1px solid #e5e7eb;border-radius:4px;font-size:13px;color:#0f172a;background:#f9fafb;display:flex;align-items:center;gap:8px;">
+                    <span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;flex:none;border-radius:4px;background:#00b6ea;color:#fff;font-size:10px;font-weight:800;">MP</span>
+                    Mercado Pago (seña al aprobar el presupuesto)
+                </div>
             </div>
 
             {{-- Politica de la sena y desglose del pago del turno --}}
@@ -1173,13 +1146,11 @@
 
     window.fdSolicRenderDeposit = function () {
         var el = document.getElementById('fd-solic-deposit');
-        var payMode = document.getElementById('fd-solic-payment-mode');
-        var mode = payMode ? payMode.value : 'DEPOSIT';
+        // Siempre seña: no hay modo de pago que elegir.
+        var mode = 'DEPOSIT';
 
         if (el) {
-            el.textContent = mode === 'FULL'
-                ? 'Con pago total abonás la tarifa base completa ahora y solo se descuenta la visita.'
-                : 'La seña del 50% garantiza el turno y se descuenta del saldo final.';
+            el.textContent = 'La seña del 50% garantiza el turno y se descuenta del saldo final.';
         }
 
         // Desglose con la tarifa base del prestador elegido (si la publicó).
@@ -2820,8 +2791,8 @@
     }
 
     function fdSolicPaymentValue() {
-        var checked = document.querySelector('input[name="fd-solic-payment"]:checked');
-        return checked ? checked.value : '';
+        // El medio de pago no se elige: siempre Mercado Pago para la seña.
+        return 'mercado_pago';
     }
 
     window.fdSolicSubmitEmergency = function (event) {
@@ -2850,8 +2821,10 @@
         form.append('photo', photo);
         form.append('description', document.getElementById('fd-solic-emergency-desc').value || '');
 
-        var paymentMethod = fdSolicPaymentValue();
-        if (paymentMethod) form.append('payment_method', paymentMethod);
+        // La seña se paga siempre con Mercado Pago cuando el cliente
+        // aprueba el presupuesto: no hay medio de pago que elegir.
+        var paymentMethod = 'mercado_pago';
+        form.append('payment_method', paymentMethod);
 
         var address = (document.getElementById('fd-solic-emergency-address').value || '').trim();
         if (address) form.append('address', address);
@@ -2917,8 +2890,8 @@
             provider_id: fdSolicSelected.id,
             scheduled_at: date + ' ' + time + ':00',
             fulfillment: document.getElementById('fd-solic-fulfillment').value,
-            payment_method: document.getElementById('fd-solic-payment-method').value,
-            payment_mode: document.getElementById('fd-solic-payment-mode').value,
+            payment_method: 'mercado_pago',
+            payment_mode: 'DEPOSIT',
             notes: document.getElementById('fd-solic-notes').value || '',
             address_street: document.getElementById('fd-solic-address-street').value.trim(),
             address_unit: document.getElementById('fd-solic-address-unit').value.trim(),

@@ -758,13 +758,16 @@ class ServiceOrderController extends Controller
             ], 409);
         }
 
-        $percent = (float) config('financials.pideaca_commission_percent', 10);
+        // Misma regla de Dinero que usa el resto del sistema (hogar: 2% con
+        // minimo), no un porcentaje suelto en config.
+        $quote = \App\Support\FeeCalculator::quote('hogar', round((float) $serviceOrder->total_amount, 2), 'AR', 'ARS');
+        $percent = $quote['percent'];
 
         try {
-            DB::transaction(function () use ($serviceOrder, $percent) {
+            DB::transaction(function () use ($serviceOrder, $quote) {
                 $total = round((float) $serviceOrder->total_amount, 2);
-                $commission = round($total * $percent / 100, 2);
-                $net = round($total - $commission, 2);
+                $commission = $quote['fee'];
+                $net = $quote['net'];
 
                 $serviceOrder->commission_amount = $commission;
                 $serviceOrder->save();
