@@ -116,6 +116,77 @@
             <thead><tr style="background:#f8fafc;text-align:left;"><th style="padding:8px;border:1px solid #e2e8f0;">ID</th><th style="padding:8px;border:1px solid #e2e8f0;">Pedido</th><th style="padding:8px;border:1px solid #e2e8f0;">Monto</th><th style="padding:8px;border:1px solid #e2e8f0;">Comisión</th><th style="padding:8px;border:1px solid #e2e8f0;">Medio</th><th style="padding:8px;border:1px solid #e2e8f0;">Acción</th></tr></thead>
             <tbody id="dn-charges-body"><tr><td colspan="6" style="padding:8px;border:1px solid #e2e8f0;color:#64748b;">Cargando…</td></tr></tbody>
         </table></div>
+
+        <h4 style="font-size:14px;color:#0f172a;margin:22px 0 10px;">Transacciones Mercado Pago (todos los prestadores)</h4>
+        <div id="dn-mp-kpis" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;">
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Total cobrado MP</div>
+                <div id="dn-mp-kpi-total" style="font-size:19px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
+                <div id="dn-mp-kpi-total-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Transacciones</div>
+                <div id="dn-mp-kpi-count" style="font-size:19px;font-weight:800;color:#0f172a;margin-top:2px;">0</div>
+                <div id="dn-mp-kpi-count-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Comisiones retenidas</div>
+                <div id="dn-mp-kpi-fees" style="font-size:19px;font-weight:800;color:#047857;margin-top:2px;">$0</div>
+                <div id="dn-mp-kpi-fees-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Ticket promedio</div>
+                <div id="dn-mp-kpi-avg" style="font-size:19px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
+                <div id="dn-mp-kpi-avg-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+            <select id="dn-mp-provider" class="field-input" style="flex:0 1 230px;"><option value="0">Prestador: Todos</option></select>
+            <input type="text" id="dn-mp-q" class="field-input" placeholder="Buscar por ID MP, prestador, cliente o servicio…" style="flex:1 1 250px;" />
+            <select id="dn-mp-sector" class="field-input" style="flex:0 1 210px;">
+                <option value="all">Sector: Todos (Hogar &amp; Comercio)</option>
+                <option value="hogar">Hogar</option>
+                <option value="mercado">Comercio</option>
+            </select>
+            <select id="dn-mp-range" class="field-input" style="flex:0 1 170px;">
+                <option value="7">Últimos 7 días</option>
+                <option value="30" selected>Últimos 30 días</option>
+                <option value="90">Últimos 90 días</option>
+                <option value="0">Todos</option>
+            </select>
+            <select id="dn-mp-status" class="field-input" style="flex:0 1 150px;">
+                <option value="all">Estado: Todos</option>
+                <option value="verified">Aprobado</option>
+                <option value="pending_verification">Pendiente</option>
+            </select>
+            <button type="button" id="dn-mp-export-btn" style="background:#fff;border:1px solid #d1d5db;padding:8px 14px;border-radius:4px;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer;">Exportar</button>
+        </div>
+        <div id="dn-mp-loading" style="text-align:center;padding:14px;color:#94a3b8;font-size:12px;">Cargando transacciones…</div>
+        <div id="dn-mp-empty" style="display:none;text-align:center;padding:20px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:8px;">Sin transacciones MP para este criterio.</div>
+        <div id="dn-mp-table-wrap" style="display:none;overflow-x:auto;">
+            <table style="width:100%;font-size:12.5px;border-collapse:collapse;min-width:900px;">
+                <thead><tr style="background:#f8fafc;text-align:left;">
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Fecha</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">ID Operación MP</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Prestador</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Sector</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Servicio / Cliente</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Método</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Monto</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Comisión</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Estado</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:center;">Comprobante</th>
+                </tr></thead>
+                <tbody id="dn-mp-rows"></tbody>
+            </table>
+        </div>
+        <div id="dn-mp-pagination" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;">
+            <span id="dn-mp-page-info" style="font-size:12px;color:#64748b;"></span>
+            <div style="display:flex;gap:6px;">
+                <button type="button" id="dn-mp-prev" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:6px 12px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">‹ Anterior</button>
+                <button type="button" id="dn-mp-next" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:6px 12px;font-size:12px;font-weight:600;color:#334155;cursor:pointer;">Siguiente ›</button>
+            </div>
+        </div>
     </div>
 
     <div class="dn-panel" data-dnpanel="efectivo" style="display:none;">

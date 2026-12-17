@@ -16940,6 +16940,251 @@
         });
     }
 
+    // ---------- Transacciones MP globales (admin) ----------
+    var dnMpState = { q: '', sector: 'all', status: 'all', days: 30, providerId: 0, page: 1, perPage: 10, rows: [], byId: {}, bound: false, providersLoaded: false };
+    var dnMpTimer = null;
+
+    function dnMpMoney(v) {
+        return '$' + Number(v || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+    }
+
+    function dnMpDateTime(iso) {
+        var d = new Date(iso || '');
+        if (isNaN(d.getTime())) return '—';
+        return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+            + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function dnMpSectorPill(sector) {
+        if (sector === 'hogar') {
+            return '<span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:9999px;background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;">Hogar</span>';
+        }
+        return '<span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:9999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;">Comercio</span>';
+    }
+
+    function dnMpBindFilters() {
+        if (dnMpState.bound) return;
+        dnMpState.bound = true;
+
+        var prov = document.getElementById('dn-mp-provider');
+        if (prov) {
+            prov.addEventListener('change', function () {
+                dnMpState.providerId = parseInt(prov.value, 10) || 0;
+                dnMpState.page = 1;
+                dnMpLoad();
+            });
+        }
+        [['dn-mp-sector', 'sector'], ['dn-mp-status', 'status']].forEach(function (pair) {
+            var el = document.getElementById(pair[0]);
+            if (el) {
+                el.addEventListener('change', function () {
+                    dnMpState[pair[1]] = el.value;
+                    dnMpState.page = 1;
+                    dnMpLoad();
+                });
+            }
+        });
+        var range = document.getElementById('dn-mp-range');
+        if (range) {
+            range.addEventListener('change', function () {
+                dnMpState.days = parseInt(range.value, 10) || 0;
+                dnMpState.page = 1;
+                dnMpLoad();
+            });
+        }
+        var q = document.getElementById('dn-mp-q');
+        if (q) {
+            q.addEventListener('input', function () {
+                clearTimeout(dnMpTimer);
+                dnMpTimer = setTimeout(function () {
+                    dnMpState.q = q.value.trim();
+                    dnMpState.page = 1;
+                    dnMpLoad();
+                }, 400);
+            });
+        }
+        var exp = document.getElementById('dn-mp-export-btn');
+        if (exp) exp.addEventListener('click', dnMpExportCsv);
+        var prev = document.getElementById('dn-mp-prev');
+        if (prev) {
+            prev.addEventListener('click', function () {
+                if (dnMpState.page > 1) { dnMpState.page--; dnMpRenderTable(); }
+            });
+        }
+        var next = document.getElementById('dn-mp-next');
+        if (next) {
+            next.addEventListener('click', function () {
+                var totalPages = Math.max(1, Math.ceil(dnMpState.rows.length / dnMpState.perPage));
+                if (dnMpState.page < totalPages) { dnMpState.page++; dnMpRenderTable(); }
+            });
+        }
+    }
+
+    async function dnMpLoad() {
+        dnMpBindFilters();
+        var loading = document.getElementById('dn-mp-loading');
+        var empty = document.getElementById('dn-mp-empty');
+        if (loading) loading.style.display = 'block';
+        if (empty) empty.style.display = 'none';
+
+        var qs = new URLSearchParams({
+            scope: 'all',
+            q: dnMpState.q,
+            sector: dnMpState.sector,
+            status: dnMpState.status,
+            days: String(dnMpState.days),
+            provider_id: String(dnMpState.providerId),
+        });
+        var r = await dnFetch('/profile/payments/mp-dashboard?' + qs.toString());
+        if (loading) loading.style.display = 'none';
+        if (!r.ok || !r.data || !r.data.success) {
+            if (empty) { empty.textContent = 'No pudimos cargar las transacciones.'; empty.style.display = 'block'; }
+            return;
+        }
+
+        var j = r.data;
+        var k = j.kpis || {};
+        var setText = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+        setText('dn-mp-kpi-total', dnMpMoney(k.total));
+        setText('dn-mp-kpi-total-break', 'Hogar: ' + dnMpMoney(k.total_hogar) + ' | Comercio: ' + dnMpMoney(k.total_comercio));
+        setText('dn-mp-kpi-count', String(k.count || 0));
+        setText('dn-mp-kpi-count-break', (k.count_hogar || 0) + ' Hogar • ' + (k.count_comercio || 0) + ' Comercio');
+        setText('dn-mp-kpi-fees', dnMpMoney(k.fees));
+        setText('dn-mp-kpi-fees-break', 'Hogar: ' + dnMpMoney(k.fees_hogar) + ' • Comercio: ' + dnMpMoney(k.fees_comercio));
+        setText('dn-mp-kpi-avg', dnMpMoney(k.avg));
+        setText('dn-mp-kpi-avg-break', 'Hogar: ' + dnMpMoney(k.avg_hogar) + ' • Comercio: ' + dnMpMoney(k.avg_comercio));
+        var kpis = document.getElementById('dn-mp-kpis');
+        if (kpis) kpis.style.display = 'grid';
+
+        if (!dnMpState.providersLoaded && Array.isArray(j.providers)) {
+            var sel = document.getElementById('dn-mp-provider');
+            if (sel) {
+                var current = sel.value;
+                j.providers.forEach(function (p) {
+                    var opt = document.createElement('option');
+                    opt.value = String(p.id);
+                    opt.textContent = p.name;
+                    sel.appendChild(opt);
+                });
+                sel.value = current && dnMpState.providerId ? String(dnMpState.providerId) : '0';
+            }
+            dnMpState.providersLoaded = true;
+        }
+
+        dnMpState.rows = j.transactions || [];
+        dnMpState.byId = {};
+        dnMpState.rows.forEach(function (row) { dnMpState.byId[row.id] = row; });
+        dnMpState.page = 1;
+        dnMpRenderTable();
+    }
+
+    function dnMpRenderTable() {
+        var tbody = document.getElementById('dn-mp-rows');
+        var wrap = document.getElementById('dn-mp-table-wrap');
+        var pag = document.getElementById('dn-mp-pagination');
+        var empty = document.getElementById('dn-mp-empty');
+        if (!tbody) return;
+
+        var rows = dnMpState.rows;
+        if (!rows.length) {
+            tbody.innerHTML = '';
+            if (wrap) wrap.style.display = 'none';
+            if (pag) pag.style.display = 'none';
+            if (empty) empty.style.display = 'block';
+            return;
+        }
+        if (empty) empty.style.display = 'none';
+
+        var perPage = dnMpState.perPage;
+        var totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+        if (dnMpState.page > totalPages) dnMpState.page = totalPages;
+        var from = (dnMpState.page - 1) * perPage;
+        var slice = rows.slice(from, from + perPage);
+
+        tbody.innerHTML = slice.map(function (row) {
+            var approved = row.status === 'verified';
+            return '<tr style="border-bottom:1px solid #f1f5f9;">'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">' + escapeHtml(dnMpDateTime(row.date)) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">' + escapeHtml(row.mp_id || '—') + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;">' + escapeHtml(row.provider_name || '—') + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;">' + dnMpSectorPill(row.sector) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;">' + escapeHtml(row.label || '—') + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">Mercado Pago</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;font-weight:700;white-space:nowrap;">' + escapeHtml(dnMpMoney(row.amount)) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;white-space:nowrap;">' + escapeHtml(dnMpMoney(row.fee)) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;"><span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:9999px;background:' + (approved ? '#ecfdf5' : '#fffbeb') + ';color:' + (approved ? '#047857' : '#92400e') + ';">' + escapeHtml(approved ? 'Aprobado' : 'Pendiente') + '</span></td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:center;"><button type="button" onclick="dnMpReceipt(' + Number(row.id) + ')" title="Ver comprobante" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:4px 9px;font-size:12px;cursor:pointer;color:#334155;">⭳</button></td>'
+                + '</tr>';
+        }).join('');
+
+        if (wrap) wrap.style.display = 'block';
+        if (pag) pag.style.display = 'flex';
+        var info = document.getElementById('dn-mp-page-info');
+        if (info) info.textContent = 'Mostrando ' + (from + 1) + '-' + (from + slice.length) + ' de ' + rows.length + ' transacciones';
+        var prev = document.getElementById('dn-mp-prev');
+        if (prev) prev.disabled = dnMpState.page <= 1;
+        var next = document.getElementById('dn-mp-next');
+        if (next) next.disabled = dnMpState.page >= totalPages;
+    }
+
+    function dnMpReceipt(id) {
+        var row = dnMpState.byId[id];
+        if (!row) return;
+        var w = window.open('', '_blank');
+        if (!w) return;
+        var sectorLabel = row.sector === 'hogar' ? 'Hogar' : 'Comercio';
+        var estado = row.status === 'verified' ? 'Aprobado' : 'Pendiente';
+        var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Comprobante MP ' + escapeHtml(row.mp_id || row.id) + '</title>'
+            + '<style>body{font-family:Arial,sans-serif;padding:32px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border-bottom:1px solid #e2e8f0}td:first-child{color:#64748b;width:190px}.monto{font-size:22px;font-weight:800}</style></head><body>'
+            + '<h2>Comprobante de cobro — Mercado Pago</h2>'
+            + '<p class="monto">' + escapeHtml(dnMpMoney(row.amount)) + '</p>'
+            + '<table>'
+            + '<tr><td>Fecha</td><td>' + escapeHtml(dnMpDateTime(row.date)) + '</td></tr>'
+            + '<tr><td>ID operación MP</td><td>' + escapeHtml(row.mp_id || '—') + '</td></tr>'
+            + '<tr><td>Prestador</td><td>' + escapeHtml(row.provider_name || '—') + '</td></tr>'
+            + '<tr><td>Sector</td><td>' + escapeHtml(sectorLabel) + '</td></tr>'
+            + '<tr><td>Servicio / Cliente</td><td>' + escapeHtml(row.label || '—') + '</td></tr>'
+            + '<tr><td>Método</td><td>Mercado Pago</td></tr>'
+            + '<tr><td>Monto cobrado</td><td>' + escapeHtml(dnMpMoney(row.amount)) + '</td></tr>'
+            + '<tr><td>Comisión PideAca</td><td>' + escapeHtml(dnMpMoney(row.fee)) + '</td></tr>'
+            + '<tr><td>Neto recibido</td><td>' + escapeHtml(dnMpMoney(row.net)) + '</td></tr>'
+            + '<tr><td>Estado</td><td>' + escapeHtml(estado) + '</td></tr>'
+            + '</table>'
+            + '<p style="color:#64748b;font-size:12px;margin-top:16px;">Comprobante generado desde el backoffice PideAca (Dinero).</p>'
+            + '<script>window.print()<\/script></body></html>';
+        w.document.write(html);
+        w.document.close();
+    }
+    window.dnMpReceipt = dnMpReceipt;
+
+    function dnMpExportCsv() {
+        var rows = dnMpState.rows;
+        if (!rows.length) return;
+        var esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        var lines = [['Fecha', 'ID Operación MP', 'Prestador', 'Sector', 'Servicio / Cliente', 'Método', 'Monto', 'Comisión', 'Neto', 'Estado'].map(esc).join(';')];
+        rows.forEach(function (row) {
+            lines.push([
+                dnMpDateTime(row.date),
+                row.mp_id || '',
+                row.provider_name || '',
+                row.sector === 'hogar' ? 'Hogar' : 'Comercio',
+                row.label || '',
+                'Mercado Pago',
+                Number(row.amount || 0),
+                Number(row.fee || 0),
+                Number(row.net || 0),
+                row.status === 'verified' ? 'Aprobado' : 'Pendiente',
+            ].map(esc).join(';'));
+        });
+        var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'transacciones-mp.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
     async function dnRegisterCharge() {
         var body = {
             module: document.getElementById('dn-ch-module').value,
@@ -17377,6 +17622,7 @@
         dnLoadRules();
         dnLoadMatrix();
         dnLoadCharges();
+        dnMpLoad();
         dnLoadSettlements();
         dnLoadPlans();
         dnLoadInvoices();

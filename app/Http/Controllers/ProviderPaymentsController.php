@@ -29,6 +29,13 @@ class ProviderPaymentsController extends Controller
         if (! $user) {
             return response()->json(['success' => false, 'message' => 'No autenticado.'], 401);
         }
+
+        // Backoffice: el admin puede ver el global con scope=all
+        // (los prestadores normales ignoran el parámetro).
+        if (method_exists($user, 'isAdmin') && $user->isAdmin() && $request->query('scope') === 'all') {
+            return $this->adminDashboard($request);
+        }
+
         $provider = $this->resolveAccountProvider($user);
 
         if (! $provider) {
@@ -171,7 +178,128 @@ class ProviderPaymentsController extends Controller
             'avg_hogar' => 0.0,
             'avg_comercio' => 0.0,
             'net' => 0.0,
+            'fees' => 0.0,
+            'fees_hogar' => 0.0,
+            'fees_comercio' => 0.0,
         ];
+    }
+
+    /**
+     * Vista global del administrador (Dinero → Cobros): el mismo panel
+     * pero con todas las transacciones, KPIs de plataforma (incluidas
+     * comisiones retenidas) y filtro opcional por prestador.
+     */
+    private function adminDashboard(Request $request): JsonResponse
+    {
+        $sectorFilter = (string) $request->query('sector', 'all');
+        $statusFilter = (string) $request->query('status', 'all');
+        $days = (int) $request->query('days', 30);
+        $q = trim((string) $request->query('q', ''));
+        $providerId = (int) $request->query('provider_id', 0);
+
+        if (! in_array($sectorFilter, ['all', 'hogar', 'mercado'], true)) {
+            $sectorFilter = 'all';
+        }
+        if (! in_array($statusFilter, ['all', 'verified', 'pending_verification'], true)) {
+            $statusFilter = 'all';
+        }
+        if ($days < 0 || $days > 365) {
+            $days = 30;
+        }
+
+        $from = $days > 0 ? now()->startOfDay()->subDays($days - 1) : null;
+        $statuses = $statusFilter === 'all'
+            ? [Charge::STATUS_VERIFIED, Charge::STATUS_PENDING]
+            : [$statusFilter];
+
+        $hogarQuery = Charge::query()
+            ->select('charges.*')
+            ->join('service_orders as so', 'so.id', '=', 'charges.order_id')
+            ->where('charges.module', 'hogar')
+            ->where('charges.order_type', 'service_order')
+            ->where('charges.method', Charge::METHOD_MERCADOPAGO)
+            ->whereIn('charges.status', $statuses)
+            ->when($from, fn ($query) => $query->where('charges.created_at', '>=', $from))
+            ->when($providerId > 0, fn ($query) => $query->where('so.merchant_id', $providerId));
+
+        $mercadoQuery = Charge::query()
+            ->select('charges.*')
+            ->join('orders as o', 'o.id', '=', 'charges.order_id')
+            ->where('charges.module', 'mercado')
+            ->where('charges.order_type', 'order')
+            ->where('charges.method', Charge::METHOD_MERCADOPAGO)
+            ->whereIn('charges.status', $statuses)
+            ->when($from, fn ($query) => $query->where('charges.created_at', '>=', $from))
+            ->when($providerId > 0, fn ($query) => $query->where('o.provider_id', $providerId));
+
+        $all = collect($hogarQuery->get()->map(fn ($c) => $this->rowArray($c, 'hogar'))->all())
+            ->merge(collect($mercadoQuery->get()->map(fn ($c) => $this->rowArray($c, 'comercio'))->all()));
+
+        $all = $this->attachLabels($all, new Provider);
+
+        if ($q !== '') {
+            $qn = $this->normalizeSearch($q);
+            $all = $all->filter(function ($row) use ($qn) {
+                return str_contains($this->normalizeSearch((string) ($row['mp_id'] ?? '')), $qn)
+                    || str_contains($this->normalizeSearch((string) ($row['label'] ?? '')), $qn)
+                    || str_contains($this->normalizeSearch((string) ($row['provider_name'] ?? '')), $qn)
+                    || (string) $row['id'] === $qn;
+            })->values();
+        }
+
+        $verified = $all->where('status', Charge::STATUS_VERIFIED);
+        $totalHogar = (float) $verified->where('sector', 'hogar')->sum('amount');
+        $totalComercio = (float) $verified->where('sector', 'comercio')->sum('amount');
+        $countHogar = $verified->where('sector', 'hogar')->count();
+        $countComercio = $verified->where('sector', 'comercio')->count();
+        $total = (float) $verified->sum('amount');
+        $count = $verified->count();
+
+        $kpis = [
+            'total' => $total,
+            'total_hogar' => $totalHogar,
+            'total_comercio' => $totalComercio,
+            'count' => $count,
+            'count_hogar' => $countHogar,
+            'count_comercio' => $countComercio,
+            'avg' => $count > 0 ? $total / $count : 0.0,
+            'avg_hogar' => $countHogar > 0 ? $totalHogar / $countHogar : 0.0,
+            'avg_comercio' => $countComercio > 0 ? $totalComercio / $countComercio : 0.0,
+            'net' => (float) $verified->sum('net'),
+            'fees' => (float) $verified->sum('fee'),
+            'fees_hogar' => (float) $verified->where('sector', 'hogar')->sum('fee'),
+            'fees_comercio' => (float) $verified->where('sector', 'comercio')->sum('fee'),
+        ];
+
+        $list = $all
+            ->when($sectorFilter !== 'all', fn ($rows) => $rows->where('sector', $sectorFilter === 'hogar' ? 'hogar' : 'comercio'))
+            ->sortByDesc('date')
+            ->take(500)
+            ->values();
+
+        $providers = Provider::query()
+            ->whereHas('user', fn ($uq) => $uq->whereHas('typeUser', fn ($tq) => $tq->whereRaw('LOWER(description) = ?', ['prestador'])))
+            ->orderBy('business_name')
+            ->get(['id', 'business_name'])
+            ->map(fn ($p) => ['id' => (int) $p->id, 'name' => (string) $p->business_name])
+            ->values();
+
+        $mpConnected = false;
+        if ($providerId > 0) {
+            $ownerId = Provider::where('id', $providerId)->value('user_id');
+            $mpConnected = $ownerId ? MpSellerAccount::where('user_id', $ownerId)->exists() : false;
+        }
+
+        return response()->json([
+            'success' => true,
+            'scope' => 'all',
+            'sectors' => ['hogar' => true, 'comercio' => true],
+            'mp_connected' => $mpConnected,
+            'provider_id' => $providerId,
+            'providers' => $providers,
+            'kpis' => $kpis,
+            'transactions' => $list,
+        ]);
     }
 
     private function rowArray(Charge $charge, string $sector): array
@@ -180,6 +308,7 @@ class ProviderPaymentsController extends Controller
             'id' => (int) $charge->id,
             'mp_id' => $charge->transaction_reference ? (string) $charge->transaction_reference : '',
             'sector' => $sector,
+            'provider_name' => '',
             'date' => $charge->created_at?->toIso8601String(),
             'label' => '',
             'method' => Charge::METHOD_MERCADOPAGO,
@@ -198,12 +327,14 @@ class ProviderPaymentsController extends Controller
         $mercadoIds = $rows->where('sector', 'comercio')->pluck('_order_id')->unique()->values();
 
         $hogarLabels = [];
+        $hogarProv = [];
         if ($hogarIds->isNotEmpty()) {
             $found = DB::table('service_orders as so')
                 ->leftJoin('users as u', 'u.id', '=', 'so.customer_id')
                 ->leftJoin('sub_groups as sg', 'sg.id', '=', 'so.sub_group_id')
+                ->leftJoin('providers as p', 'p.id', '=', 'so.merchant_id')
                 ->whereIn('so.id', $hogarIds)
-                ->select('so.id', 'so.description as so_desc', 'sg.description as sg_desc', 'u.name as cust_name')
+                ->select('so.id', 'so.description as so_desc', 'sg.description as sg_desc', 'u.name as cust_name', 'p.business_name as prov_name')
                 ->get();
             foreach ($found as $r) {
                 $svc = trim((string) ($r->sg_desc ?: $r->so_desc)) ?: 'Servicio del hogar';
@@ -211,25 +342,31 @@ class ProviderPaymentsController extends Controller
                     $svc = mb_substr($svc, 0, 48) . '…';
                 }
                 $hogarLabels[(int) $r->id] = trim($svc . ($r->cust_name ? ' — ' . $r->cust_name : ''));
+                $hogarProv[(int) $r->id] = trim((string) ($r->prov_name ?? ''));
             }
         }
 
         $mercadoLabels = [];
+        $mercadoProv = [];
         if ($mercadoIds->isNotEmpty()) {
             $found = DB::table('orders as o')
                 ->leftJoin('users as u', 'u.id', '=', 'o.user_id')
+                ->leftJoin('providers as p', 'p.id', '=', 'o.provider_id')
                 ->whereIn('o.id', $mercadoIds)
-                ->select('o.id', 'o.order_number', 'u.name as cust_name')
+                ->select('o.id', 'o.order_number', 'u.name as cust_name', 'p.business_name as prov_name')
                 ->get();
             foreach ($found as $r) {
                 $mercadoLabels[(int) $r->id] = trim('Pedido #' . ($r->order_number ?: $r->id) . ($r->cust_name ? ' — ' . $r->cust_name : ''));
+                $mercadoProv[(int) $r->id] = trim((string) ($r->prov_name ?? ''));
             }
         }
 
         $arr = $rows->all();
         foreach ($arr as $i => $row) {
             $labels = $row['sector'] === 'hogar' ? $hogarLabels : $mercadoLabels;
+            $provs = $row['sector'] === 'hogar' ? $hogarProv : $mercadoProv;
             $arr[$i]['label'] = $labels[$row['_order_id']] ?? ($row['sector'] === 'hogar' ? 'Servicio del hogar' : 'Pedido de comercio');
+            $arr[$i]['provider_name'] = $provs[$row['_order_id']] ?? '';
             unset($arr[$i]['_order_id']);
         }
 
