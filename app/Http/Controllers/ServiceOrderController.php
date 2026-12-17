@@ -759,8 +759,21 @@ class ServiceOrderController extends Controller
         }
 
         // Misma regla de Dinero que usa el resto del sistema (hogar: 2% con
-        // minimo), no un porcentaje suelto en config.
+        // minimo). Si no hay regla vigente se cae al porcentaje anterior para
+        // no dejar la comision en cero.
         $quote = \App\Support\FeeCalculator::quote('hogar', round((float) $serviceOrder->total_amount, 2), 'AR', 'ARS');
+        $legacyPercent = (float) config('financials.pideaca_commission_percent', 10);
+        if (! $quote['rule_id']) {
+            $total = round((float) $serviceOrder->total_amount, 2);
+            $quote = [
+                'rule_id' => null,
+                'percent' => $legacyPercent,
+                'fixed_fee' => 0.0,
+                'min_fee' => 0.0,
+                'fee' => round($total * $legacyPercent / 100, 2),
+                'net' => round($total - round($total * $legacyPercent / 100, 2), 2),
+            ];
+        }
         $percent = $quote['percent'];
 
         try {
