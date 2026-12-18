@@ -694,6 +694,26 @@
             });
     }
 
+    // Calcula distancia/provincia y ordena (mas cercanos primero) antes de
+    // pintar las tarjetas.
+    function fdSolicPrepareProviders() {
+        var active = !!(fdSolicDistFilter && fdSolicDistFilter.mode === 'distance');
+        var ref = active ? fdSolicRefPoint() : null;
+        var originProvince = fdSolicOriginProvinceId();
+
+        fdSolicProviders.forEach(function (item) {
+            item.__km = fdSolicDistanceKm(item, ref);
+            item.__otraProvincia = !!(item.province_id && originProvince && parseInt(item.province_id, 10) !== parseInt(originProvince, 10));
+        });
+
+        fdSolicProviders.sort(function (a, b) {
+            var ak = (a.__km === null || a.__km === undefined) ? Infinity : a.__km;
+            var bk = (b.__km === null || b.__km === undefined) ? Infinity : b.__km;
+            if (ak === bk) return String(a.business_name || '').localeCompare(String(b.business_name || ''), 'es');
+            return ak - bk;
+        });
+    }
+
     function renderProviders() {
         msgHide();
         paintTabs();
@@ -723,6 +743,7 @@
             return;
         }
 
+        fdSolicPrepareProviders();
         if (grid) grid.innerHTML = fdSolicProviders.map(renderCard).join('');
         pickState('grid');
         fdSolicApplyDistanceFilter();
@@ -784,6 +805,20 @@
         };
     }
 
+    // Distancia real del prestador (km) al punto de referencia. Sin
+    // coordenadas reales no hay distancia confiable: null (no se oculta).
+    function fdSolicDistanceKm(p, origin) {
+        if (!p || typeof p.lat !== 'number' || typeof p.lng !== 'number') return null;
+        if (!origin) return null;
+        return Math.round(fdSolicHaversine(p.lat, p.lng, origin.lat, origin.lng) * 10) / 10;
+    }
+
+    function fdSolicOriginProvinceId() {
+        var address = (typeof fdProfileAddressState !== 'undefined' && fdProfileAddressState) ? fdProfileAddressState.address : null;
+        if (!address) return null;
+        return address.province_id || (address.province && address.province.id) || null;
+    }
+
     window.fdSolicClearDistanceFilter = function () {
         fdSolicDistFilter = null;
         var badge = document.getElementById('fd-solic-filter-badge');
@@ -801,17 +836,33 @@
         var active = !!(fdSolicDistFilter && fdSolicDistFilter.mode === 'distance');
         var radius = active ? Number(fdSolicDistFilter.distanceKm || 0) : 0;
         var ref = active ? fdSolicRefPoint() : null;
+        var originProvince = fdSolicOriginProvinceId();
+
+        // Distancia real por prestador (null si no tiene coordenadas) y
+        // marca de otra provincia.
+        fdSolicProviders.forEach(function (item) {
+            item.__km = fdSolicDistanceKm(item, ref);
+            item.__otraProvincia = !!(item.province_id && originProvince && parseInt(item.province_id, 10) !== parseInt(originProvince, 10));
+        });
+
+        // Orden: mas cercanos primero; los sin coordenadas, al final.
+        fdSolicProviders.sort(function (a, b) {
+            var ak = (a.__km === null || a.__km === undefined) ? Infinity : a.__km;
+            var bk = (b.__km === null || b.__km === undefined) ? Infinity : b.__km;
+            if (ak === bk) return String(a.business_name || '').localeCompare(String(b.business_name || ''), 'es');
+            return ak - bk;
+        });
+
         var cards = grid.querySelectorAll('[data-fd-solic-provider]');
         var visible = 0;
 
         Array.prototype.forEach.call(cards, function (card) {
             var id = Number(card.getAttribute('data-fd-solic-provider'));
             var show = true;
-            if (active && radius > 0) {
-                var found = null;
-                fdSolicProviders.forEach(function (item) { if (item.id === id) found = item; });
-                var point = fdSolicProviderPoint(found || { id: id });
-                show = fdSolicHaversine(point.lat, point.lng, ref.lat, ref.lng) <= radius;
+            var found = null;
+            fdSolicProviders.forEach(function (item) { if (item.id === id) found = item; });
+            if (active && radius > 0 && found && found.__km !== null && found.__km !== undefined) {
+                show = found.__km <= radius;
             }
             card.style.display = show ? '' : 'none';
             if (show) visible++;
@@ -865,6 +916,18 @@
         }
 
         html += '</div>';
+
+        // Distancia real y aviso de otra provincia.
+        var ubicacion = '';
+        if (p.__km !== null && p.__km !== undefined) {
+            ubicacion = '<span style="font-size:11px;color:#0c2a4d;background:#fff7ed;border:1px solid #fed7aa;border-radius:9999px;padding:2px 9px;white-space:nowrap;">a ' + esc(p.__km) + ' km</span>';
+        }
+        if (p.__otraProvincia) {
+            ubicacion += '<span style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9999px;padding:2px 9px;white-space:nowrap;">otra provincia</span>';
+        }
+        if (ubicacion) {
+            html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + ubicacion + '</div>';
+        }
 
         // Promo: estructurada (Mis promociones) primero, texto libre legacy despues.
         var promoText = (p.promos && p.promos.length && p.promos[0].etiqueta) ? p.promos[0].etiqueta : p.promo;
@@ -2980,6 +3043,10 @@
 
         // La primera carga decide el tab por defecto (favoritos si hay, si no todos).
         loadProviders();
+
+        // Primera visita: filtro por distancia (50 km) si el cliente tiene
+        // direccion con coordenadas (compartido con Comercios).
+        if (typeof fdAutoFilterByDistance === 'function') fdAutoFilterByDistance();
     });
 })();
 </script>

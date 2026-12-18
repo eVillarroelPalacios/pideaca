@@ -220,7 +220,7 @@ trait InteractsWithServiceOrders
      */
     private function serviceProviderPayload(Provider $provider, Collection $favoriteIds): array
     {
-        $provider->loadMissing(['subgroups.group', 'serviceTypes']);
+        $provider->loadMissing(['subgroups.group', 'serviceTypes', 'user.primaryAddress.province']);
 
         $availability = $this->providerAvailability($provider);
 
@@ -229,6 +229,10 @@ trait InteractsWithServiceOrders
             'business_name' => $provider->business_name,
             'description' => $provider->description,
             'zone' => $provider->zone,
+            'lat' => $provider->user?->primaryAddress?->latitude !== null ? (float) $provider->user->primaryAddress->latitude : null,
+            'lng' => $provider->user?->primaryAddress?->longitude !== null ? (float) $provider->user->primaryAddress->longitude : null,
+            'province_id' => $provider->user?->primaryAddress?->province_id,
+            'province' => $provider->user?->primaryAddress?->province?->name,
             'rating' => $provider->rating,
             'promo' => $provider->promo,
             'phone' => $provider->phone,

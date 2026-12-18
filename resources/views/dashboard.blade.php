@@ -1284,6 +1284,9 @@ window.__FD_DELIVERY_FEE = {{ (float) config('fastdelivery.delivery_fee') }};
             if (key === 'pedidos') { loadProviderOrders(); loadTrustedDrivers(); }
             if (key === 'inventario') loadInventory();
             if (key === 'comercios') loadComercios();
+            // Primera visita: el filtro por distancia (50 km) se activa solo si
+            // el cliente tiene direccion con coordenadas.
+            if (key === 'comercios' && typeof fdAutoFilterByDistance === 'function') fdAutoFilterByDistance();
             if (key === 'mis-pedidos') loadMyOrders();
             if (key === 'finanzas') loadFinances();
             if (key === 'retencion') loadRetention();

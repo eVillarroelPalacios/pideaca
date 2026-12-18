@@ -69,7 +69,7 @@ class CatalogController extends Controller
 
         $providers = $filtered
             ->when($request->boolean('favorite'), fn ($query) => $query->whereIn('id', $favoriteIds))
-            ->with(['subgroups.group', 'serviceTypes', 'images', 'promos'])
+            ->with(['subgroups.group', 'serviceTypes', 'images', 'promos', 'user.primaryAddress.province'])
             ->orderBy('business_name')
             ->paginate($data['per_page'] ?? 15);
 
@@ -108,7 +108,7 @@ class CatalogController extends Controller
             ], 404);
         }
 
-        $provider->loadMissing(['subgroups.group', 'serviceTypes', 'images', 'services', 'promos']);
+        $provider->loadMissing(['subgroups.group', 'serviceTypes', 'images', 'services', 'promos', 'user.primaryAddress.province']);
 
         $user = $request->user();
         $isFavorite = Favorite::where('user_id', $user->id)
@@ -219,6 +219,10 @@ class CatalogController extends Controller
             'business_name' => $provider->business_name,
             'description' => $provider->description,
             'zone' => $provider->zone,
+            'lat' => $provider->user?->primaryAddress?->latitude !== null ? (float) $provider->user->primaryAddress->latitude : null,
+            'lng' => $provider->user?->primaryAddress?->longitude !== null ? (float) $provider->user->primaryAddress->longitude : null,
+            'province_id' => $provider->user?->primaryAddress?->province_id,
+            'province' => $provider->user?->primaryAddress?->province?->name,
             'rating' => $provider->rating !== null ? (float) $provider->rating : null,
             'ratings_count' => $ratingsCount[$provider->user_id] ?? 0,
             'promo' => $provider->promo,

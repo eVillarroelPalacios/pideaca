@@ -4420,6 +4420,29 @@
         return { lat: lat, lng: lng };
     }
 
+    // Distancia real (km) del prestador al punto de referencia. Sin
+    // coordenadas reales no hay distancia confiable: se devuelve null y el
+    // prestador queda al final, pero nunca se oculta.
+    function fdProviderDistanceKm(p, origin) {
+        var point = fdProviderRealPoint(p);
+        if (!point || !origin) return null;
+        return Math.round(fdShopsHaversine(point.lat, point.lng, origin.lat, origin.lng) * 10) / 10;
+    }
+
+    // Provincia del prestador vs. la del cliente (para marcar "otra provincia").
+    function fdProviderIsOtherProvince(p, originProvinceId) {
+        if (!p || !originProvinceId) return false;
+        var pid = parseInt(p.province_id, 10);
+        if (!pid) return false;
+        return pid !== parseInt(originProvinceId, 10);
+    }
+
+    function fdProviderOriginProvinceId() {
+        var address = (typeof fdProfileAddressState !== 'undefined' && fdProfileAddressState) ? fdProfileAddressState.address : null;
+        if (!address) return null;
+        return address.province_id || (address.province && address.province.id) || null;
+    }
+
     function fdProviderMockKm(p) {
         var id = Number(p && p.id ? p.id : 0);
         return ((id * 13) % 50) + 1;
@@ -4429,20 +4452,38 @@
         var list = providers || [];
         var filter = (typeof fdShopsFilter !== 'undefined' && fdShopsFilter) ? fdShopsFilter : { mode: 'all' };
         var radius = Number(filter.distanceKm || 0);
+        var activo = filter.mode === 'distance' && radius > 0;
 
-        if (filter.mode !== 'distance' || !(radius > 0)) return list;
-
-        var origin = fdShopsOriginPoint(filter);
+        var origin = activo ? fdShopsOriginPoint(filter) : null;
         var tokens = fdFilterTokens(filter.location);
+        var originProvince = fdProviderOriginProvinceId();
+
+        // Distancia real a cada comercio (null si no hay coordenadas).
+        list.forEach(function (p) {
+            var km = fdProviderDistanceKm(p, origin);
+            p.__km = km;
+            p.__otraProvincia = fdProviderIsOtherProvince(p, originProvince);
+        });
 
         var filtered = list.filter(function (p) {
+            if (!activo) return true;
+
+            // Sin coordenadas no se puede afirmar que este lejos: se muestra
+            // (queda al final del listado).
+            if (p.__km === null) return true;
+
             var zoneText = String((p && p.zone) || '') + ' ' + String((p && p.rubro) || '') + ' ' + String((p && p.business_name) || '');
             if (tokens.length && fdFilterZoneMatch(tokens, zoneText)) return true;
 
-            var point = fdProviderRealPoint(p);
-            if (point) return fdShopsHaversine(point.lat, point.lng, origin.lat, origin.lng) <= radius;
+            return p.__km <= radius;
+        });
 
-            return fdProviderMockKm(p) <= radius;
+        // Orden: los mas cercanos primero; los sin coordenadas, al final.
+        filtered.sort(function (a, b) {
+            var ak = a.__km === null || a.__km === undefined ? Infinity : a.__km;
+            var bk = b.__km === null || b.__km === undefined ? Infinity : b.__km;
+            if (ak === bk) return String(a.business_name || '').localeCompare(String(b.business_name || ''), 'es');
+            return ak - bk;
         });
 
         if (typeof fdShopsCounts !== 'undefined' && fdShopsCounts) {
@@ -4459,6 +4500,33 @@
     // ---- Filtro de comercios por ubicación / distancia ----
     // Por defecto se busca en todas partes (sin límite de distancia).
     var fdShopsFilter = { mode: 'all', distanceKm: 10, location: '', coords: null };
+
+    // Primera carga: si el cliente tiene una dirección con coordenadas se
+    // activa el radio de 50 km (una sola vez; si el usuario elige otro
+    // criterio, se respeta y no se vuelve a imponer).
+    var fdAutoFilterDone = false;
+    function fdAutoFilterByDistance() {
+        if (fdAutoFilterDone) return;
+        fdAutoFilterDone = true;
+
+        fdProfileAddressLoad().then(function (address) {
+            var coords = fdProfileAddressCoords(address);
+            if (!coords) return;
+
+            fdShopsFilter.mode = 'distance';
+            fdShopsFilter.distanceKm = 50;
+            fdShopsFilter.coords = coords;
+            fdShopsFilter.location = fdProfileAddressText(address);
+
+            // Compartido por Comercios y Solicitudes.
+            document.dispatchEvent(new CustomEvent('fd:shops:filter', { detail: Object.assign({}, fdShopsFilter) }));
+
+            var badge = document.getElementById('fd-shops-filter-badge');
+            if (badge) badge.style.display = 'inline-flex';
+
+            if (typeof loadComercios === 'function') loadComercios(true);
+        });
+    }
 
     function fdShopsFilterOpen() {
         var modal = document.getElementById('fd-shops-filter-modal');
@@ -4696,6 +4764,19 @@
             + '</div>'
             + (p.rating ? '<div style="margin-left:auto;font-size:12px;font-weight:700;color:#b45309;white-space:nowrap;">★ ' + escapeHtml(Number(p.rating).toFixed(1)) + '</div>' : '')
             + '</div>';
+
+        // Distancia real y aviso de otra provincia (cuando el cliente tiene
+        // ubicacion de referencia).
+        var ubicacion = '';
+        if (p.__km !== null && p.__km !== undefined) {
+            ubicacion = '<span style="font-size:11px;color:#0c2a4d;background:#fff7ed;border:1px solid #fed7aa;border-radius:9999px;padding:2px 9px;white-space:nowrap;">a ' + escapeHtml(p.__km) + ' km</span>';
+        }
+        if (p.__otraProvincia) {
+            ubicacion += '<span style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9999px;padding:2px 9px;white-space:nowrap;">otra provincia</span>';
+        }
+        if (ubicacion) {
+            html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + ubicacion + '</div>';
+        }
 
         if (p.promo) {
             html += '<div style="font-size:11px;color:#047857;background:#ecfdf5;padding:6px 8px;">' + escapeHtml(p.promo) + '</div>';

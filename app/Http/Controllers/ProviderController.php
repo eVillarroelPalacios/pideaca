@@ -98,7 +98,7 @@ class ProviderController extends Controller
                 'products as products_count' => fn ($query) => $query->reorder()->where('is_available', true),
                 'subscriptionPlans as active_subscription_plans_count' => fn ($query) => $query->where('is_active', true),
             ])
-            ->with(['category:id,description', 'images' => fn ($query) => $query->where('image_type', 'publicidad')])
+            ->with(['category:id,description', 'images' => fn ($query) => $query->where('image_type', 'publicidad'), 'user.primaryAddress.province'])
             ->orderBy('business_name')
             ->get()
             ->map(fn (Provider $provider) => [
@@ -107,6 +107,10 @@ class ProviderController extends Controller
                 'description' => $provider->description,
                 'rubro' => $provider->category?->description,
                 'zone' => $provider->zone,
+                'lat' => $provider->user?->primaryAddress?->latitude !== null ? (float) $provider->user->primaryAddress->latitude : null,
+                'lng' => $provider->user?->primaryAddress?->longitude !== null ? (float) $provider->user->primaryAddress->longitude : null,
+                'province_id' => $provider->user?->primaryAddress?->province_id,
+                'province' => $provider->user?->primaryAddress?->province?->name,
                 'rating' => $provider->rating,
                 'promo' => $provider->promo,
                 'phone' => $provider->phone,
