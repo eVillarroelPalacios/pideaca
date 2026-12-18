@@ -10,6 +10,7 @@ use App\Models\ServiceQuote;
 use App\Models\ServiceType;
 use App\Models\SubGroup;
 use App\Models\UserNotification;
+use App\Services\PayoutAccountService;
 use App\Services\PushNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -120,10 +121,17 @@ class ServiceBookingController extends Controller
 
             $providers = $base
                 ->when($request->boolean('favorite'), fn ($query) => $query->whereIn('id', $favoriteIds))
-                ->with(['subgroups.group', 'serviceTypes', 'images', 'promos'])
+                ->with(['subgroups.group', 'serviceTypes', 'images', 'promos', 'user'])
                 ->orderBy('business_name')
-                ->get()
-                ->map(fn (Provider $provider) => $this->serviceProviderPayload($provider, $favoriteIds))
+                ->get();
+
+            // Estado de cobros de cada prestador (billetera + Mercado Pago).
+            $readiness = PayoutAccountService::readinessByUserIds(
+                $providers->pluck('user_id')->all()
+            );
+
+            $providers = $providers
+                ->map(fn (Provider $provider) => $this->serviceProviderPayload($provider, $favoriteIds, $readiness))
                 ->values();
         } catch (Throwable $e) {
             Log::error('Browse: no se pudieron cargar los prestadores: '.$e->getMessage());

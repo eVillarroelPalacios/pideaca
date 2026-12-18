@@ -9,6 +9,7 @@ use App\Models\ServiceOrder;
 use App\Models\ServiceRating;
 use App\Models\ServiceType;
 use App\Models\SubGroup;
+use App\Services\PayoutAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -77,10 +78,15 @@ class CatalogController extends Controller
             $providers->getCollection()->pluck('user_id')->all()
         );
 
+        // Estado de cobros de cada prestador (billetera + Mercado Pago).
+        $readiness = PayoutAccountService::readinessByUserIds(
+            $providers->getCollection()->pluck('user_id')->all()
+        );
+
         return response()->json([
             'success' => true,
             'data' => $providers->getCollection()
-                ->map(fn (Provider $provider) => $this->cardPayload($provider, $favoriteIds, $ratingsCount))
+                ->map(fn (Provider $provider) => $this->cardPayload($provider, $favoriteIds, $ratingsCount, $readiness))
                 ->values()
                 ->all(),
             'meta' => [
@@ -210,7 +216,7 @@ class CatalogController extends Controller
     /**
      * Tarjeta de prestador: mismo esquema visual que la web.
      */
-    private function cardPayload(Provider $provider, Collection $favoriteIds, array $ratingsCount): array
+    private function cardPayload(Provider $provider, Collection $favoriteIds, array $ratingsCount, array $readiness = []): array
     {
         $open = $this->isOpenNow($provider);
 
@@ -234,6 +240,10 @@ class CatalogController extends Controller
             'base_visit_fee' => $provider->base_visit_fee !== null ? (float) $provider->base_visit_fee : null,
             'is_available_now' => $open,
             'availability_label' => $open ? 'Disponible ahora' : 'Cerrado por ahora',
+            // Estado de cobros del prestador: sin billetera + MP no puede
+            // recibir solicitudes (la comision y la sena van por MP).
+            ...($readiness[(int) $provider->user_id]
+                ?? PayoutAccountService::requestReadiness($provider->user)),
             // Promos vigentes del prestador (Fase A: solo exhibicion).
             'promos' => $provider->promosVigentes()->take(3)->map(fn (\App\Models\ProviderPromo $promo) => [
                 'id' => $promo->id,

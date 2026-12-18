@@ -65,6 +65,23 @@
         <div id="fd-solic-grid" style="display:none;"></div>
     </div>
 
+    {{-- Prestador sin habilitacion de cobros: se avisa al tocar un boton --}}
+    <div id="fd-solic-notenabled" style="display:none;position:fixed;inset:0;z-index:420;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;">
+        <div style="background:#fff;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:6px;width:100%;max-width:420px;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden;">
+            <div style="display:flex;align-items:flex-start;gap:12px;padding:18px 18px 12px;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:#dc2626;color:#fff;font-size:15px;font-weight:800;">!</span>
+                <div style="min-width:0;">
+                    <p style="font-size:15px;font-weight:800;color:#0f172a;margin:0;">Prestador no habilitado</p>
+                    <p id="fd-solic-notenabled-text" style="font-size:13px;color:#991b1b;margin:6px 0 0;line-height:1.55;font-weight:600;"></p>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #f1f5f9;">
+                <button type="button" onclick="fdSolicCloseNotEnabled()" style="background:#fff;color:#334155;border:1px solid #d1d5db;border-radius:4px;cursor:pointer;padding:8px 14px;font-size:13px;font-weight:600;">Cerrar</button>
+                <button type="button" onclick="fdSolicCloseNotEnabled()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 14px;font-size:13px;font-weight:700;">Elegir otro prestador</button>
+            </div>
+        </div>
+    </div>
+
     {{-- Prestador elegido + formulario del servicio --}}
     <div id="fd-solic-chosen" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;padding:12px 14px;margin-bottom:14px;">
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -1199,6 +1216,28 @@
 
     // ---------------------------------------------------------- eleccion
 
+    // ---------------------------------------------------------- modal de bloqueo
+
+    // Aviso: el prestador no tiene habilitada la billetera ni los cobros con
+    // Mercado Pago, asi que no se le puede hacer ninguna solicitud.
+    window.fdSolicShowNotEnabled = function (provider) {
+        var ov = document.getElementById('fd-solic-notenabled');
+        var text = document.getElementById('fd-solic-notenabled-text');
+        if (!ov || !text) return;
+
+        var name = (provider && provider.business_name) ? provider.business_name : 'Este prestador';
+        text.textContent = name + ' no tiene habilitada la billetera ni los cobros con Mercado Pago, por lo que no se le puede hacer ninguna solicitud. Elegí otro prestador.';
+
+        ov.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+    };
+
+    window.fdSolicCloseNotEnabled = function () {
+        var ov = document.getElementById('fd-solic-notenabled');
+        if (ov) ov.style.display = 'none';
+        document.body.style.overflow = '';
+    };
+
     window.fdSolicPick = function (id, code) {
         var found = null;
         fdSolicProviders.forEach(function (p) {
@@ -1210,6 +1249,13 @@
         // boton apagado en la tarjeta). Cierra el hueco de invocacion directa.
         if ((code || '').toUpperCase() === 'EMERGENCY' && !fdSolicAvailability(found).open) {
             alert('El prestador está fuera de su horario de atención. Volvé en su horario o elegí otro prestador.');
+            return;
+        }
+
+        // El prestador debe tener billetera + Mercado Pago para poder cobrar
+        // la seña y la comision. Si no, se avisa y no se abre el formulario.
+        if (found.can_receive_requests === false) {
+            fdSolicShowNotEnabled(found);
             return;
         }
 
@@ -3123,6 +3169,19 @@
     window.addEventListener('load', function () {
         var section = document.getElementById('dash-solicitar-servicio');
         if (!section) return;
+
+        // El modal de prestador no habilitado se cierra tocando fuera o con Esc.
+        var ov = document.getElementById('fd-solic-notenabled');
+        if (ov) {
+            ov.addEventListener('click', function (e) {
+                if (e.target === ov) window.fdSolicCloseNotEnabled();
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && ov && ov.style.display !== 'none') {
+                window.fdSolicCloseNotEnabled();
+            }
+        });
 
         // La primera carga decide el tab por defecto (favoritos si hay, si no todos).
         loadProviders();

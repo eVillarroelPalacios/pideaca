@@ -9,6 +9,7 @@ use App\Models\ServiceRating;
 use App\Models\ServiceType;
 use App\Models\SubGroup;
 use App\Models\User;
+use App\Services\PayoutAccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -183,6 +184,16 @@ trait InteractsWithServiceOrders
             ], 404);
         }
 
+        // Los cobros y la comision se liquidan por Mercado Pago: sin billetera
+        // activa y MP conectado el prestador no puede recibir solicitudes.
+        if ($provider->user && ! PayoutAccountService::canReceiveRequests($provider->user)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'PROVIDER_PAYMENTS_NOT_ENABLED',
+                'message' => 'Este prestador no tiene habilitada la billetera ni los cobros con Mercado Pago, por lo que no se le puede hacer ninguna solicitud.',
+            ], 422);
+        }
+
         return [
             'provider_id' => $provider->id,
             'sub_group_id' => $subgroups->first()->id,
@@ -218,7 +229,7 @@ trait InteractsWithServiceOrders
      * Payload de tarjeta de prestador para el browse de Solicitar Servicio
      * (mismo esquema visual que los comercios).
      */
-    private function serviceProviderPayload(Provider $provider, Collection $favoriteIds): array
+    private function serviceProviderPayload(Provider $provider, Collection $favoriteIds, array $readiness = []): array
     {
         $provider->loadMissing(['subgroups.group', 'serviceTypes', 'user.primaryAddress.province']);
 
@@ -248,6 +259,10 @@ trait InteractsWithServiceOrders
             'is_available_now' => $availability['open'],
             'availability_label' => $availability['label'],
             'eta_minutes' => $availability['eta_minutes'],
+            // Estado de cobros del prestador: sin billetera + MP no puede
+            // recibir solicitudes (la comision y la sena van por MP).
+            ...($readiness[(int) $provider->user_id]
+                ?? PayoutAccountService::requestReadiness($provider->user)),
             // Promos vigentes del prestador (Fase A: solo exhibicion).
             'promos' => $provider->promosVigentes()->take(3)->map(fn (\App\Models\ProviderPromo $promo) => [
                 'id' => $promo->id,

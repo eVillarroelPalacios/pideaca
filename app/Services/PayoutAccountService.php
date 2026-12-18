@@ -166,6 +166,77 @@ class PayoutAccountService
         return self::canOperate($user) && self::mpConnected($user);
     }
 
+    /**
+     * ¿El prestador puede recibir solicitudes? Requiere billetera activa y
+     * Mercado Pago conectado (los cobros y la comisión se liquidan por MP).
+     *
+     * A diferencia de readyToOperate(), esta regla es para los prestadores
+     * (Hogar): sin MP conectado no se puede cobrar la seña ni liquidar la
+     * comisión.
+     */
+    public static function canReceiveRequests(User $user): bool
+    {
+        return self::canOperate($user) && self::mpConnected($user);
+    }
+
+    /**
+     * Estado de cobros de un prestador (para mostrarlo en la UI).
+     */
+    public static function requestReadiness(User $user): array
+    {
+        $wallet = self::canOperate($user);
+        $mp = self::mpConnected($user);
+
+        return [
+            'wallet_enabled' => $wallet,
+            'mp_connected' => $mp,
+            'can_receive_requests' => $wallet && $mp,
+        ];
+    }
+
+    /**
+     * Estado de cobros de varios usuarios en dos consultas (evita el N+1 al
+     * pintar un listado de prestadores).
+     *
+     * @param  array<int, int|string>  $userIds
+     * @return array<int, array{wallet_enabled: bool, mp_connected: bool, can_receive_requests: bool}>
+     */
+    public static function readinessByUserIds(array $userIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $userIds)));
+
+        if (empty($ids)) {
+            return [];
+        }
+
+        $wallets = PayoutAccount::whereIn('user_id', $ids)
+            ->where('is_active', true)
+            ->distinct()
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $mp = MpSellerAccount::whereIn('user_id', $ids)
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $out = [];
+
+        foreach ($ids as $id) {
+            $wallet = in_array($id, $wallets, true);
+            $connected = in_array($id, $mp, true);
+
+            $out[$id] = [
+                'wallet_enabled' => $wallet,
+                'mp_connected' => $connected,
+                'can_receive_requests' => $wallet && $connected,
+            ];
+        }
+
+        return $out;
+    }
+
     private function assertOwner(User $user, PayoutAccount $account): void
     {
         if ((int) $account->user_id !== (int) $user->id) {
