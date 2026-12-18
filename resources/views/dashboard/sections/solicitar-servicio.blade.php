@@ -786,9 +786,6 @@
 
     // --------------------------------------------- filtro por distancia
     var fdSolicDistFilter = null;
-    // Por defecto los prestadores de otra provincia quedan ocultos (servicio
-    // presencial). Se desactiva si el cliente elige "Buscar en todas partes".
-    var fdSolicProvinciaOnly = true;
 
     function fdSolicHaversine(lat1, lng1, lat2, lng2) {
         var R = 6371;
@@ -900,12 +897,8 @@
             var found = null;
             fdSolicProviders.forEach(function (item) { if (item.id === id) found = item; });
             if (found) {
-                // Servicio presencial: si el prestador esta en otra
-                // provincia y no hay coordenadas para medir, queda oculto
-                // (el cliente puede expandir a "todas partes").
-                if (fdSolicProvinciaOnly && found.__otraProvincia) {
-                    show = false;
-                }
+                // Solo el radio de distancia oculta prestadores: los de otra
+                // provincia se muestran con su aviso, no se ocultan.
                 if (show && active && radius > 0 && found.__km !== null && found.__km !== undefined) {
                     show = found.__km <= radius;
                 }
@@ -915,26 +908,18 @@
         });
 
         // Si el filtro de distancia no esta activo igual hay que resolver el
-        // estado final: puede quedar 0 prestadores visibles por provincia.
-        var porProvincia = fdSolicProvinciaOnly && fdSolicProviders.some(function (item) { return item.__otraProvincia; });
-
+        // estado final: puede quedar 0 prestadores visibles.
         if (visible === 0) {
             grid.style.display = 'none';
             if (emptyText) {
-                if (porProvincia) {
-                    emptyText.textContent = 'No hay prestadores en tu provincia. Podés ver los de otras provincias.';
-                } else if (active) {
-                    emptyText.textContent = 'No hay prestadores dentro de ' + (radius >= 50 ? '50+' : radius) + ' km de la ubicacion elegida.';
-                } else {
-                    emptyText.textContent = 'No hay prestadores para mostrar.';
-                }
+                emptyText.textContent = active
+                    ? 'No hay prestadores dentro de ' + (radius >= 50 ? '50+' : radius) + ' km de la ubicacion elegida.'
+                    : 'No hay prestadores para mostrar.';
             }
             if (emptyAction) {
-                emptyAction.innerHTML = porProvincia
-                    ? '<button type="button" onclick="fdSolicExpandAll()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Buscar en todas partes</button>'
-                    : (active
-                        ? '<button type="button" onclick="fdSolicClearDistanceFilter()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Quitar filtro de distancia</button>'
-                        : '');
+                emptyAction.innerHTML = active
+                    ? '<button type="button" onclick="fdSolicClearDistanceFilter()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Quitar filtro de distancia</button>'
+                    : '';
             }
             if (empty) empty.style.display = 'block';
         } else {
@@ -951,18 +936,9 @@
         paintSummary();
     }
 
-    // El cliente decide ver tambien los prestadores de otras provincias.
-    window.fdSolicExpandAll = function () {
-        fdSolicProvinciaOnly = false;
-        fdSolicApplyDistanceFilter();
-    };
-
     document.addEventListener('fd:shops:filter', function (event) {
         var detail = event.detail || {};
         fdSolicDistFilter = detail.mode === 'distance' ? detail : null;
-        // "Buscar en todas partes" = el cliente acepta ver prestadores de
-        // otras provincias; en el resto de los casos se filtran por provincia.
-        fdSolicProvinciaOnly = detail.mode !== 'all';
         var badge = document.getElementById('fd-solic-filter-badge');
         if (badge) badge.style.display = fdSolicDistFilter ? 'inline-flex' : 'none';
         // Se repinta el listado para que el orden por cercania y el aviso de
@@ -3186,9 +3162,9 @@
         // La primera carga decide el tab por defecto (favoritos si hay, si no todos).
         loadProviders();
 
-        // Primera visita: filtro por distancia (50 km) si el cliente tiene
-        // direccion con coordenadas (compartido con Comercios).
-        if (typeof fdAutoFilterByDistance === 'function') fdAutoFilterByDistance();
+        // Solicitudes muestra todos los prestadores desde el inicio (con el
+        // aviso de "otra provincia" cuando corresponde). No se aplica el
+        // filtro automatico de 50 km: el cliente lo elige si lo quiere.
     });
 })();
 </script>
