@@ -897,24 +897,27 @@
             if (show) visible++;
         });
 
-        if (!active) {
-            grid.style.display = 'grid';
-            if (empty) empty.style.display = 'none';
-            return;
-        }
+        // Si el filtro de distancia no esta activo igual hay que resolver el
+        // estado final: puede quedar 0 prestadores visibles por provincia.
+        var porProvincia = fdSolicProvinciaOnly && fdSolicProviders.some(function (item) { return item.__otraProvincia; });
 
         if (visible === 0) {
             grid.style.display = 'none';
-            var porProvincia = fdSolicProvinciaOnly && fdSolicProviders.some(function (item) { return item.__otraProvincia; });
             if (emptyText) {
-                emptyText.textContent = porProvincia
-                    ? 'No hay prestadores en tu provincia. Podés ver los de otras provincias.'
-                    : 'No hay prestadores dentro de ' + (radius >= 50 ? '50+' : radius) + ' km de la ubicacion elegida.';
+                if (porProvincia) {
+                    emptyText.textContent = 'No hay prestadores en tu provincia. Podés ver los de otras provincias.';
+                } else if (active) {
+                    emptyText.textContent = 'No hay prestadores dentro de ' + (radius >= 50 ? '50+' : radius) + ' km de la ubicacion elegida.';
+                } else {
+                    emptyText.textContent = 'No hay prestadores para mostrar.';
+                }
             }
             if (emptyAction) {
                 emptyAction.innerHTML = porProvincia
                     ? '<button type="button" onclick="fdSolicExpandAll()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Buscar en todas partes</button>'
-                    : '<button type="button" onclick="fdSolicClearDistanceFilter()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Quitar filtro de distancia</button>';
+                    : (active
+                        ? '<button type="button" onclick="fdSolicClearDistanceFilter()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Quitar filtro de distancia</button>'
+                        : '');
             }
             if (empty) empty.style.display = 'block';
         } else {
