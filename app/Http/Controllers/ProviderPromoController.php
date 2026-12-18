@@ -36,8 +36,9 @@ class ProviderPromoController extends Controller
             throw ValidationException::withMessages(['provider' => 'La configuración la administra el usuario principal de la cuenta.']);
         }
 
-        // Mis Promociones es solo para prestadores de Hogar (no comercios).
-        if (! $user->isAdmin() && \App\Support\ProviderCommerce::isComercio($provider)) {
+        // Mis Promociones es para prestadores de Hogar (tambien los mixtos
+        // Hogar + Comercio). Solo los comercios puros quedan afuera.
+        if (! $user->isAdmin() && ! \App\Support\ProviderCommerce::hasHogarTools($provider)) {
             throw ValidationException::withMessages(['provider' => 'Las promociones son solo para prestadores de Hogar.']);
         }
 
