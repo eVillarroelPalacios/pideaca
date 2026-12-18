@@ -92,6 +92,14 @@
             </div>
         </div>
 
+        {{-- Aviso: el prestador elegido esta en otra provincia --}}
+        <div id="fd-solic-chosen-province" style="display:none;margin-top:12px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:4px;padding:10px 12px;">
+            <div style="display:flex;align-items:flex-start;gap:10px;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:none;border-radius:50%;background:#fff;color:#d97706;border:1px solid #fde68a;font-size:13px;font-weight:800;">!</span>
+                <p id="fd-solic-chosen-province-text" style="font-size:12.5px;color:#92400e;margin:0;line-height:1.5;"></p>
+            </div>
+        </div>
+
         {{-- Tarifa base de la visita/urgencia: informada antes de solicitar --}}
         <div id="fd-solic-chosen-fee" style="display:none;margin-top:12px;background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -751,6 +759,9 @@
 
     // --------------------------------------------- filtro por distancia
     var fdSolicDistFilter = null;
+    // Por defecto los prestadores de otra provincia quedan ocultos (servicio
+    // presencial). Se desactiva si el cliente elige "Buscar en todas partes".
+    var fdSolicProvinciaOnly = true;
 
     function fdSolicHaversine(lat1, lng1, lat2, lng2) {
         var R = 6371;
@@ -861,8 +872,16 @@
             var show = true;
             var found = null;
             fdSolicProviders.forEach(function (item) { if (item.id === id) found = item; });
-            if (active && radius > 0 && found && found.__km !== null && found.__km !== undefined) {
-                show = found.__km <= radius;
+            if (found) {
+                // Servicio presencial: si el prestador esta en otra
+                // provincia y no hay coordenadas para medir, queda oculto
+                // (el cliente puede expandir a "todas partes").
+                if (fdSolicProvinciaOnly && found.__otraProvincia) {
+                    show = false;
+                }
+                if (show && active && radius > 0 && found.__km !== null && found.__km !== undefined) {
+                    show = found.__km <= radius;
+                }
             }
             card.style.display = show ? '' : 'none';
             if (show) visible++;
@@ -876,18 +895,44 @@
 
         if (visible === 0) {
             grid.style.display = 'none';
-            if (emptyText) emptyText.textContent = 'No hay prestadores dentro de ' + (radius >= 50 ? '50+' : radius) + ' km de la ubicacion elegida.';
-            if (emptyAction) emptyAction.innerHTML = '<button type="button" onclick="fdSolicClearDistanceFilter()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Quitar filtro de distancia</button>';
+            var porProvincia = fdSolicProvinciaOnly && fdSolicProviders.some(function (item) { return item.__otraProvincia; });
+            if (emptyText) {
+                emptyText.textContent = porProvincia
+                    ? 'No hay prestadores en tu provincia. Podés ver los de otras provincias.'
+                    : 'No hay prestadores dentro de ' + (radius >= 50 ? '50+' : radius) + ' km de la ubicacion elegida.';
+            }
+            if (emptyAction) {
+                emptyAction.innerHTML = porProvincia
+                    ? '<button type="button" onclick="fdSolicExpandAll()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Buscar en todas partes</button>'
+                    : '<button type="button" onclick="fdSolicClearDistanceFilter()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 16px;font-size:12px;font-weight:700;">Quitar filtro de distancia</button>';
+            }
             if (empty) empty.style.display = 'block';
         } else {
             grid.style.display = 'grid';
             if (empty) empty.style.display = 'none';
         }
+
+        // Los contadores reflejan lo que realmente se ve.
+        if (fdSolicTab === 'favorites') {
+            fdSolicCounts.favorites = visible;
+        } else {
+            fdSolicCounts.all = visible;
+        }
+        paintSummary();
     }
+
+    // El cliente decide ver tambien los prestadores de otras provincias.
+    window.fdSolicExpandAll = function () {
+        fdSolicProvinciaOnly = false;
+        fdSolicApplyDistanceFilter();
+    };
 
     document.addEventListener('fd:shops:filter', function (event) {
         var detail = event.detail || {};
         fdSolicDistFilter = detail.mode === 'distance' ? detail : null;
+        // "Buscar en todas partes" = el cliente acepta ver prestadores de
+        // otras provincias; en el resto de los casos se filtran por provincia.
+        fdSolicProvinciaOnly = detail.mode !== 'all';
         var badge = document.getElementById('fd-solic-filter-badge');
         if (badge) badge.style.display = fdSolicDistFilter ? 'inline-flex' : 'none';
         fdSolicApplyDistanceFilter();
@@ -1167,6 +1212,21 @@
         document.getElementById('fd-solic-chosen-avatar').textContent = (found.business_name || '?').charAt(0).toUpperCase();
         document.getElementById('fd-solic-chosen-name').textContent = found.business_name || '';
         document.getElementById('fd-solic-chosen-meta').textContent = rubroOf(found);
+        // Aviso si el prestador esta en otra provincia: el tramite solo
+        // tiene sentido si puede atender al cliente en su zona.
+        var provinceBox = document.getElementById('fd-solic-chosen-province');
+        var provinceText = document.getElementById('fd-solic-chosen-province-text');
+        if (provinceBox && provinceText) {
+            var originProvince = fdSolicOriginProvinceId();
+            var otherProvince = !!(found.province_id && originProvince && parseInt(found.province_id, 10) !== parseInt(originProvince, 10));
+            if (otherProvince) {
+                provinceText.textContent = 'Este prestador está en ' + (found.province || 'otra provincia')
+                    + '. Verificá que pueda atenderte en tu zona antes de enviar la solicitud.';
+                provinceBox.style.display = 'block';
+            } else {
+                provinceBox.style.display = 'none';
+            }
+        }
         document.getElementById('fd-solic-chosen-service').textContent = serviceName;
 
         paintChosenHeader(found);
