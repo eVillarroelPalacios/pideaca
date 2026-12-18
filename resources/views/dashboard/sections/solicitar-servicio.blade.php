@@ -1240,8 +1240,11 @@
             var originProvince = fdSolicOriginProvinceId();
             var otherProvince = !!(found.province_id && originProvince && parseInt(found.province_id, 10) !== parseInt(originProvince, 10));
             if (otherProvince) {
-                provinceText.textContent = 'Este prestador está en ' + (found.province || 'otra provincia')
-                    + '. Verificá que pueda atenderte en tu zona antes de enviar la solicitud.';
+                // El cliente no tiene forma de verificar cobertura antes de
+                // enviar: se informa la consecuencia real, sin pedirle que
+                // compruebe algo que no puede comprobar.
+                provinceText.textContent = 'Este prestador está registrado en ' + (found.province || 'otra provincia')
+                    + ', en otra provincia. El servicio es presencial, por lo que es posible que no pueda atenderte en tu zona y rechace la solicitud.';
                 provinceBox.style.display = 'block';
             } else {
                 provinceBox.style.display = 'none';
