@@ -93,10 +93,10 @@
         </div>
 
         {{-- Aviso: el prestador elegido esta en otra provincia --}}
-        <div id="fd-solic-chosen-province" style="display:none;margin-top:12px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:4px;padding:10px 12px;">
+        <div id="fd-solic-chosen-province" style="display:none;margin-top:12px;background:#fef2f2;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:4px;padding:10px 12px;">
             <div style="display:flex;align-items:flex-start;gap:10px;">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:none;border-radius:50%;background:#fff;color:#d97706;border:1px solid #fde68a;font-size:13px;font-weight:800;">!</span>
-                <p id="fd-solic-chosen-province-text" style="font-size:12.5px;color:#92400e;margin:0;line-height:1.5;"></p>
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:none;border-radius:50%;background:#dc2626;color:#fff;border:1px solid #b91c1c;font-size:13px;font-weight:800;">!</span>
+                <p id="fd-solic-chosen-province-text" style="font-size:12.5px;color:#991b1b;margin:0;line-height:1.5;font-weight:600;"></p>
             </div>
         </div>
 
@@ -693,13 +693,23 @@
                     }
                 }
 
-                renderProviders();
+                // Con la provincia del cliente ya resuelta: el aviso y el
+                // filtro por provincia quedan correctos desde el primer pintado.
+                fdSolicWithOrigin(function () { renderProviders(); });
             })
             .catch(function () {
                 if (silent) return;
                 pickState(null);
                 msg('error', 'No se pudieron cargar los prestadores. Revisá tu conexión.');
             });
+    }
+
+    // La provincia del cliente se resuelve de forma asincrona (/profile/address).
+    // Sin ella no se puede marcar "otra provincia" ni filtrar por provincia,
+    // asi que se espera antes de pintar las tarjetas.
+    function fdSolicWithOrigin(cb) {
+        if (typeof fdProfileAddressLoad !== 'function') { cb(); return; }
+        fdProfileAddressLoad().then(function () { cb(); });
     }
 
     // Calcula distancia/provincia y ordena (mas cercanos primero) antes de
@@ -935,7 +945,14 @@
         fdSolicProvinciaOnly = detail.mode !== 'all';
         var badge = document.getElementById('fd-solic-filter-badge');
         if (badge) badge.style.display = fdSolicDistFilter ? 'inline-flex' : 'none';
-        fdSolicApplyDistanceFilter();
+        // Se repinta el listado para que el orden por cercania y el aviso de
+        // "otra provincia" queden al dia. Con un prestador ya elegido se
+        // conserva el formulario y solo se re-aplica el filtro.
+        if (fdSolicSelected) {
+            fdSolicApplyDistanceFilter();
+        } else {
+            renderProviders();
+        }
     });
 
     function renderCard(p) {
@@ -968,7 +985,7 @@
             ubicacion = '<span style="font-size:11px;color:#0c2a4d;background:#fff7ed;border:1px solid #fed7aa;border-radius:9999px;padding:2px 9px;white-space:nowrap;">a ' + esc(p.__km) + ' km</span>';
         }
         if (p.__otraProvincia) {
-            ubicacion += '<span style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9999px;padding:2px 9px;white-space:nowrap;">otra provincia</span>';
+            ubicacion += '<span style="font-size:11px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:9999px;padding:2px 9px;white-space:nowrap;font-weight:700;">otra provincia</span>';
         }
         if (ubicacion) {
             html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + ubicacion + '</div>';

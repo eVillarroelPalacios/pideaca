@@ -4689,52 +4689,57 @@
                     all: Number(res.data.total_count || 0),
                 };
 
-                providers = aplicarFiltroComercios(providers);
+                // La provincia del cliente se resuelve de forma asincrona
+                // (/profile/address): sin ella las tarjetas no pueden marcar
+                // "otra provincia", asi que se espera antes de pintar.
+                return fdProfileAddressLoad().then(function () {
+                    providers = aplicarFiltroComercios(providers);
 
-                if (firstLoad) {
-                    fdShopsInitialized = true;
-                    fdShopsTabActive = fdShopsCounts.favorites > 0 ? 'favorites' : 'all';
-                    // Habia favoritos: este request era de "todos", volvemos a
-                    // cargar ya con el tab de favoritos activo.
-                    if (fdShopsTabActive === 'favorites') {
-                        loadComercios(silent);
+                    if (firstLoad) {
+                        fdShopsInitialized = true;
+                        fdShopsTabActive = fdShopsCounts.favorites > 0 ? 'favorites' : 'all';
+                        // Habia favoritos: este request era de "todos", volvemos a
+                        // cargar ya con el tab de favoritos activo.
+                        if (fdShopsTabActive === 'favorites') {
+                            loadComercios(silent);
+                            return;
+                        }
+                    }
+
+                    fdPaintShopsTabs();
+
+                    var summary = document.getElementById('fd-shops-summary');
+                    if (summary) {
+                        if (fdShopsTabActive === 'favorites') {
+                            summary.textContent = fdShopsCounts.favorites
+                                ? fdShopsCounts.favorites + ' comercios favoritos'
+                                : 'Tus comercios concurrentes';
+                        } else {
+                            summary.textContent = providers.length
+                                ? providers.length + ' comercios disponibles'
+                                : 'Comercios con envío a tu domicilio';
+                        }
+                    }
+
+                    if (!providers.length) {
+                        if (fdShopsTabActive === 'favorites') {
+                            fdSetShopsState('message', '', fdShopsFavoritesEmptyHtml());
+                        } else if (fdShopsFilter.mode === 'distance' && !search) {
+                            fdSetShopsState('message', 'No hay comercios dentro del radio seleccionado.');
+                        } else {
+                            fdSetShopsState('message', search
+                                ? 'No encontramos comercios con ese nombre.'
+                                : 'Todavía no hay comercios publicados.\nPronto vas a poder pedir desde acá.');
+                        }
                         return;
                     }
-                }
 
-                fdPaintShopsTabs();
-
-                var summary = document.getElementById('fd-shops-summary');
-                if (summary) {
-                    if (fdShopsTabActive === 'favorites') {
-                        summary.textContent = fdShopsCounts.favorites
-                            ? fdShopsCounts.favorites + ' comercios favoritos'
-                            : 'Tus comercios concurrentes';
-                    } else {
-                        summary.textContent = providers.length
-                            ? providers.length + ' comercios disponibles'
-                            : 'Comercios con envío a tu domicilio';
-                    }
-                }
-
-                if (!providers.length) {
-                    if (fdShopsTabActive === 'favorites') {
-                        fdSetShopsState('message', '', fdShopsFavoritesEmptyHtml());
-                    } else if (fdShopsFilter.mode === 'distance' && !search) {
-                        fdSetShopsState('message', 'No hay comercios dentro del radio seleccionado.');
-                    } else {
-                        fdSetShopsState('message', search
-                            ? 'No encontramos comercios con ese nombre.'
-                            : 'Todavía no hay comercios publicados.\nPronto vas a poder pedir desde acá.');
-                    }
-                    return;
-                }
-
-                var html = providers.map(fdRenderProviderCard).join('');
-                var grid = document.getElementById('fd-shops-grid');
-                if (silent && grid && grid.style.display === 'grid' && grid.innerHTML === html) return;
-                if (grid) grid.innerHTML = html;
-                fdSetShopsState('content');
+                    var html = providers.map(fdRenderProviderCard).join('');
+                    var grid = document.getElementById('fd-shops-grid');
+                    if (silent && grid && grid.style.display === 'grid' && grid.innerHTML === html) return;
+                    if (grid) grid.innerHTML = html;
+                    fdSetShopsState('content');
+                });
             })
             .catch(function () {
                 if (silent) return;
@@ -4772,7 +4777,7 @@
             ubicacion = '<span style="font-size:11px;color:#0c2a4d;background:#fff7ed;border:1px solid #fed7aa;border-radius:9999px;padding:2px 9px;white-space:nowrap;">a ' + escapeHtml(p.__km) + ' km</span>';
         }
         if (p.__otraProvincia) {
-            ubicacion += '<span style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9999px;padding:2px 9px;white-space:nowrap;">otra provincia</span>';
+            ubicacion += '<span style="font-size:11px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:9999px;padding:2px 9px;white-space:nowrap;font-weight:700;">otra provincia</span>';
         }
         if (ubicacion) {
             html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + ubicacion + '</div>';
