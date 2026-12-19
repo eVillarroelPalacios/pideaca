@@ -903,7 +903,9 @@
                     show = found.__km <= radius;
                 }
             }
-            card.style.display = show ? '' : 'none';
+            // 'flex' explicito: con '' se borra el display:flex del estilo
+            // inline y la tarjeta deja de ser columna (los botones se desalinean).
+            card.style.display = show ? 'flex' : 'none';
             if (show) visible++;
         });
 
@@ -993,7 +995,7 @@
             html += '<div style="font-size:11px;color:#047857;background:#ecfdf5;padding:6px 8px;">🎁 ' + esc(promoText) + '</div>';
         }
 
-        html += '<div style="display:flex;gap:6px;flex-wrap:wrap;">';
+        html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">';
         // La urgencia solo se ofrece si el prestador esta en linea (dentro
         // de su horario de atencion). Fuera de horario el boton 🚨 queda
         // apagado; programada y presupuesto siguen disponibles.
@@ -1021,7 +1023,7 @@
         var favIcon = p.is_favorite ? FD_SOLIC_STAR_FILLED : FD_SOLIC_STAR;
         var favTitle = p.is_favorite ? 'Quitar de favoritos' : 'Agregar a mis favoritos';
 
-        html += '<div style="display:flex;justify-content:flex-end;margin-top:auto;">'
+        html += '<div style="display:flex;justify-content:flex-end;">'
             + '<button type="button" class="btn-icon" onclick="fdSolicToggleFavorite(' + p.id + ', this)" title="' + favTitle + '" aria-label="' + favTitle + '" style="background:#fff;color:' + favColor + ';border:1px solid ' + favBorder + ';border-radius:4px;cursor:pointer;padding:7px;display:inline-flex;">'
             + favIcon
             + '</button></div>';
