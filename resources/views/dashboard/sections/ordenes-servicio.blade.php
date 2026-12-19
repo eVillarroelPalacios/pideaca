@@ -98,6 +98,11 @@
         postJson('{{ url('/api/v1/provider/service-orders') }}/' + orderId + '/accept', {}).then(function (json) {
             if (json && json.success) { message(json.message || 'Pedido aceptado.', true); }
             else { message((json && json.message) || 'No se pudo aceptar el pedido.', false); }
+            // Tras aceptar una urgencia se abre el presupuesto: es lo que el
+            // cliente ve y aprueba.
+            if (window.FdServicioUI && typeof window.FdServicioUI.afterAccept === 'function') {
+                window.FdServicioUI.afterAccept(orderId, json);
+            }
             window.fdOsLoad();
         }).catch(function () { message('No se pudo aceptar el pedido. Intenta nuevamente.', false); });
     };

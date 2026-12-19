@@ -230,6 +230,11 @@
             } else {
                 message((json && json.message) || 'No se pudo aceptar la solicitud.', false);
             }
+            // Tras aceptar una urgencia se abre el presupuesto: es lo que el
+            // cliente ve y aprueba.
+            if (window.FdServicioUI && typeof window.FdServicioUI.afterAccept === 'function') {
+                window.FdServicioUI.afterAccept(orderId, json);
+            }
             window.fdGsLoad();
         }).catch(function () {
             message('No se pudo aceptar la solicitud. Intenta nuevamente.', false);

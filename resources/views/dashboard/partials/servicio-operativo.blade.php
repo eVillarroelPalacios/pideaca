@@ -573,6 +573,7 @@
         }
 
         html += '<div style="margin-top:10px;">' + budgetHtml(o) + '</div>';
+        html += faltaPresupuestoHtml(o);
         html += '<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;">' + timelineMini(o) + '</div>';
         html += myRatingHtml(o);
         html += actionButtons(o, opts);
@@ -621,6 +622,7 @@
 
         html += '<div style="font-size:11px;font-weight:700;color:#94a3b8;margin:0 0 6px;text-transform:uppercase;letter-spacing:.5px;">Presupuesto</div>';
         html += budgetHtml(o);
+        html += faltaPresupuestoHtml(o);
 
         html += '<div style="height:1px;background:#e5e7eb;margin:14px 0;"></div>';
 
@@ -711,6 +713,52 @@
         if (!el) return;
         el.textContent = text || '';
         el.style.color = ok ? '#047857' : '#b91c1c';
+    }
+
+    /**
+     * Tras aceptar una urgencia el prestador tiene que cargar el presupuesto
+     * (precio y detalle): es lo que el cliente ve y aprueba. Con la orden ya
+     * aceptada y sin presupuesto, se avisa y se ofrece abrir el formulario.
+     */
+    function faltaPresupuesto(o) {
+        if (!o) return false;
+        if (o.order_type !== 'EMERGENCY') return false;
+        if (['ACCEPTED', 'PROVIDER_DISPATCHED'].indexOf(o.status) < 0) return false;
+        return !(parseFloat(o.additional_cost || 0) > 0);
+    }
+
+    function faltaPresupuestoHtml(o) {
+        if (!faltaPresupuesto(o)) return '';
+        return '<div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;margin-top:10px;">'
+            + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta cargar el presupuesto</p>'
+            + '<p style="font-size:12px;color:#7c2d12;margin:0 0 8px;line-height:1.5;">El cliente todavia no ve ningun precio. Cargalo para que pueda aprobar el trabajo.</p>'
+            + '<button type="button" onclick="window.FdServicioUI.act(\'estimate\',' + o.id + ')" style="background:#6d28d9;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Cargar presupuesto</button>'
+            + '</div>';
+    }
+
+    /**
+     * Abre el formulario de presupuesto de una orden (tras aceptarla).
+     * Si el backend ya la devolvio actualizada, se refresca el registro.
+     */
+    function openEstimate(orderId, order) {
+        if (order) refresh(order);
+        var o = registry[orderId];
+        if (!o) return;
+        renderModal(o, 'estimate');
+    }
+
+    /**
+     * Se llama despues de aceptar: si es una urgencia todavia sin
+     * presupuesto, se abre de una el formulario para cargarlo (es lo que el
+     * cliente ve y aprueba).
+     */
+    function afterAccept(orderId, json) {
+        if (!json || !json.success) return;
+        var order = json.data && json.data.order;
+        if (!order) return;
+        if (order.order_type !== 'EMERGENCY') return;
+        if (parseFloat(order.additional_cost || 0) > 0) return;
+        openEstimate(orderId, order);
     }
 
     function renderModal(o, action, extra) {
@@ -998,7 +1046,9 @@
         sendChat: sendChat,
         copyChat: copyChat,
         onChanged: null,
-        onAccept: null
+        onAccept: null,
+        openEstimate: openEstimate,
+        afterAccept: afterAccept
     };
 })();
 </script>
