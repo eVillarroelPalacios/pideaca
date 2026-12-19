@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\InteractsWithServiceOrders;
 use App\Models\ServiceOrder;
 use App\Models\ServiceRating;
 use App\Models\ServiceType;
+use App\Services\CheckoutService;
 use App\Services\ServiceEscrowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -20,7 +22,10 @@ class ServiceOrderController extends Controller
 {
     use InteractsWithServiceOrders;
 
-    public function __construct(private readonly ServiceEscrowService $escrow) {}
+    public function __construct(
+        private readonly ServiceEscrowService $escrow,
+        private readonly CheckoutService $checkout
+    ) {}
 
     /**
      * GET /api/v1/provider/service-orders
@@ -596,6 +601,57 @@ class ServiceOrderController extends Controller
             ], 409);
         }
 
+        // La seña del trabajo (10% del total) se cobra por Mercado Pago y
+        // queda retenida en la cuenta de PideAca: es la garantia de que la
+        // comision se cobre al finalizar. Sin pago verificado el trabajo NO
+        // sigue: se devuelve el link de pago y el profesional espera.
+        if (! $this->escrow->depositPaid($serviceOrder)) {
+            $deposit = $this->escrow->depositFor($serviceOrder);
+            $total = round((float) $serviceOrder->visit_fee + (float) $serviceOrder->additional_cost, 2);
+
+            try {
+                $payment = $this->checkout->startDepositCheckout(
+                    $serviceOrder,
+                    route('checkout.mp.return'),
+                    route('checkout.mp.webhook')
+                );
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'message' => $e->validator->errors()->first(),
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                ], 409);
+            } catch (Throwable $e) {
+                Log::error('Seña: no se pudo iniciar el cobro de la orden #'.$serviceOrder->id.': '.$e->getMessage());
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'message' => 'No pudimos iniciar el pago de la seña. Intentá de nuevo.',
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                ], 409);
+            }
+
+            return response()->json([
+                'success' => false,
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'message' => 'Para continuar tenés que pagar la seña del '
+                    .number_format($deposit, 2, ',', '.').' ('
+                    .(float) config('bookings.service_deposit_percent', 10).'% de '
+                    .number_format($total, 2, ',', '.').').',
+                'init_point' => $payment['init_point'],
+                'charge_id' => $payment['charge']->id,
+                'deposit_amount' => $deposit,
+                'total_amount' => $total,
+                'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+            ], 409);
+        }
+
         try {
             if (! $serviceOrder->canTransitionTo(ServiceOrder::STATUS_IN_PROGRESS)) {
                 return response()->json([
@@ -607,12 +663,9 @@ class ServiceOrderController extends Controller
             $serviceOrder->status = ServiceOrder::STATUS_IN_PROGRESS;
             $this->escrow->applyApprovedEstimate($serviceOrder);
 
-            if ($serviceOrder->payment_mode !== null) {
-                $serviceOrder->deposit_amount = $serviceOrder->payment_mode === 'FULL'
-                    ? (float) $serviceOrder->total_amount
-                    : round((float) $serviceOrder->total_amount * (float) config('bookings.deposit_percent', 50) / 100, 2);
-                $serviceOrder->save();
-            }
+            // La seña del trabajo: 10% del total aprobado (ya cobrada por MP).
+            $serviceOrder->deposit_amount = $this->escrow->depositFor($serviceOrder);
+            $serviceOrder->save();
         } catch (Throwable $e) {
             Log::error('Urgencia: no se pudo aprobar el estimado de la orden #'.$serviceOrder->id.': '.$e->getMessage());
 
@@ -658,6 +711,18 @@ class ServiceOrderController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'El trabajo tiene una cotizacion pendiente de aprobacion antes de poder completarlo.',
+                'status' => $serviceOrder->status,
+            ], 409);
+        }
+
+        // Compuerta de la seña: sin el pago verificado de la seña el
+        // trabajo no sigue. El profesional espera a que el cliente pague.
+        if ((float) $serviceOrder->additional_cost > 0 && ! $this->escrow->depositPaid($serviceOrder)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'message' => 'El cliente tiene que pagar la seña antes de que puedas cerrar el trabajo.',
+                'deposit_amount' => $this->escrow->depositFor($serviceOrder),
                 'status' => $serviceOrder->status,
             ], 409);
         }

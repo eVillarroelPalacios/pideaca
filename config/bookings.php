@@ -14,10 +14,17 @@ return [
     |                     presupuesto (ademas de un video opcional).
     | uploads_dir       : destino de fotos/videos de presupuestos. Solo los
     |                     tests lo cambian (temporal fuera del arbol indexado).
+    | service_deposit_percent : seña del trabajo de un prestador (urgencia,
+    |                     cita o presupuesto aceptado): 10% del total
+    |                     aprobado. Se cobra por Mercado Pago y queda
+    |                     retenida en garantia en la cuenta de PideAca hasta
+    |                     que el trabajo se finalize.
     */
     'slot_minutes' => (int) env('BOOKINGS_SLOT_MINUTES', 60),
 
     'deposit_percent' => (float) env('BOOKINGS_DEPOSIT_PERCENT', 50),
+
+    'service_deposit_percent' => (float) env('BOOKINGS_SERVICE_DEPOSIT_PERCENT', 10),
 
     'max_quote_photos' => (int) env('BOOKINGS_MAX_QUOTE_PHOTOS', 5),
 

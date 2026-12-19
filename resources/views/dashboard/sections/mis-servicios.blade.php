@@ -194,7 +194,20 @@
             list.push({ act: 'reject-quote', label: 'Rechazar propuesta', title: 'Rechazar propuesta', bg: '#fff', fg: '#b91c1c', border: '1px solid #fca5a5' });
         }
         if (estimadoPendiente) {
-            list.push({ act: 'approve-estimate', label: 'Aprobar costo adicional', title: 'Aprobar costo adicional', bg: '#047857', fg: '#fff', border: 'none' });
+            // Al aprobar se cobra la seña (10%) por Mercado Pago: el boton
+            // muestra el monto para que el cliente sepa lo que va a pagar.
+            var totalCotizado = (parseFloat(o.visit_fee || 0) + parseFloat(o.additional_cost || 0));
+            var senia = Math.round(totalCotizado * (parseFloat(o.deposit_percent || 10)) / 100 * 100) / 100;
+            list.push({
+                act: 'approve-estimate',
+                label: senia > 0 ? 'Aprobar y pagar seña ' + money(senia) : 'Aprobar costo adicional',
+                title: senia > 0
+                    ? 'Aprobar el costo y pagar la seña de ' + money(senia) + ' (10%) por Mercado Pago'
+                    : 'Aprobar costo adicional',
+                bg: '#047857',
+                fg: '#fff',
+                border: 'none'
+            });
         }
         if (o.cancellable) {
             list.push({
@@ -478,9 +491,18 @@
             if (json.success) {
                 toast(json.message || 'Acción realizada.', true);
                 window.fdMisLoad(true);
-            } else {
-                toast(json.message || 'No se pudo completar la acción.', false);
+                return;
             }
+
+            // Falta la seña: se abre el checkout de Mercado Pago. El trabajo
+            // sigue recien cuando el pago este verificado.
+            if (json.code === 'DEPOSIT_PAYMENT_REQUIRED' && json.init_point) {
+                toast(json.message || 'Tenés que pagar la seña para continuar.', false);
+                window.location.href = json.init_point;
+                return;
+            }
+
+            toast(json.message || 'No se pudo completar la acción.', false);
         });
     };
 

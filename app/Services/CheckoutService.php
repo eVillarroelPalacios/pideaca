@@ -9,6 +9,7 @@ use App\Models\Provider;
 use App\Models\ServiceOrder;
 use App\Models\SettlementItem;
 use App\Models\User;
+use App\Support\FeeCalculator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -125,6 +126,150 @@ class CheckoutService
                 'split' => $split,
             ];
         });
+    }
+
+    /**
+     * Inicia el pago MP de la seña de un trabajo (10% del total aprobado).
+     *
+     * El dinero entra a la cuenta de PideAca (sin split): queda retenido en
+     * garantia hasta que el trabajo se finalize, momento en el que PideAca
+     * descuenta su comision y liquida el resto al prestador.
+     *
+     * @return array{charge: Charge, init_point: string, preference_id: string, amount: float}
+     */
+    public function startDepositCheckout(
+        ServiceOrder $order,
+        string $returnBaseUrl,
+        string $notificationUrl
+    ): array {
+        if (! $this->gateway->configured()) {
+            throw ValidationException::withMessages([
+                'mercadopago' => 'El pago con Mercado Pago no está disponible por el momento.',
+            ]);
+        }
+
+        $amount = $this->depositAmountFor($order);
+
+        if ($amount <= 0) {
+            throw ValidationException::withMessages([
+                'order' => 'Esta orden no tiene monto para la seña.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($order, $amount, $returnBaseUrl, $notificationUrl) {
+            $charge = Charge::where('order_type', 'service_order')
+                ->where('order_id', $order->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($charge && $charge->status === Charge::STATUS_VERIFIED) {
+                throw ValidationException::withMessages([
+                    'order' => 'La seña de este trabajo ya está pagada.',
+                ]);
+            }
+
+            $quote = FeeCalculator::quote('hogar', $amount, 'AR', 'ARS');
+
+            if ($charge) {
+                // Reutiliza el cobro de la orden y lo deja por el monto de la seña.
+                $charge->update([
+                    'amount' => $amount,
+                    'method' => Charge::METHOD_MERCADOPAGO,
+                    'fee_rule_id' => $quote['rule_id'],
+                    'fee_percent' => $quote['percent'],
+                    'fee_fixed' => $quote['fixed_fee'],
+                    'fee_min' => $quote['min_fee'],
+                    'fee' => $quote['fee'],
+                    'net' => $quote['net'],
+                    'split_marketplace' => false,
+                ]);
+            } else {
+                $charge = $this->billing->registerManualCharge(
+                    'hogar',
+                    'service_order',
+                    (int) $order->id,
+                    $amount,
+                    Charge::METHOD_MERCADOPAGO,
+                    null,
+                    'ARS'
+                );
+            }
+
+            $pref = $this->gateway->createPreference([
+                'title' => 'Seña - Servicio #'.$order->id.' - PideAca',
+                'amount' => $amount,
+                'currency' => 'ARS',
+                'external_reference' => 'charge:'.$charge->id,
+                'back_urls' => [
+                    'success' => rtrim($returnBaseUrl, '/').'?status=success&charge_id='.$charge->id,
+                    'failure' => rtrim($returnBaseUrl, '/').'?status=failure&charge_id='.$charge->id,
+                    'pending' => rtrim($returnBaseUrl, '/').'?status=pending&charge_id='.$charge->id,
+                ],
+                'notification_url' => $notificationUrl,
+            ]);
+
+            $charge->update([
+                'transaction_reference' => $pref['id'],
+                'split_marketplace' => false,
+            ]);
+
+            return [
+                'charge' => $charge->fresh(),
+                'init_point' => $pref['init_point'],
+                'preference_id' => $pref['id'],
+                'amount' => $amount,
+            ];
+        });
+    }
+
+    /**
+     * Monto de la seña de un trabajo (10% del total aprobado).
+     */
+    public function depositAmountFor(ServiceOrder $order): float
+    {
+        $total = (float) $order->total_amount;
+
+        if ($total <= 0) {
+            $total = (float) $order->visit_fee + (float) $order->additional_cost;
+        }
+
+        if ($total <= 0) {
+            return 0.0;
+        }
+
+        $percent = (float) config('bookings.service_deposit_percent', 10);
+
+        return round($total * $percent / 100, 2);
+    }
+
+    /**
+     * Seña verificada: el presupuesto aprobado habilita el trabajo y la seña
+     * queda asentada como retenida en garantia.
+     */
+    private function resumeServiceOrderAfterDeposit(Charge $charge): void
+    {
+        if ($charge->order_type !== 'service_order') {
+            return;
+        }
+
+        $order = ServiceOrder::whereKey($charge->order_id)->first();
+
+        if (! $order) {
+            return;
+        }
+
+        if ($order->status !== ServiceOrder::STATUS_QUOTED) {
+            return;
+        }
+
+        $order->status = ServiceOrder::STATUS_IN_PROGRESS;
+        $order->escrow_status = ServiceOrder::ESCROW_HOLDING;
+        $order->deposit_amount = $this->depositAmountFor($order);
+        $order->total_amount = round((float) $order->visit_fee + (float) $order->additional_cost, 2);
+        $order->save();
+
+        Log::info('Seña pagada: la orden #'.$order->id.' queda en proceso (seña $'
+            .number_format((float) $order->deposit_amount, 2, ',', '.').').');
     }
 
     /**
@@ -251,6 +396,10 @@ class CheckoutService
             if ($charge->split_marketplace) {
                 $this->settleSplitCharge($charge->fresh(), (string) $dataId);
             }
+
+            // Sena del trabajo pagada: el presupuesto aprobado habilita el
+            // trabajo (el cliente ya no tiene que hacer nada mas).
+            $this->resumeServiceOrderAfterDeposit($charge->fresh());
 
             return 'verified';
         });

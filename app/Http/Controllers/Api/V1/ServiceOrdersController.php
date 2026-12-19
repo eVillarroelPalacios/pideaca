@@ -9,6 +9,7 @@ use App\Models\ServiceQuote;
 use App\Models\ServiceRating;
 use App\Models\ServiceType;
 use App\Models\SubGroup;
+use App\Services\CheckoutService;
 use App\Services\ServiceEscrowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,10 @@ class ServiceOrdersController extends Controller
 {
     use InteractsWithServiceOrders;
 
-    public function __construct(private readonly ServiceEscrowService $escrow) {}
+    public function __construct(
+        private readonly ServiceEscrowService $escrow,
+        private readonly CheckoutService $checkout
+    ) {}
 
     /**
      * Rubros del hogar para armar el formulario de solicitud.
@@ -766,6 +770,57 @@ class ServiceOrdersController extends Controller
             ], 409);
         }
 
+        // La seña del trabajo (10% del total) se cobra por Mercado Pago y
+        // queda retenida en la cuenta de PideAca: es la garantía de que la
+        // comisión se cobre al finalizar. Sin pago verificado el trabajo NO
+        // sigue: se devuelve el link de pago y el profesional espera.
+        if (! $this->escrow->depositPaid($serviceOrder)) {
+            $deposit = $this->escrow->depositFor($serviceOrder);
+            $total = round((float) $serviceOrder->visit_fee + (float) $serviceOrder->additional_cost, 2);
+
+            try {
+                $payment = $this->checkout->startDepositCheckout(
+                    $serviceOrder,
+                    config('app.url').'/movil/pago',
+                    route('checkout.mp.webhook')
+                );
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->validator->errors()->first(),
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                ], 409);
+            } catch (Throwable $e) {
+                Log::error('Móvil: no se pudo iniciar el cobro de la seña de la orden #'.$serviceOrder->id.': '.$e->getMessage());
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No pudimos iniciar el pago de la seña. Intentá de nuevo.',
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                ], 409);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Para continuar tenés que pagar la seña del '
+                    .number_format($deposit, 2, ',', '.').' ('
+                    .(float) config('bookings.service_deposit_percent', 10).'% de '
+                    .number_format($total, 2, ',', '.').').',
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'init_point' => $payment['init_point'],
+                'charge_id' => $payment['charge']->id,
+                'deposit_amount' => $deposit,
+                'total_amount' => $total,
+                'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+            ], 409);
+        }
+
         try {
             if (! $serviceOrder->canTransitionTo(ServiceOrder::STATUS_IN_PROGRESS)) {
                 return response()->json([
@@ -778,12 +833,9 @@ class ServiceOrdersController extends Controller
             $serviceOrder->status = ServiceOrder::STATUS_IN_PROGRESS;
             $this->escrow->applyApprovedEstimate($serviceOrder);
 
-            if ($serviceOrder->payment_mode !== null) {
-                $serviceOrder->deposit_amount = $serviceOrder->payment_mode === 'FULL'
-                    ? (float) $serviceOrder->total_amount
-                    : round((float) $serviceOrder->total_amount * (float) config('bookings.deposit_percent', 50) / 100, 2);
-                $serviceOrder->save();
-            }
+            // La seña del trabajo: 10% del total aprobado (ya cobrada por MP).
+            $serviceOrder->deposit_amount = $this->escrow->depositFor($serviceOrder);
+            $serviceOrder->save();
         } catch (Throwable $e) {
             Log::error('Móvil: no se pudo aprobar el estimado de la orden #'.$serviceOrder->id.': '.$e->getMessage());
 

@@ -9,6 +9,7 @@ use App\Models\ServiceOrder;
 use App\Models\ServiceQuote;
 use App\Models\UserNotification;
 use App\Services\PushNotifier;
+use App\Services\ServiceEscrowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,15 @@ use Throwable;
 class ProviderOrdersController extends Controller
 {
     use InteractsWithServiceOrders;
+
+    /**
+     * Servicio de garantia (escrow) de las ordenes: se usa para la compuerta
+     * de la seña.
+     */
+    private function escrow(): ServiceEscrowService
+    {
+        return app(ServiceEscrowService::class);
+    }
 
     /**
      * Pool de mis rubros + mis órdenes asignadas, paginado.
@@ -491,6 +501,18 @@ class ProviderOrdersController extends Controller
                 'success' => false,
                 'message' => 'El trabajo tiene una cotización pendiente de aprobación antes de poder completarlo.',
                 'code' => 'PENDING_QUOTE',
+                'status' => $serviceOrder->status,
+            ], 409);
+        }
+
+        // Compuerta de la seña: sin el pago verificado de la seña el
+        // trabajo no sigue. El profesional espera a que el cliente pague.
+        if ((float) $serviceOrder->additional_cost > 0 && ! $this->escrow()->depositPaid($serviceOrder)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El cliente tiene que pagar la seña antes de que puedas cerrar el trabajo.',
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'deposit_amount' => $this->escrow()->depositFor($serviceOrder),
                 'status' => $serviceOrder->status,
             ], 409);
         }
