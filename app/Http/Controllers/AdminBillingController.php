@@ -139,6 +139,45 @@ class AdminBillingController extends Controller
 
     // ---------- Matriz PideAca ----------
 
+    /**
+     * Configuracion de la sena de servicios (porcentaje que se le cobra al
+     * cliente cuando aprueba el presupuesto de un trabajo).
+     */
+    public function depositSettings()
+    {
+        if ($denied = $this->deny()) {
+            return $denied;
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'percent' => \App\Support\DepositSettings::percent(),
+            ],
+        ]);
+    }
+
+    public function updateDepositSettings(Request $request)
+    {
+        if ($denied = $this->deny()) {
+            return $denied;
+        }
+
+        $data = $request->validate([
+            'percent' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        \App\Support\DepositSettings::savePercent((float) $data['percent']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Porcentaje de seña actualizado.',
+            'data' => [
+                'percent' => \App\Support\DepositSettings::percent(),
+            ],
+        ]);
+    }
+
     public function companyMatrix()
     {
         if ($denied = $this->deny()) {

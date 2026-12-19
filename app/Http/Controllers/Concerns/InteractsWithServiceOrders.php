@@ -596,7 +596,7 @@ trait InteractsWithServiceOrders
             'deposit_amount' => $order->deposit_amount,
             // Porcentaje de la seña que el cliente tiene que pagar por MP
             // antes de que el trabajo continue.
-            'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+            'deposit_percent' => \App\Support\DepositSettings::percent(),
             // La seña queda verificada cuando MP confirms el pago.
             'deposit_paid' => (float) $order->additional_cost > 0
                 ? app(\App\Services\ServiceEscrowService::class)->depositPaid($order)

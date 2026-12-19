@@ -791,7 +791,7 @@ class ServiceOrdersController extends Controller
                     'code' => 'DEPOSIT_PAYMENT_REQUIRED',
                     'deposit_amount' => $deposit,
                     'total_amount' => $total,
-                    'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                    'deposit_percent' => \App\Support\DepositSettings::percent(),
                 ], 409);
             } catch (Throwable $e) {
                 Log::error('Móvil: no se pudo iniciar el cobro de la seña de la orden #'.$serviceOrder->id.': '.$e->getMessage());
@@ -802,7 +802,7 @@ class ServiceOrdersController extends Controller
                     'code' => 'DEPOSIT_PAYMENT_REQUIRED',
                     'deposit_amount' => $deposit,
                     'total_amount' => $total,
-                    'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                    'deposit_percent' => \App\Support\DepositSettings::percent(),
                 ], 409);
             }
 
@@ -810,14 +810,14 @@ class ServiceOrdersController extends Controller
                 'success' => false,
                 'message' => 'Para continuar tenés que pagar la seña del '
                     .number_format($deposit, 2, ',', '.').' ('
-                    .(float) config('bookings.service_deposit_percent', 10).'% de '
+                    .\App\Support\DepositSettings::percent().'% de '
                     .number_format($total, 2, ',', '.').').',
                 'code' => 'DEPOSIT_PAYMENT_REQUIRED',
                 'init_point' => $payment['init_point'],
                 'charge_id' => $payment['charge']->id,
                 'deposit_amount' => $deposit,
                 'total_amount' => $total,
-                'deposit_percent' => (float) config('bookings.service_deposit_percent', 10),
+                'deposit_percent' => \App\Support\DepositSettings::percent(),
             ], 409);
         }
 

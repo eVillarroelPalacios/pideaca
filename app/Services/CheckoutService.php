@@ -237,7 +237,7 @@ class CheckoutService
             return 0.0;
         }
 
-        $percent = (float) config('bookings.service_deposit_percent', 10);
+        $percent = \App\Support\DepositSettings::percent();
 
         return round($total * $percent / 100, 2);
     }

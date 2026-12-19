@@ -17834,12 +17834,40 @@
         dnSwitchTab('comisiones');
         dnLoadRules();
         dnLoadMatrix();
+        dnLoadDepositSettings();
         dnLoadCharges();
         dnMpLoad();
         dnLoadSettlements();
         dnLoadPlans();
         dnLoadInvoices();
         dnLoadSubscriptions();
+    }
+
+    // ---------- Sena de los servicios ----------
+
+    async function dnLoadDepositSettings() {
+        var r = await dnFetch('/admin/billing/deposit-settings');
+        if (!r.ok || !r.data.success) return;
+        var el = document.getElementById('dn-deposit-percent');
+        if (el) el.value = r.data.data && r.data.data.percent != null ? r.data.data.percent : '';
+    }
+
+    async function dnSaveDepositSettings() {
+        var el = document.getElementById('dn-deposit-percent');
+        var percent = el ? parseFloat(el.value) : NaN;
+
+        if (isNaN(percent) || percent < 0 || percent > 100) {
+            dnMsg('Ingresá un porcentaje entre 0 y 100.', false);
+            return;
+        }
+
+        var r = await dnFetch('/admin/billing/deposit-settings', {
+            method: 'PUT',
+            headers: dnCsrf(),
+            body: JSON.stringify({ percent: percent }),
+        });
+        dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Guardado.' : 'Error.'), !!(r.ok && r.data && r.data.success));
+        if (r.ok && r.data && r.data.success) dnLoadDepositSettings();
     }
 
     document.addEventListener('click', function (event) {

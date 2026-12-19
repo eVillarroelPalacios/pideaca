@@ -69,6 +69,18 @@
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;"><button type="button" id="dn-rule-cancel-btn" onclick="dnCancelEdit()" style="display:none;background:#fff;color:#374151;border:1px solid #d1d5db;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Cancelar</button><button type="button" id="dn-rule-save-btn" onclick="dnSaveRule()" class="dn-btn-full" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar regla</button></div>
         <p style="font-size:11.5px;color:#64748b;">Cambiar el % rige para cobros futuros. Lo ya cobrado conserva su foto.</p>
+
+        <div style="margin-top:20px;padding-top:16px;border-top:1px dashed #e2e8f0;">
+            <h4 style="font-size:14px;color:#0f172a;margin:0 0 4px;">Seña de los servicios</h4>
+            <p style="font-size:11.5px;color:#64748b;margin:0 0 10px;">Se cobra cuando el cliente aprueba el presupuesto del trabajo y queda retenida en garantia hasta que el trabajo se finalize. La comision de Mercado Pago la absorbe el prestador al cobrar.</p>
+            <div class="profile-field-grid">
+                <div>
+                    <label class="field-label">% de seña sobre el total aprobado</label>
+                    <input type="number" id="dn-deposit-percent" class="field-input" min="0" max="100" step="0.01" placeholder="10" />
+                </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;"><button type="button" onclick="dnSaveDepositSettings()" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Guardar seña</button></div>
+        </div>
     </div>
 
     <div class="dn-panel" data-dnpanel="matriz" style="display:none;">

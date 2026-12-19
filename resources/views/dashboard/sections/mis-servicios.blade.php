@@ -194,15 +194,16 @@
             list.push({ act: 'reject-quote', label: 'Rechazar propuesta', title: 'Rechazar propuesta', bg: '#fff', fg: '#b91c1c', border: '1px solid #fca5a5' });
         }
         if (estimadoPendiente) {
-            // Al aprobar se cobra la seña (10%) por Mercado Pago: el boton
-            // muestra el monto para que el cliente sepa lo que va a pagar.
+            // Al aprobar se cobra la seña por Mercado Pago: el boton muestra
+            // el monto para que el cliente sepa lo que va a pagar.
             var totalCotizado = (parseFloat(o.visit_fee || 0) + parseFloat(o.additional_cost || 0));
-            var senia = Math.round(totalCotizado * (parseFloat(o.deposit_percent || 10)) / 100 * 100) / 100;
+            var pctSenia = parseFloat(o.deposit_percent || 10);
+            var senia = Math.round(totalCotizado * pctSenia / 100 * 100) / 100;
             list.push({
                 act: 'approve-estimate',
                 label: senia > 0 ? 'Aprobar y pagar seña ' + money(senia) : 'Aprobar costo adicional',
                 title: senia > 0
-                    ? 'Aprobar el costo y pagar la seña de ' + money(senia) + ' (10%) por Mercado Pago'
+                    ? 'Aprobar el costo y pagar la seña de ' + money(senia) + ' (' + pctSenia + '%) por Mercado Pago'
                     : 'Aprobar costo adicional',
                 bg: '#047857',
                 fg: '#fff',
