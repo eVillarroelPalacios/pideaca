@@ -62,7 +62,7 @@ function diagnosticoPrestador(string $email): void
     foreach ($user->pages()->orderBy('url')->get() as $p) {
         echo '  - ' . $p->url . "\n";
     }
-    echo "  tiene 'ordenes-servicio': " . ($user->hasPageUrl('ordenes-servicio') ? 'SI' : 'NO (hay que asignarsela)') . "\n";
+    echo "  tiene 'ordenes-servicio' u 'ordenes-gestion': " . ($user->hasPageUrl('ordenes-servicio', 'ordenes-gestion') ? 'SI' : 'NO (hay que asignarsela)') . "\n";
 
     echo "-- tipos de servicio del sistema --\n";
     $todos = ServiceType::orderBy('sort_order')->get();
