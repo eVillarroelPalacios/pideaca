@@ -596,11 +596,13 @@
                                             <div><label class="field-label">Vigente desde</label><input type="date" id="promo-desde" class="field-input" /></div>
                                             <div><label class="field-label">Vigente hasta</label><input type="date" id="promo-hasta" class="field-input" /></div>
                                         </div>
-                                        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:#374151;">
+                                        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:13px;color:#374151;">
+                                            <span style="font-size:11px;color:#64748b;">Esta promoción aplica a:</span>
                                             <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="EMERGENCY" checked /> Urgencia</label>
                                             <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="SCHEDULED" checked /> Cita</label>
                                             <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="fd-promo-st" value="QUOTE" checked /> Presupuesto</label>
                                         </div>
+                                        <p style="font-size:11px;color:#94a3b8;margin:6px 0 0;">Esto no habilita servicios: para atender urgencias, citas o presupuestos activalos en &quot;Mis Servicios&quot;.</p>
                                         <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;">
                                             <span class="save-msg" id="promos-msg"></span>
                                             <button type="button" onclick="fdPromoSave('promos-msg')" title="Guardar promoción" aria-label="Guardar promoción" style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;">

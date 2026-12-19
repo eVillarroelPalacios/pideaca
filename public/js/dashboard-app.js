@@ -15992,13 +15992,30 @@
     var fdServiceTypesLoaded = false;
 
     // La seccion "Tipos de servicio" solo se muestra si el prestador tiene
-    // marcado al menos un subgrupo del grupo de Hogar & Bienestar.
+    // El grupo pertenece al sector Hogar: se toma el modulo (Hogar) o, si no
+    // tiene modulo, el nombre del grupo ("Hogar" / "Servicios del Hogar...").
+    // Sin esto los prestadores de Hogar nunca ven "Tipos de servicio".
     function isHogarGroup(group) {
-        return String((group && group.description) || '')
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .trim()
-            .toLowerCase() === 'servicios del hogar & bienestar';
+        if (!group) {
+            return false;
+        }
+
+        var normalize = function (text) {
+            return String(text || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .trim()
+                .toLowerCase();
+        };
+
+        var moduleName = normalize(group.module && group.module.description);
+        if (moduleName.indexOf('hogar') >= 0) {
+            return true;
+        }
+
+        var desc = normalize(group.description);
+
+        return desc === 'hogar' || desc === 'servicios del hogar & bienestar';
     }
 
     function collectHogarSubgroupIds(groups) {

@@ -998,7 +998,8 @@
         // de su horario de atencion). Fuera de horario el boton 🚨 queda
         // apagado; programada y presupuesto siguen disponibles.
         var availState = fdSolicAvailability(p);
-        (p.service_types || []).forEach(function (t) {
+        var serviceTypes = p.service_types || [];
+        serviceTypes.forEach(function (t) {
             var isEmergency = (t.code === 'EMERGENCY');
             var closed = isEmergency && !availState.open;
             var btnTitle = closed ? (t.name + ' — fuera de horario') : t.name;
@@ -1008,6 +1009,11 @@
             var btnAction = closed ? 'disabled' : 'onclick="fdSolicPick(' + p.id + ',\'' + esc(t.code) + '\')"';
             html += '<button type="button" ' + btnAction + ' title="' + esc(btnTitle) + '" aria-label="' + esc(btnTitle) + '" style="' + btnStyle + '">' + serviceIcon(t.code) + '</button>';
         });
+        // Sin tipos de servicio activados el prestador no puede recibir
+        // solicitudes: se avisa en la tarjeta en vez de dejarla vacia.
+        if (!serviceTypes.length) {
+            html += '<span style="font-size:11px;color:#94a3b8;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9999px;padding:3px 9px;">Sin servicios configurados</span>';
+        }
         html += '</div>';
 
         var favColor = p.is_favorite ? '#D24C19' : '#94a3b8';
