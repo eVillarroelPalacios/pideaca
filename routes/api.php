@@ -203,6 +203,9 @@ Route::prefix('mobile/v1')->group(function () {
             Route::get('/company', [AdminBillingController::class, 'companyMatrix'])
                 ->middleware('throttle:30,1');
             Route::put('/company', [AdminBillingController::class, 'updateCompanyMatrix']);
+            Route::get('/deposit-settings', [AdminBillingController::class, 'depositSettings'])
+                ->middleware('throttle:30,1');
+            Route::put('/deposit-settings', [AdminBillingController::class, 'updateDepositSettings']);
             Route::get('/settlements', [AdminBillingController::class, 'settlements'])
                 ->middleware('throttle:30,1');
             Route::post('/settlements', [AdminBillingController::class, 'createSettlement']);
