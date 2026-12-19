@@ -575,7 +575,7 @@
                                             <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;">
                                                 <div style="min-width:0;flex:1 1 260px;">
                                                     <p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0;">¿A qué clientes podés atender?</p>
-                                                    <p style="font-size:12px;color:#7c2d12;margin:4px 0 0;line-height:1.5;">Urgencia, Cita y Presupuesto se activan aparte, en Categorias. Sin eso tu tarjeta no muestra botones y no te llegan solicitudes.</p>
+                                                    <p data-hint-text style="font-size:12px;color:#7c2d12;margin:4px 0 0;line-height:1.5;">Urgencia, Cita y Presupuesto se activan aparte, en Categorias. Sin eso tu tarjeta no muestra botones y no te llegan solicitudes.</p>
                                                 </div>
                                                 <button type="button" onclick="fdIrATiposDeServicio()" style="background:#D24C19;color:#fff;border:none;border-radius:4px;cursor:pointer;padding:8px 14px;font-size:12px;font-weight:700;white-space:nowrap;">Configurar tipos de servicio</button>
                                             </div>

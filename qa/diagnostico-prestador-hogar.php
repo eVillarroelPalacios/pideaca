@@ -4,12 +4,14 @@
  *
  * Revisa el estado de un prestador de Hogar sin modificar nada:
  *  - subgrupos y sus grupos/modulos
- *  - permiso de pagina 'ordenes-servicio'
- *  - tipos de servicio activados (provider_service_types)
- *  - billetera + Mercado Pago
+ *  - paginas asignadas (permisos) y si tiene 'ordenes-servicio'
+ *  - tipos de servicio disponibles en el sistema y los activados por el prestador
+ *  - billetera + Mercado Pago (puede recibir solicitudes?)
  *
- * Uso: php artisan tinker --execute="require '/home/.../diagnostico-hogar.php';"
- * (o pegar el cuerpo dentro de tinker)
+ * Uso en produccion (Plesk -> tarea "Ejecutar un script PHP" con artisan):
+ *   php artisan tinker --execute="require '/ruta/al/proyecto/qa/diagnostico-prestador-hogar.php';"
+ *
+ * Para revisar otro prestador: cambiar el email al final del archivo.
  */
 
 use App\Models\Provider;
@@ -28,17 +30,19 @@ function diagnosticoPrestador(string $email): void
 {
     $user = User::where('email', $email)->first();
 
+    echo "=== {$email} ===\n";
+
     if (! $user) {
-        echo "NO EXISTE el usuario {$email}\n";
+        echo "NO EXISTE el usuario\n\n";
         return;
     }
 
+    echo "user_id={$user->id} rol=" . ($user->typeUser?->description ?? '?') . "\n";
+
     $provider = $user->provider;
 
-    echo "=== {$email} (user_id={$user->id}) ===\n";
-
     if (! $provider) {
-        echo "SIN PROVEEDOR\n";
+        echo "SIN PROVEEDOR\n\n";
         return;
     }
 
@@ -54,11 +58,22 @@ function diagnosticoPrestador(string $email): void
         echo "  subgrupo {$s->id} '{$s->description}' | grupo '{$s->group?->description}' | modulo '{$modulo}'\n";
     }
 
-    echo "-- permiso de pagina --\n";
-    $tiene = $user->hasPageUrl('ordenes-servicio');
-    echo "  ordenes-servicio: " . ($tiene ? 'SI' : 'NO (hace falta asignarlo)') . "\n";
+    echo "-- paginas asignadas --\n";
+    foreach ($user->pages()->orderBy('url')->get() as $p) {
+        echo '  - ' . $p->url . "\n";
+    }
+    echo "  tiene 'ordenes-servicio': " . ($user->hasPageUrl('ordenes-servicio') ? 'SI' : 'NO (hay que asignarsela)') . "\n";
 
-    echo "-- tipos de servicio activados --\n";
+    echo "-- tipos de servicio del sistema --\n";
+    $todos = ServiceType::orderBy('sort_order')->get();
+    if ($todos->isEmpty()) {
+        echo "  (la tabla service_types esta VACIA: no hay tipos para activar)\n";
+    }
+    foreach ($todos as $t) {
+        echo "  id={$t->id} {$t->code} '{$t->name}' activo=" . ($t->is_active ? 'si' : 'no') . "\n";
+    }
+
+    echo "-- tipos activados por el prestador --\n";
     $tipos = $provider->serviceTypes()->get();
     if ($tipos->isEmpty()) {
         echo "  (ninguno) -> la tarjeta del cliente sale SIN botones\n";
@@ -66,7 +81,6 @@ function diagnosticoPrestador(string $email): void
     foreach ($tipos as $t) {
         echo "  {$t->code} ({$t->name})\n";
     }
-    echo "  todos los tipos posibles: " . ServiceType::pluck('code')->implode(', ') . "\n";
 
     echo "-- cobros --\n";
     echo "  billetera activa: " . (\App\Services\PayoutAccountService::canOperate($user) ? 'si' : 'NO') . "\n";

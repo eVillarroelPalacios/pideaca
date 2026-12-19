@@ -14408,6 +14408,8 @@
         if (key === 'imagenes' && typeof loadProviderImages === 'function') loadProviderImages();
         if (key === 'promociones') fdPromosLoad();
         if (key === 'pagos') fdPaymentsLoad();
+        // El aviso de "Tipos de servicio" se refresca al abrir Mis Servicios.
+        if (key === 'servicios') fdUpdateServiceTypesHint();
         setProfileSidebarActive(key);
         document.querySelectorAll('.profile-panel').forEach(function(p) {
             p.classList.toggle('active', p.dataset.panel === key);
@@ -16055,6 +16057,10 @@
         .then(function (r) {
             if (r.status === 403) {
                 // Sin permiso de pagina: no puede activarlos por si mismo.
+                var p = hint.querySelector('[data-hint-text]');
+                if (p) {
+                    p.textContent = 'Urgencia, Cita y Presupuesto se activan aparte, en Categorias. Necesitas que el administrador te habilite la sección Órdenes de servicio.';
+                }
                 hint.style.display = '';
                 return null;
             }
@@ -16089,8 +16095,23 @@
         fetch(umManagedId() ? umAdminUserUrl('/service-types') : window.APP_BASE+"/profile/service-types", {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
         })
-        .then(function(r) { return r.json(); })
+        .then(function(r) {
+            if (r.status === 403) {
+                // Sin permiso de pagina: no puede activar los tipos de servicio.
+                loading.style.display = 'none';
+                list.style.display = 'block';
+                list.innerHTML = '<p style="text-align:center;color:#9a3412;font-size:12px;padding:20px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;">'
+                    + 'No tenés habilitada esta sección. Pedile al administrador el permiso de <strong>Órdenes de servicio</strong> para poder activar los tipos de servicio.'
+                    + '</p>';
+                return null;
+            }
+            if (!r.ok) {
+                throw new Error('HTTP ' + r.status);
+            }
+            return r.json();
+        })
         .then(function(data) {
+            if (!data) return;
             loading.style.display = 'none';
             list.style.display = 'grid';
             renderServiceTypes(list, data);
