@@ -14513,6 +14513,7 @@
                 loadProviderSubgroups();
                 setupImageDropzones();
                 loadAddress();
+                fdUpdateServiceTypesHint();
             } else {
                 showProfilePanel(targetPanel);
             }
@@ -16038,6 +16039,47 @@
             loadServiceTypes();
         }
     }
+
+    // Aviso en "Mis Servicios": los tipos de servicio (Urgencia/Cita/
+    // Presupuesto) se activan en Categorias. Sin ellos el prestador no
+    // recibe solicitudes, asi que se recuerda donde estan.
+    function fdUpdateServiceTypesHint() {
+        var hint = document.getElementById('service-types-hint');
+        if (!hint) return;
+
+        var url = umManagedId() ? umAdminUserUrl('/service-types') : window.APP_BASE + '/profile/service-types';
+
+        fetch(url, {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+        })
+        .then(function (r) {
+            if (r.status === 403) {
+                // Sin permiso de pagina: no puede activarlos por si mismo.
+                hint.style.display = '';
+                return null;
+            }
+            if (!r.ok) return null;
+            return r.json();
+        })
+        .then(function (data) {
+            if (!data) return;
+            var selected = data.selected || [];
+            hint.style.display = selected.length > 0 ? 'none' : '';
+        })
+        .catch(function () {
+            // Sin red: no se molesta con el aviso.
+        });
+    }
+
+    // Lleva al prestador directo a la tarjeta "Tipos de servicio" (Categorias).
+    window.fdIrATiposDeServicio = function () {
+        if (typeof showProfilePanel === 'function') showProfilePanel('categorias');
+        setTimeout(function () {
+            var card = document.getElementById('service-types-card');
+            if (!card) return;
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 600);
+    };
 
     function loadServiceTypes() {
         var list = document.getElementById('service-types-list');
