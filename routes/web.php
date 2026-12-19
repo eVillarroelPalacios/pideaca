@@ -336,8 +336,8 @@ Route::post('/profile/images', [ProfileController::class, 'storeImage'])->name('
 Route::delete('/profile/images/{image}', [ProfileController::class, 'destroyImage'])->name('profile.images.destroy');
 Route::get('/profile/subgroups', [ProfileController::class, 'getProviderSubgroups'])->name('profile.subgroups.index');
 Route::post('/profile/subgroups/toggle', [ProfileController::class, 'toggleProviderSubgroup'])->name('profile.subgroups.toggle');
-Route::get('/profile/service-types', [ProfileController::class, 'getServiceTypes'])->middleware('page:ordenes-servicio')->name('profile.service-types.index');
-Route::post('/profile/service-types/toggle', [ProfileController::class, 'toggleServiceType'])->middleware('page:ordenes-servicio')->name('profile.service-types.toggle');
+Route::get('/profile/service-types', [ProfileController::class, 'getServiceTypes'])->middleware('page:ordenes-servicio,ordenes-gestion')->name('profile.service-types.index');
+Route::post('/profile/service-types/toggle', [ProfileController::class, 'toggleServiceType'])->middleware('page:ordenes-servicio,ordenes-gestion')->name('profile.service-types.toggle');
 Route::get('/profile/address', [ProfileController::class, 'getAddress'])->name('profile.address.index');
 Route::put('/profile/address', [ProfileController::class, 'saveAddress'])->name('profile.address.update');
 // Billeteras de cobro (Fase 1): CRUD propio + default + activar/desactivar.
