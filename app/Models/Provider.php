@@ -106,9 +106,19 @@ class Provider extends Model
         return $this->belongsToMany(SubGroup::class, 'provider_subgroups', 'provider_id', 'subgroup_id');
     }
 
+    /**
+     * Tipos de servicio que ofrece el prestador.
+     *
+     * Siempre en el orden canonico (Urgencias 24/7, Cita programada,
+     * Presupuesto): asi los botones de la tarjeta del cliente se ven
+     * iguales en todos los prestadores, sin importar en que orden los
+     * haya activado.
+     */
     public function serviceTypes(): BelongsToMany
     {
-        return $this->belongsToMany(ServiceType::class, 'provider_service_types', 'provider_id', 'service_type_id');
+        return $this->belongsToMany(ServiceType::class, 'provider_service_types', 'provider_id', 'service_type_id')
+            ->orderBy('service_types.sort_order')
+            ->orderBy('service_types.id');
     }
 
     public function categories(): HasMany
