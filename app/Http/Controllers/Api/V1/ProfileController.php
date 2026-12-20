@@ -841,6 +841,7 @@ class ProfileController extends Controller
             'hours' => $provider->hours ?: (object) [],
             'is_active' => (bool) $provider->is_active,
             'is_comercio' => ProviderCommerce::isComercio($provider),
+            'is_hogar' => ProviderCommerce::isHogar($provider),
             'delivery_fee_mode' => $provider->delivery_fee_mode ?? 'global',
             'delivery_fee_flat' => (float) ($provider->delivery_fee_flat ?? 0),
             'delivery_fee_base' => (float) ($provider->delivery_fee_base ?? 0),
