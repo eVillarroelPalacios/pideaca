@@ -30,6 +30,17 @@ class ProviderOrdersController extends Controller
     use InteractsWithServiceOrders;
 
     /**
+     * Estados que entran en cada grupo (mismo criterio que el panel web
+     * "Órdenes y Gestión").
+     */
+    private const GROUP_STATUSES = [
+        'pending' => ['REQUESTED', 'QUOTED'],
+        'confirmed' => ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'],
+        'completed' => ['COMPLETED'],
+        'cancelled' => ['CANCELLED'],
+    ];
+
+    /**
      * Servicio de garantia (escrow) de las ordenes: se usa para la compuerta
      * de la seña.
      */
@@ -40,6 +51,10 @@ class ProviderOrdersController extends Controller
 
     /**
      * Pool de mis rubros + mis órdenes asignadas, paginado.
+     *
+     * Acepta el filtro por 'group' (mismos grupos que el panel web
+     * "Órdenes y Gestión") y devuelve los contadores de cada grupo para que
+     * la app muestre los estados con su total, igual que la web.
      */
     public function index(Request $request)
     {
@@ -51,17 +66,33 @@ class ProviderOrdersController extends Controller
 
         $data = $request->validate([
             'status' => ['nullable', 'string', 'in:'.implode(',', array_merge(ServiceOrder::STATUSES, ServiceOrder::DISPLAY_STATUSES))],
+            'group' => ['nullable', 'string', 'in:all,pending,confirmed,completed,cancelled'],
             'order_type' => ['nullable', 'string', 'in:'.implode(',', ServiceOrder::ORDER_TYPES)],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'mine' => ['sometimes', 'boolean'],
         ]);
 
-        $orders = ServiceOrder::query()
+        $group = $data['group'] ?? 'all';
+        $mine = $request->boolean('mine');
+
+        // Estados de cada grupo (mismo criterio que el panel web).
+        $groupStatuses = self::GROUP_STATUSES;
+
+        $base = ServiceOrder::query()
             ->forProvider($provider)
-            ->with(['subGroup', 'customer', 'quotes.provider', 'ratings'])
-            ->when($request->boolean('mine'), fn ($query) => $query->where('merchant_id', $provider->id))
+            ->when($mine, fn ($query) => $query->where('merchant_id', $provider->id))
             ->when($data['status'] ?? null, fn ($query, $status) => $query->whereIn('status', ServiceOrder::legacyStatusesFor($status)))
-            ->when($data['order_type'] ?? null, fn ($query, $type) => $query->ofType($type))
+            ->when($data['order_type'] ?? null, fn ($query, $type) => $query->ofType($type));
+
+        // Contadores por grupo (sin el filtro de grupo: cada estado muestra su total).
+        $counts = ['all' => (clone $base)->count()];
+        foreach ($groupStatuses as $key => $statuses) {
+            $counts[$key] = (clone $base)->whereIn('status', $statuses)->count();
+        }
+
+        $orders = (clone $base)
+            ->when($group !== 'all', fn ($query) => $query->whereIn('status', $groupStatuses[$group] ?? []))
+            ->with(['subGroup', 'customer', 'quotes.provider', 'ratings'])
             ->latest()
             ->paginate((int) ($data['per_page'] ?? 15));
 
@@ -77,6 +108,7 @@ class ProviderOrdersController extends Controller
                     ->map(fn (ServiceOrder $order) => $this->orderPayload($order))
                     ->values()
                     ->all(),
+                'counts' => $counts,
             ],
             'meta' => [
                 'current_page' => $orders->currentPage(),
