@@ -89,6 +89,10 @@
         if (usb) usb.classList.remove('open');
         var uov = document.getElementById('user-sidebar-overlay');
         if (uov) uov.style.display = 'none';
+        var osb = document.getElementById('og-sidebar');
+        if (osb) osb.classList.remove('open');
+        var oov = document.getElementById('og-sidebar-overlay');
+        if (oov) oov.style.display = 'none';
         // Entrada directa a Gestión de Usuarios (nav superior u otros accesos):
         // marcar 'Usuarios' aunque no se pase por showProfilePanel.
         if (key === 'usuarios' && typeof setProfileSidebarActive === 'function') setProfileSidebarActive('usuarios');

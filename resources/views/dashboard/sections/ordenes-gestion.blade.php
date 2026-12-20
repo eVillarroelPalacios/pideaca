@@ -1,34 +1,51 @@
-<section id="dash-ordenes-gestion" class="dash-section" data-provider-id="{{ $user->provider?->id ?? '' }}" style="display:none;max-width:1550px;margin:10px auto;padding:0 10px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-        <div>
-            <h2 style="font-size:18px;font-weight:700;color:#0c2a4d;margin:0;">{{ $page->description }}</h2>
-            <p style="font-size:13px;color:#6b7280;margin:4px 0 0;">Gestiona y consulta el historial de tus servicios en un solo lugar.</p>
-        </div>        
-    </div>
-
+<section id="dash-ordenes-gestion" class="dash-section" data-provider-id="{{ $user->provider?->id ?? '' }}" style="display:none;">
     <style>
-        #fd-og-tabs .fd-og-tab {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 8px 16px;
-            font-size: 13px;
-            font-weight: 600;
-            color: #4b5563;
-            background: transparent;
-            border: none;
-            border-radius: 9999px;
-            cursor: pointer;
-            white-space: nowrap;
-            transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+        /* Contenedor con sidebar fija (igual que el panel de perfil). */
+        #og-content { margin-left: 250px; }
+        #og-sidebar {
+            width: 250px;
+            min-width: 250px;
+            background: #ffffff;
+            color: #1e293b;
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 70px;
+            left: 0;
+            bottom: 0;
+            z-index: 260;
+            overflow-y: auto;
         }
-        #fd-og-tabs .fd-og-tab svg { flex-shrink: 0; }
-        #fd-og-tabs .fd-og-tab:hover { background: #e5e7eb; }
-        #fd-og-tabs .fd-og-tab.is-active { background: #D24C19; color: #fff; box-shadow: 0 2px 8px rgba(210,76,25,.28); }
-        #fd-og-tabs .fd-og-tab.is-active:hover { background: #b8410f; }
-        #fd-og-tabs .fd-og-count {
-            width: 20px;
+        /* Items de navegacion: mismo estilo que la sidebar de perfil. */
+        #og-sidebar .fd-og-nav {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            color: #64748b;
+            font-size: 13px;
+            font-weight: 500;
+            background: none;
+            border: none;
+            border-left: 3px solid transparent;
+            width: 100%;
+            text-align: left;
+            cursor: pointer;
+            transition: all .15s;
+        }
+        #og-sidebar .fd-og-nav:hover { background: #f1f5f9; color: #0f172a; }
+        #og-sidebar .fd-og-nav.active {
+            background: #fff7ed;
+            color: #D24C19;
+            border-left-color: #D24C19;
+            font-weight: 600;
+        }
+        #og-sidebar .fd-og-nav svg { flex-shrink: 0; }
+        #og-sidebar .fd-og-nav-label { flex: 1; min-width: 0; }
+        #og-sidebar .fd-og-count {
+            min-width: 20px;
             height: 20px;
+            padding: 0 6px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -36,14 +53,13 @@
             font-size: 11px;
             font-weight: 700;
             line-height: 1;
-            padding: 0;
         }
-        #fd-og-tabs .fd-og-count[data-group="all"] { background: #ffe4d6; color: #b23a0f; }
-        #fd-og-tabs .fd-og-count[data-group="pending"] { background: #fef3c7; color: #b45309; }
-        #fd-og-tabs .fd-og-count[data-group="confirmed"] { background: #dcfce7; color: #047857; }
-        #fd-og-tabs .fd-og-count[data-group="completed"] { background: #d1fae5; color: #047857; }
-        #fd-og-tabs .fd-og-count[data-group="cancelled"] { background: #fee2e2; color: #b91c1c; }
-        #fd-og-tabs .fd-og-tab.is-active .fd-og-count { background: #fff; color: #D24C19; }
+        #og-sidebar .fd-og-count[data-group="all"] { background: #ffe4d6; color: #b23a0f; }
+        #og-sidebar .fd-og-count[data-group="pending"] { background: #fef3c7; color: #b45309; }
+        #og-sidebar .fd-og-count[data-group="confirmed"] { background: #dcfce7; color: #047857; }
+        #og-sidebar .fd-og-count[data-group="completed"] { background: #d1fae5; color: #047857; }
+        #og-sidebar .fd-og-count[data-group="cancelled"] { background: #fee2e2; color: #b91c1c; }
+        #og-sidebar .fd-og-nav.active .fd-og-count { background: #D24C19; color: #fff; }
         #fd-og-client-menu { left: auto; right: 0; width: 260px; }
         /* Ocultar botones de contacto en el modal de detalle */
         .fd-modal a[href^="tel:"],
@@ -58,88 +74,123 @@
         #fd-so-modal #fd-so-modal-actions button[onclick*="FdServicioUI.close"] {
             display: none !important;
         }
-        @media (max-width: 768px) {
-            #fd-og-tabs .fd-og-tab-label { display: none !important; }
-            #fd-og-tabs .fd-og-tab { padding: 6px 10px; gap: 4px; justify-content: center; }
-            #fd-og-client-menu { left: 0; right: auto; min-width: 240px; width: 100%; max-width: 90vw; }
+        @media (max-width: 900px) {
+            #og-content { margin-left: 0 !important; }
+            #og-sidebar {
+                transform: translateX(-100%);
+                transition: transform .25s ease;
+            }
+            #og-sidebar.open { transform: translateX(0); }
+            #og-sidebar-toggle { display: inline-flex !important; }
         }
     </style>
 
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-        <div id="fd-og-tabs" role="tablist" style="display:inline-flex;align-items:center;gap:4px;background:#f3f4f6;padding:4px;border-radius:9999px;flex-wrap:wrap;">
-            <button type="button" data-group="all" onclick="window.fdOgTab('all')" class="fd-og-tab is-active" aria-selected="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></svg>
-                <span class="fd-og-tab-label">Todas las órdenes</span>
+    <div id="og-sidebar-overlay" onclick="window.fdOgToggleSidebar()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:240;"></div>
+
+    <aside id="og-sidebar">
+        @include('dashboard.partials.sidebar-cabecera')
+
+        <nav style="flex:1;padding:12px 0;">
+            <button type="button" data-group="all" onclick="window.fdOgTab('all')" class="fd-og-nav active" aria-selected="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></svg>
+                <span class="fd-og-nav-label">Todas las órdenes</span>
                 <span id="fd-og-count-all" data-group="all" class="fd-og-count" style="display:none;">0</span>
             </button>
-            <button type="button" data-group="pending" onclick="window.fdOgTab('pending')" class="fd-og-tab" aria-selected="false">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                <span class="fd-og-tab-label">Pendientes</span>
+            <button type="button" data-group="pending" onclick="window.fdOgTab('pending')" class="fd-og-nav" aria-selected="false">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span class="fd-og-nav-label">Pendientes</span>
                 <span id="fd-og-count-pending" data-group="pending" class="fd-og-count" style="display:none;">0</span>
             </button>
-            <button type="button" data-group="confirmed" onclick="window.fdOgTab('confirmed')" class="fd-og-tab" aria-selected="false">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
-                <span class="fd-og-tab-label">Confirmados</span>
+            <button type="button" data-group="confirmed" onclick="window.fdOgTab('confirmed')" class="fd-og-nav" aria-selected="false">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+                <span class="fd-og-nav-label">Confirmados</span>
                 <span id="fd-og-count-confirmed" data-group="confirmed" class="fd-og-count" style="display:none;">0</span>
             </button>
-            <button type="button" data-group="completed" onclick="window.fdOgTab('completed')" class="fd-og-tab" aria-selected="false">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m21 8-9-5-9 5v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
-                <span class="fd-og-tab-label">Completados</span>
+            <button type="button" data-group="completed" onclick="window.fdOgTab('completed')" class="fd-og-nav" aria-selected="false">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 8-9-5-9 5v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
+                <span class="fd-og-nav-label">Completados</span>
                 <span id="fd-og-count-completed" data-group="completed" class="fd-og-count" style="display:none;">0</span>
             </button>
-            <button type="button" data-group="cancelled" onclick="window.fdOgTab('cancelled')" class="fd-og-tab" aria-selected="false">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>
-                <span class="fd-og-tab-label">Cancelados</span>
+            <button type="button" data-group="cancelled" onclick="window.fdOgTab('cancelled')" class="fd-og-nav" aria-selected="false">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>
+                <span class="fd-og-nav-label">Cancelados</span>
                 <span id="fd-og-count-cancelled" data-group="cancelled" class="fd-og-count" style="display:none;">0</span>
             </button>
+        </nav>
+    </aside>
+
+    <div id="og-content" style="min-height:calc(100vh - 70px);">
+        <div style="height:44px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;padding:0 20px;gap:8px;position:sticky;top:70px;z-index:40;">
+            <button onclick="window.fdOgToggleSidebar()" id="og-sidebar-toggle" style="display:none;background:none;border:none;cursor:pointer;padding:4px;color:#0f172a;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"/></svg>
+            </button>
+            <a href="{{ url('/') }}" style="font-size:12px;color:#64748b;text-decoration:none;" title="Ir al inicio del panel">Mi Panel</a>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
+            <span style="font-size:12px;color:#0f172a;font-weight:600;">Órdenes y Gestión</span>
+            <div style="flex:1;"></div>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:12px;color:#0f172a;font-weight:600;">{{ $user->name }}</span>
+                <div style="width:28px;height:28px;border-radius:50%;background:#D24C19;color:white;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">{{ strtoupper(substr($user->name, 0, 1)) }}</div>
+            </div>
         </div>
 
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:relative;">
-            <div id="fd-og-client-wrap" style="position:relative;">
-                <button type="button" id="fd-og-client-btn" onclick="window.fdOgClientToggle()" aria-haspopup="listbox" style="padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;color:#374151;cursor:pointer;display:inline-flex;align-items:center;justify-content:space-between;gap:6px;min-width:220px;">
-                    <span id="fd-og-client-label" style="display:inline-flex;align-items:center;gap:6px;min-width:0;"><span style="color:#6b7280;">Buscar o elegir cliente...</span></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div id="fd-og-client-menu" style="display:none;position:absolute;top:calc(100% + 6px);background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 8px 24px rgba(15,23,42,.12);z-index:30;padding:6px;">
-                    <div style="padding:4px 4px 6px;">
-                        <input type="search" id="fd-og-client-filter" oninput="window.fdOgClientFilterInput()" placeholder="Escribir nombre del cliente..." autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;outline:none;background:#fff;" />
+        <div style="padding:24px;background:#f1f5f9;">
+            <div style="max-width:1400px;margin:0 auto;">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                <div>
+                    <h2 style="font-size:18px;font-weight:700;color:#0c2a4d;margin:0;">{{ $page->description }}</h2>
+                    <p style="font-size:13px;color:#6b7280;margin:4px 0 0;">Gestiona y consulta el historial de tus servicios en un solo lugar.</p>
+                </div>
+
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:relative;">
+                    <div id="fd-og-client-wrap" style="position:relative;">
+                        <button type="button" id="fd-og-client-btn" onclick="window.fdOgClientToggle()" aria-haspopup="listbox" style="padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;color:#374151;cursor:pointer;display:inline-flex;align-items:center;justify-content:space-between;gap:6px;min-width:220px;">
+                            <span id="fd-og-client-label" style="display:inline-flex;align-items:center;gap:6px;min-width:0;"><span style="color:#6b7280;">Buscar o elegir cliente...</span></span>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div id="fd-og-client-menu" style="display:none;position:absolute;top:calc(100% + 6px);background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 8px 24px rgba(15,23,42,.12);z-index:30;padding:6px;">
+                            <div style="padding:4px 4px 6px;">
+                                <input type="search" id="fd-og-client-filter" oninput="window.fdOgClientFilterInput()" placeholder="Escribir nombre del cliente..." autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;outline:none;background:#fff;" />
+                            </div>
+                            <div id="fd-og-client-list" style="max-height:240px;overflow-y:auto;"></div>
+                        </div>
                     </div>
-                    <div id="fd-og-client-list" style="max-height:240px;overflow-y:auto;"></div>
+                    <div id="fd-og-quick-wrap" style="position:relative;">
+                        <button type="button" onclick="window.fdOgQuickToggle()" id="fd-og-quick-btn" style="padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;color:#374151;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                            Filtros rápidos
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div id="fd-og-quick-menu" style="display:none;position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 8px 24px rgba(15,23,42,.12);z-index:30;min-width:180px;padding:6px;">
+                            <button type="button" data-quick="all" onclick="window.fdOgQuick('all')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Todo</button>
+                            <button type="button" data-quick="today" onclick="window.fdOgQuick('today')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Hoy</button>
+                            <button type="button" data-quick="week" onclick="window.fdOgQuick('week')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Últimos 7 días</button>
+                            <button type="button" data-quick="month" onclick="window.fdOgQuick('month')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Últimos 30 días</button>
+                            <div style="height:1px;background:#e5e7eb;margin:4px 6px;"></div>
+                            <button type="button" data-quick="emergency" onclick="window.fdOgQuick('emergency')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Emergencias</button>
+                            <button type="button" data-quick="quote" onclick="window.fdOgQuick('quote')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Presupuestos</button>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <div id="fd-og-quick-wrap" style="position:relative;">
-                <button type="button" onclick="window.fdOgQuickToggle()" id="fd-og-quick-btn" style="padding:8px 12px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;color:#374151;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                    Filtros rápidos
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div id="fd-og-quick-menu" style="display:none;position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid #e5e7eb;border-radius:6px;box-shadow:0 8px 24px rgba(15,23,42,.12);z-index:30;min-width:180px;padding:6px;">
-                    <button type="button" data-quick="all" onclick="window.fdOgQuick('all')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Todo</button>
-                    <button type="button" data-quick="today" onclick="window.fdOgQuick('today')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Hoy</button>
-                    <button type="button" data-quick="week" onclick="window.fdOgQuick('week')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Últimos 7 días</button>
-                    <button type="button" data-quick="month" onclick="window.fdOgQuick('month')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Últimos 30 días</button>
-                    <div style="height:1px;background:#e5e7eb;margin:4px 6px;"></div>
-                    <button type="button" data-quick="emergency" onclick="window.fdOgQuick('emergency')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Emergencias</button>
-                    <button type="button" data-quick="quote" onclick="window.fdOgQuick('quote')" class="fd-og-quick-item" style="display:block;width:100%;text-align:left;padding:8px 10px;font-size:12px;border:none;background:none;border-radius:4px;cursor:pointer;color:#374151;">Presupuestos</button>
-                </div>
+
+            <div id="fd-og-message" style="display:none;background:#fff;border:1px solid #e5e7eb;padding:12px;border-radius:6px;margin-bottom:12px;">
+                <p id="fd-og-message-text" style="font-size:13px;color:#374151;margin:0;white-space:pre-line;"></p>
+            </div>
+
+            <div id="fd-og-loading" style="display:none;background:#fff;border:1px solid #e5e7eb;padding:40px;text-align:center;border-radius:6px;">
+                <p style="font-size:13px;color:#6b7280;margin:0;">Cargando órdenes...</p>
+            </div>
+
+            <div id="fd-og-empty" style="display:none;background:#fff;border:1px solid #e5e7eb;padding:48px 24px;text-align:center;border-radius:6px;">
+                <p id="fd-og-empty-text" style="font-size:14px;color:#6b7280;margin:0;">Todavía no hay órdenes.</p>
+            </div>
+
+            <div id="fd-og-list" style="display:none;"></div>
+
+            <p id="fd-og-foot" style="display:none;font-size:12px;color:#6b7280;text-align:center;margin:12px 0 0;"></p>
             </div>
         </div>
     </div>
-
-    <div id="fd-og-message" style="display:none;background:#fff;border:1px solid #e5e7eb;padding:12px;border-radius:6px;margin-bottom:12px;">
-        <p id="fd-og-message-text" style="font-size:13px;color:#374151;margin:0;white-space:pre-line;"></p>
-    </div>
-
-    <div id="fd-og-loading" style="display:none;background:#fff;border:1px solid #e5e7eb;padding:40px;text-align:center;border-radius:6px;">
-        <p style="font-size:13px;color:#6b7280;margin:0;">Cargando órdenes...</p>
-    </div>
-
-    <div id="fd-og-empty" style="display:none;background:#fff;border:1px solid #e5e7eb;padding:48px 24px;text-align:center;border-radius:6px;">
-        <p id="fd-og-empty-text" style="font-size:14px;color:#6b7280;margin:0;">Todavía no hay órdenes.</p>
-    </div>
-
-    <div id="fd-og-list" style="display:none;"></div>
-
-    <p id="fd-og-foot" style="display:none;font-size:12px;color:#6b7280;text-align:center;margin:12px 0 0;"></p>
 </section>
 
 <script>
@@ -449,12 +500,21 @@
 
     window.fdOgTab = function (group) {
         currentTab = group;
-        Array.prototype.forEach.call(sec.querySelectorAll('.fd-og-tab'), function (tab) {
+        Array.prototype.forEach.call(sec.querySelectorAll('.fd-og-nav'), function (tab) {
             var active = tab.getAttribute('data-group') === group;
-            tab.classList.toggle('is-active', active);
+            tab.classList.toggle('active', active);
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
         });
         window.fdOgLoad();
+    };
+
+    // Drawer movil de la sidebar (mismo patron que el panel de perfil).
+    window.fdOgToggleSidebar = function () {
+        var sb = document.getElementById('og-sidebar');
+        var ov = document.getElementById('og-sidebar-overlay');
+        if (!sb) return;
+        var isOpen = sb.classList.toggle('open');
+        if (ov) ov.style.display = isOpen ? 'block' : 'none';
     };
 
     // ---- Selector de cliente con filtro de texto ----
