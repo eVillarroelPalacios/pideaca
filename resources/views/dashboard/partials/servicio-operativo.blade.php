@@ -491,7 +491,7 @@
         if (mine && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0 && !completionBlocked(o)) {
             acts.push('complete');
         }
-        if (mine && o.status === 'COMPLETED' && !o.provider_rated) {
+        if (mine && o.status === 'COMPLETED' && !o.provider_rated && o.escrow_status === 'RELEASED') {
             acts.push('rate');
         }
 
@@ -626,6 +626,7 @@
         html += '<div style="margin-top:10px;">' + budgetHtml(o) + '</div>';
         html += faltaPresupuestoHtml(o);
         html += faltaSenaHtml(o);
+        html += faltaLiberarHtml(o);
         html += '<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;">' + timelineMini(o) + '</div>';
         html += myRatingHtml(o);
         html += actionButtons(o, opts);
@@ -676,6 +677,7 @@
         html += budgetHtml(o);
         html += faltaPresupuestoHtml(o);
         html += faltaSenaHtml(o);
+        html += faltaLiberarHtml(o);
 
         html += '<div style="height:1px;background:#e5e7eb;margin:14px 0;"></div>';
 
@@ -779,6 +781,22 @@
             + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta cargar el presupuesto</p>'
             + '<p style="font-size:12px;color:#7c2d12;margin:0 0 8px;line-height:1.5;">El cliente todavia no ve ningun precio. Cargalo para que pueda aprobar el trabajo.</p>'
             + '<button type="button" onclick="window.FdServicioUI.act(\'estimate\',' + o.id + ')" style="background:#6d28d9;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Cargar presupuesto</button>'
+            + '</div>';
+    }
+
+    /**
+     * Calificar es la conformidad con un trabajo YA PAGADO: mientras los
+     * fondos siguen retenidos en garantia el prestador todavia no puede
+     * calificar al cliente.
+     */
+    function faltaLiberarHtml(o) {
+        if (!o) return '';
+        if (o.status !== 'COMPLETED') return '';
+        if (o.provider_rated) return '';
+        if (o.escrow_status === 'RELEASED') return '';
+        return '<div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;margin-top:10px;">'
+            + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta liberar el pago</p>'
+            + '<p style="font-size:12px;color:#7c2d12;margin:0;line-height:1.5;">El cliente tiene que confirmar y liberar el pago antes de que puedas calificarlo.</p>'
             + '</div>';
     }
 

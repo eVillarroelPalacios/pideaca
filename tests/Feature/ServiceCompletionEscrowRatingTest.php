@@ -335,7 +335,8 @@ class ServiceCompletionEscrowRatingTest extends TestCase
 
     public function test_cliente_califica_al_prestador_y_actualiza_su_rating_publico(): void
     {
-        $orden = $this->completada();
+        // Calificar exige el pago ya liberado.
+        $orden = $this->completada(['escrow_status' => ServiceOrder::ESCROW_RELEASED]);
 
         $respuesta = $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/rate', [
@@ -368,7 +369,8 @@ class ServiceCompletionEscrowRatingTest extends TestCase
     public function test_prestador_califica_al_cliente_sin_tocar_su_rating_publico(): void
     {
         $this->provider->update(['rating' => 4.5]);
-        $orden = $this->completada();
+        // Calificar exige el pago ya liberado.
+        $orden = $this->completada(['escrow_status' => ServiceOrder::ESCROW_RELEASED]);
 
         $this->actingAs($this->providerUser)
             ->postJson('/api/v1/provider/service-orders/'.$orden->id.'/rate', [
@@ -399,6 +401,67 @@ class ServiceCompletionEscrowRatingTest extends TestCase
         ]);
     }
 
+    public function test_no_se_puede_calificar_mientras_el_pago_esta_retenido(): void
+    {
+        // Trabajo terminado pero con el pago todavia en garantia.
+        $orden = $this->completada(['escrow_status' => ServiceOrder::ESCROW_HOLDING]);
+
+        // Web: el cliente no puede calificar al prestador.
+        $this->actingAs($this->customer)
+            ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/rate', ['stars' => 5])
+            ->assertStatus(409)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('escrow_status', 'HOLDING');
+
+        // Web: el prestador tampoco puede calificar al cliente.
+        $this->actingAs($this->providerUser)
+            ->postJson('/api/v1/provider/service-orders/'.$orden->id.'/rate', ['stars' => 4])
+            ->assertStatus(409)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('escrow_status', 'HOLDING');
+
+        // API movil: mismo bloqueo, con su codigo de error.
+        $this->actingAs($this->customer, 'sanctum')
+            ->postJson('/api/mobile/v1/service-orders/'.$orden->id.'/rate', ['stars' => 5])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'PAYMENT_NOT_RELEASED');
+
+        $this->actingAs($this->providerUser, 'sanctum')
+            ->postJson('/api/mobile/v1/service-orders/'.$orden->id.'/rate', ['stars' => 4])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'PAYMENT_NOT_RELEASED');
+
+        $this->assertDatabaseCount('service_ratings', 0);
+    }
+
+    public function test_se_puede_calificar_despues_de_liberar_el_pago(): void
+    {
+        $orden = $this->completada(['escrow_status' => ServiceOrder::ESCROW_HOLDING]);
+
+        // Todavia no se puede: el pago sigue retenido.
+        $this->actingAs($this->customer)
+            ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/rate', ['stars' => 5])
+            ->assertStatus(409);
+
+        // El cliente confirma y libera el pago.
+        $this->actingAs($this->customer)
+            ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/confirm-release', [])
+            ->assertStatus(200)
+            ->assertJsonPath('data.order.escrow_status', 'RELEASED');
+
+        // Ahora si: cliente y prestador pueden calificar.
+        $this->actingAs($this->customer)
+            ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/rate', ['stars' => 5])
+            ->assertStatus(200)
+            ->assertJsonPath('data.provider_rating', '5.00');
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/api/v1/provider/service-orders/'.$orden->id.'/rate', ['stars' => 4])
+            ->assertStatus(200);
+
+        $this->assertDatabaseCount('service_ratings', 2);
+    }
+
     public function test_calificacion_rechazada_si_no_esta_completada(): void
     {
         $orden = $this->cita();
@@ -413,7 +476,7 @@ class ServiceCompletionEscrowRatingTest extends TestCase
 
     public function test_calificacion_valida_un_solo_comentario_por_autor(): void
     {
-        $orden = $this->completada();
+        $orden = $this->completada(['escrow_status' => ServiceOrder::ESCROW_RELEASED]);
 
         $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/rate', ['stars' => 0])
@@ -435,7 +498,7 @@ class ServiceCompletionEscrowRatingTest extends TestCase
 
     public function test_calificacion_duplicada_es_409(): void
     {
-        $orden = $this->completada();
+        $orden = $this->completada(['escrow_status' => ServiceOrder::ESCROW_RELEASED]);
 
         $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/rate', ['stars' => 5])

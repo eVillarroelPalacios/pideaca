@@ -224,10 +224,21 @@
         if (o.status === 'COMPLETED' && o.escrow_status === 'HOLDING') {
             list.push({ act: 'release', label: 'Confirmar y liberar pago', title: 'Confirmar y liberar pago', bg: '#0c2a4d', fg: '#fff', border: 'none' });
         }
-        if (o.status === 'COMPLETED' && !o.customer_rated) {
+        if (o.status === 'COMPLETED' && !o.customer_rated && o.escrow_status === 'RELEASED') {
             list.push({ act: 'rate', label: 'Calificar al prestador', title: 'Calificar al prestador', bg: '#D24C19', fg: '#fff', border: 'none' });
         }
         return list;
+    }
+
+    /**
+     * Calificar es la conformidad con un trabajo YA PAGADO: mientras los
+     * fondos siguen retenidos en garantia no se puede calificar.
+     */
+    function faltaLiberar(o) {
+        if (!o) return false;
+        if (o.status !== 'COMPLETED') return false;
+        if (o.customer_rated) return false;
+        return o.escrow_status !== 'RELEASED';
     }
 
     var MIS_ICONS = {
@@ -397,6 +408,13 @@
 
         if (o.completion_photo_url) {
             html += '<div style="margin-top:8px;"><a href="' + esc(o.completion_photo_url) + '" target="_blank" rel="noopener" style="font-size:12px;color:#1d4ed8;font-weight:600;">Ver foto comprobante</a></div>';
+        }
+
+        if (faltaLiberar(o)) {
+            html += '<div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;margin-top:10px;">'
+                + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta liberar el pago</p>'
+                + '<p style="font-size:12px;color:#7c2d12;margin:0;line-height:1.5;">Primero confirmá y liberá el pago para poder calificar al prestador.</p>'
+                + '</div>';
         }
 
         if (acts.length) {

@@ -430,6 +430,8 @@ class ServiceOrdersTest extends TestCase
 
         $order = $this->makeOrder($client, ServiceOrder::TYPE_SCHEDULED, ServiceOrder::STATUS_COMPLETED);
         $order->merchant_id = $provider->id;
+        // Calificar exige el pago ya liberado.
+        $order->escrow_status = ServiceOrder::ESCROW_RELEASED;
         $order->save();
 
         $response = $this->actingAs($client, 'sanctum')
@@ -480,6 +482,8 @@ class ServiceOrdersTest extends TestCase
 
         $order = $this->makeOrder($client, ServiceOrder::TYPE_SCHEDULED, ServiceOrder::STATUS_COMPLETED);
         $order->merchant_id = $provider->id;
+        // Calificar exige el pago ya liberado.
+        $order->escrow_status = ServiceOrder::ESCROW_RELEASED;
         $order->save();
 
         $this->actingAs($owner, 'sanctum')

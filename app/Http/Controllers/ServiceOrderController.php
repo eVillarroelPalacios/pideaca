@@ -925,6 +925,18 @@ class ServiceOrderController extends Controller
             ], 409);
         }
 
+        // Calificar es la conformidad con un trabajo YA PAGADO: mientras los
+        // fondos siguen retenidos en garantia no tiene sentido. El cliente
+        // tiene que confirmar y liberar el pago primero (y el prestador
+        // espera ese mismo pago).
+        if ($serviceOrder->escrow_status !== ServiceOrder::ESCROW_RELEASED) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Primero confirmá y liberá el pago para poder calificar.',
+                'escrow_status' => $serviceOrder->escrow_status,
+            ], 409);
+        }
+
         $data = $request->validate([
             'stars' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['nullable', 'string', 'max:1000'],
