@@ -143,6 +143,38 @@ class PaymentOriginTest extends TestCase
         });
     }
 
+    public function test_el_retorno_sigue_la_url_que_arma_mercado_pago(): void
+    {
+        $orden = $this->makeOrdenCotizada();
+
+        Http::fake([
+            '*/checkout/preferences' => Http::response(['id' => 'PREF-E2E', 'init_point' => 'https://mp/init'], 201),
+        ]);
+
+        $this->actingAs($this->customer)
+            ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/approve-onsite-estimate', [])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED');
+
+        // Se toma la URL de vuelta que quedo registrada en Mercado Pago.
+        $backUrl = null;
+
+        Http::assertSent(function ($request) use (&$backUrl) {
+            $backUrl = $request->data()['back_urls']['success'] ?? null;
+
+            return $backUrl !== null;
+        });
+
+        $this->assertNotNull($backUrl);
+
+        // Esa URL es la que el navegador del cliente termina abriendo.
+        $ruta = parse_url($backUrl, PHP_URL_PATH).'?'.parse_url($backUrl, PHP_URL_QUERY);
+
+        $this->get($ruta)
+            ->assertOk()
+            ->assertSee('/?section=mis-servicios', false);
+    }
+
     public function test_el_checkout_de_la_web_vuelve_a_la_web(): void
     {
         FeeRule::create([
