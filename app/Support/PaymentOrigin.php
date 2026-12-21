@@ -135,17 +135,6 @@ class PaymentOrigin
     }
 
     /**
-     * Reconstruye el destino a partir de app + pantalla + referencia.
-     * Se usa cuando el retorno llega solo con esos datos (sin leer la BD).
-     *
-     * @return array{app: string, screen: string|null, ref: string|null, return_path: string}
-     */
-    public static function fromRequest(?string $app, ?string $screen, ?string $ref = null): array
-    {
-        return self::resolve($app, $screen, $ref);
-    }
-
-    /**
      * El destino guardado es confiable solo si es una ruta propia o el deep
      * link de la app: cualquier otra cosa se descarta.
      */
