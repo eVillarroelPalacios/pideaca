@@ -202,6 +202,14 @@ class ServiceOrder extends Model
         return $this->hasMany(ServiceRating::class, 'service_order_id');
     }
 
+    /**
+     * Chat del trabajo: conversacion entre cliente y prestador.
+     */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(ServiceOrderMessage::class, 'service_order_id');
+    }
+
     public function scopeOfType($query, string $type)
     {
         return $query->where('order_type', $type);

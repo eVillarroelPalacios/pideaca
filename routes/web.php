@@ -78,6 +78,7 @@ Route::delete('/api/v1/provider/trusted-drivers/{driver}', [ProviderDispatchCont
 Route::post('/api/v1/provider/orders/{order}/send-to-pool', [ProviderDispatchController::class, 'sendOrderToPool'])->name('api.provider.orders.send-to-pool');
 
 use App\Http\Controllers\ServiceBookingController;
+use App\Http\Controllers\ServiceChatController;
 use App\Http\Controllers\ServiceOrderController;
 use App\Http\Controllers\SubGroupController;
 use App\Http\Controllers\SubscriptionController;
@@ -509,6 +510,17 @@ Route::post('/api/v1/provider/service-orders/{serviceOrder}/complete', [ServiceO
 Route::post('/api/v1/customer/service-orders/{serviceOrder}/confirm-release', [ServiceOrderController::class, 'confirmAndReleasePayment'])->name('api.customer.service-orders.confirm-release');
 Route::post('/api/v1/customer/service-orders/{serviceOrder}/rate', [ServiceOrderController::class, 'rateService'])->name('api.customer.service-orders.rate');
 Route::post('/api/v1/provider/service-orders/{serviceOrder}/rate', [ServiceOrderController::class, 'rateService'])->name('api.provider.service-orders.rate');
+
+// Modulo B - seguimiento en vivo y chat del trabajo. El cliente ve donde
+// viene el prestador y ambos pueden escribirse; el rol se valida dentro del
+// controlador (solo el cliente y el prestador de esa orden).
+Route::get('/api/v1/customer/service-orders/{serviceOrder}/provider-location', [ServiceOrderController::class, 'providerLocation'])->name('api.customer.service-orders.provider-location');
+Route::get('/api/v1/customer/service-orders/{serviceOrder}/messages', [ServiceChatController::class, 'index'])->name('api.customer.service-orders.messages.index');
+Route::post('/api/v1/customer/service-orders/{serviceOrder}/messages', [ServiceChatController::class, 'store'])->name('api.customer.service-orders.messages.store');
+Route::post('/api/v1/customer/service-orders/{serviceOrder}/messages/read', [ServiceChatController::class, 'read'])->name('api.customer.service-orders.messages.read');
+Route::get('/api/v1/provider/service-orders/{serviceOrder}/messages', [ServiceChatController::class, 'index'])->name('api.provider.service-orders.messages.index');
+Route::post('/api/v1/provider/service-orders/{serviceOrder}/messages', [ServiceChatController::class, 'store'])->name('api.provider.service-orders.messages.store');
+Route::post('/api/v1/provider/service-orders/{serviceOrder}/messages/read', [ServiceChatController::class, 'read'])->name('api.provider.service-orders.messages.read');
 
 // Modulo B - el prestador consulta sus ordenes de servicio (pagina
 // "Ordenes de Servicio"). El acceso sigue la pagina que arma el menu.

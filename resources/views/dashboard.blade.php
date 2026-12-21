@@ -960,6 +960,11 @@
             {{-- usen la misma UI. --}}
             @include('dashboard.partials.servicio-operativo')
 
+            {{-- Ventana de seguimiento en vivo y chat del trabajo: la usa el
+                cliente ("Ver en vivo") y el prestador ("Chat"). Se incluye
+                una sola vez para que ambos roles compartan el modal. --}}
+            @include('dashboard.partials.service-live')
+
             {{-- Ventana única de Consultas y Soporte: se incluye siempre (una
                 sola vez) para que todos los roles la usen. Con la página se ve
                 la bandeja; sin ella, solo los casos propios (data-ci-mode). --}}

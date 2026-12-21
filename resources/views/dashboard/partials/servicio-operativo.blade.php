@@ -494,6 +494,12 @@
         if (mine && o.status === 'COMPLETED' && !o.provider_rated && o.escrow_status === 'RELEASED') {
             acts.push('rate');
         }
+        // Conversacion en vivo con el cliente: disponible desde que la
+        // orden es suya.
+        if (mine && o.merchant_id && o.customer_id
+            && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS', 'COMPLETED'].indexOf(o.status) >= 0) {
+            acts.push('mensajes');
+        }
 
         return acts;
     }
@@ -553,11 +559,12 @@
         var labels = {
             detail: ['Ver Detalle', '#0c2a4d'],
             accept: [o.order_type === 'SCHEDULED' ? 'Aceptar cita' : 'Aceptar solicitud', '#047857'],
-            dispatch: ['Iniciar trabajo / En camino', '#0369a1'],
+            dispatch: ['Ya va en camino', '#0369a1'],
             estimate: [o.status === 'QUOTED' ? 'Modificar presupuesto' : 'Cargar presupuesto', '#6d28d9'],
             proposal: [o.status === 'QUOTED' ? 'Modificar presupuesto' : 'Proponer presupuesto', '#6d28d9'],
             complete: ['Finalizar servicio', '#047857'],
-            rate: ['Calificar cliente', '#D24C19']
+            rate: ['Calificar cliente', '#D24C19'],
+            mensajes: ['Mensajes', '#0c2a4d']
         };
 
         return labels[action] || [action, '#0c2a4d'];
@@ -624,6 +631,7 @@
         }
 
         html += '<div style="margin-top:10px;">' + budgetHtml(o) + '</div>';
+        html += enCaminoHtml(o);
         html += faltaPresupuestoHtml(o);
         html += faltaSenaHtml(o);
         html += faltaLiberarHtml(o);
@@ -675,6 +683,7 @@
 
         html += '<div style="font-size:11px;font-weight:700;color:#94a3b8;margin:0 0 6px;text-transform:uppercase;letter-spacing:.5px;">Presupuesto</div>';
         html += budgetHtml(o);
+        html += enCaminoHtml(o);
         html += faltaPresupuestoHtml(o);
         html += faltaSenaHtml(o);
         html += faltaLiberarHtml(o);
@@ -781,6 +790,20 @@
             + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta cargar el presupuesto</p>'
             + '<p style="font-size:12px;color:#7c2d12;margin:0 0 8px;line-height:1.5;">El cliente todavia no ve ningun precio. Cargalo para que pueda aprobar el trabajo.</p>'
             + '<button type="button" onclick="window.FdServicioUI.act(\'estimate\',' + o.id + ')" style="background:#6d28d9;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Cargar presupuesto</button>'
+            + '</div>';
+    }
+
+    /**
+     * En una urgencia la aceptacion ya despacha al instante: no hay un
+     * boton "ya va en camino" que apretar, asi que se avisa del estado.
+     */
+    function enCaminoHtml(o) {
+        if (!o) return '';
+        if (o.status !== 'PROVIDER_DISPATCHED') return '';
+        if (o.order_type !== 'EMERGENCY') return '';
+        return '<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #0369a1;border-radius:4px;padding:10px 12px;margin-top:10px;">'
+            + '<p style="font-size:12.5px;font-weight:700;color:#1e40af;margin:0 0 4px;">Ya vas en camino</p>'
+            + '<p style="font-size:12px;color:#1e3a8a;margin:0;line-height:1.5;">La solicitud se tomo al instante: el cliente ya puede seguirte en vivo y chatear con vos.</p>'
             + '</div>';
     }
 
@@ -944,6 +967,14 @@
         }
         if (action === 'chat') {
             renderModal(o, 'chat');
+            return;
+        }
+        // Mensajes: conversacion en vivo con el cliente (la del chat de
+        // contacto es otra cosa: WhatsApp y datos de contacto).
+        if (action === 'mensajes') {
+            if (window.FdServiceLive) {
+                window.FdServiceLive.open(orderId, { role: 'prestador', showMap: false });
+            }
             return;
         }
         if (action === 'accept') {

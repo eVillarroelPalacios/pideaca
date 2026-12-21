@@ -11,6 +11,7 @@ use App\Models\ServiceType;
 use App\Models\SubGroup;
 use App\Services\CheckoutService;
 use App\Services\ServiceEscrowService;
+use App\Services\ServiceTrackingService;
 use App\Support\PaymentOrigin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,8 @@ class ServiceOrdersController extends Controller
 
     public function __construct(
         private readonly ServiceEscrowService $escrow,
-        private readonly CheckoutService $checkout
+        private readonly CheckoutService $checkout,
+        private readonly ServiceTrackingService $tracking
     ) {}
 
     /**
@@ -133,6 +135,29 @@ class ServiceOrdersController extends Controller
                 'order' => $this->orderPayload($serviceOrder),
                 'statuses' => ServiceOrder::displayStatuses(),
             ],
+        ]);
+    }
+
+    /**
+     * GET /api/mobile/v1/service-orders/{serviceOrder}/provider-location
+     *
+     * Posicion del prestador mientras va en camino: alimenta el mapa de la
+     * pantalla "Ver en vivo" del cliente. Es una estimacion (misma logica
+     * que el seguimiento del reparto): la respuesta lo marca como simulada.
+     */
+    public function providerLocation(Request $request, ServiceOrder $serviceOrder): JsonResponse
+    {
+        if ((int) $serviceOrder->customer_id !== (int) $request->user()->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No tenés acceso a esta solicitud.',
+                'code' => 'ORDER_NOT_FOUND',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->tracking->providerLocation($serviceOrder),
         ]);
     }
 

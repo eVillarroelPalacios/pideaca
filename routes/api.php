@@ -38,6 +38,8 @@ use App\Http\Controllers\Api\V1\ProviderUnitController;
 use App\Http\Controllers\Api\V1\ProviderVariantController;
 use App\Http\Controllers\Api\V1\PushController;
 use App\Http\Controllers\Api\V1\ReportsController;
+use App\Http\Controllers\Api\V1\ServiceBookingController;
+use App\Http\Controllers\Api\V1\ServiceChatController;
 use App\Http\Controllers\Api\V1\ServiceOrdersController;
 use App\Http\Controllers\Api\V1\SubGroupsController;
 use App\Http\Controllers\Api\V1\TypeUsersController;
@@ -394,6 +396,13 @@ Route::prefix('mobile/v1')->group(function () {
         Route::post('/service-orders/{serviceOrder}/approve-estimate', [ServiceOrdersController::class, 'approveEstimate']);
         Route::post('/service-orders/{serviceOrder}/confirm-release', [ServiceOrdersController::class, 'confirmRelease']);
 
+        // Seguimiento en vivo y chat del trabajo: el cliente ve donde viene
+        // el prestador y ambos pueden escribirse.
+        Route::get('/service-orders/{serviceOrder}/provider-location', [ServiceOrdersController::class, 'providerLocation']);
+        Route::get('/service-orders/{serviceOrder}/messages', [ServiceChatController::class, 'index']);
+        Route::post('/service-orders/{serviceOrder}/messages', [ServiceChatController::class, 'store']);
+        Route::post('/service-orders/{serviceOrder}/messages/read', [ServiceChatController::class, 'read']);
+
         // Terminal Central de Repartos (Driver Pro): espejo movil del panel
         // del repartidor web. El estado online/GPS vive en cache por usuario.
         Route::prefix('driver')->group(function () {
@@ -423,6 +432,11 @@ Route::prefix('mobile/v1')->group(function () {
             Route::post('/orders/{serviceOrder}/estimate', [ProviderOrdersController::class, 'estimate']);
             Route::post('/orders/{serviceOrder}/propose', [ProviderOrdersController::class, 'propose']);
             Route::post('/orders/{serviceOrder}/complete', [ProviderOrdersController::class, 'complete']);
+
+            // Chat del trabajo con el cliente.
+            Route::get('/orders/{serviceOrder}/messages', [ServiceChatController::class, 'index']);
+            Route::post('/orders/{serviceOrder}/messages', [ServiceChatController::class, 'store']);
+            Route::post('/orders/{serviceOrder}/messages/read', [ServiceChatController::class, 'read']);
 
             // Mi Catalogo: espejo movil de los paneles de gestion del comercio.
             Route::prefix('catalog')->group(function () {

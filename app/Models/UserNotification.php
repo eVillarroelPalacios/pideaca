@@ -17,6 +17,7 @@ class UserNotification extends Model
     public const TYPE_ORDER_CANCELLED = 'order_cancelled';
     public const TYPE_QUOTE_PROPOSAL = 'quote_proposal';
     public const TYPE_RATING_RECEIVED = 'rating_received';
+    public const TYPE_CHAT_MESSAGE = 'chat_message';
     public const TYPE_SUPPORT_REPLY = 'support_reply';
     public const TYPE_SUPPORT_RESOLVED = 'support_resolved';
     public const TYPE_SUPPORT_ASSIGNED = 'support_assigned';

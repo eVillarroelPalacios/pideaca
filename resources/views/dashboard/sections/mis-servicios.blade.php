@@ -227,6 +227,9 @@
         if (o.status === 'COMPLETED' && !o.customer_rated && o.escrow_status === 'RELEASED') {
             list.push({ act: 'rate', label: 'Calificar al prestador', title: 'Calificar al prestador', bg: '#D24C19', fg: '#fff', border: 'none' });
         }
+        if (o.merchant_id && ['PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0) {
+            list.push({ act: 'live', label: 'Ver en vivo', title: 'Ver donde viene el prestador y chatear con el', bg: '#0c2a4d', fg: '#fff', border: 'none' });
+        }
         return list;
     }
 
@@ -501,6 +504,14 @@
             var cardEl = btn.closest('.fd-mis-card');
             var panel = cardEl ? cardEl.querySelector('.fd-mis-panel') : null;
             if (panel) panel.style.display = panel.style.display === 'none' ? '' : 'none';
+            return;
+        }
+
+        // Seguimiento en vivo: mapa con la posicion del prestador + chat.
+        if (act === 'live') {
+            if (window.FdServiceLive) {
+                window.FdServiceLive.open(orderId, { role: 'cliente', showMap: true });
+            }
             return;
         }
 

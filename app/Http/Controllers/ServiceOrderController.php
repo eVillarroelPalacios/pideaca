@@ -8,6 +8,7 @@ use App\Models\ServiceRating;
 use App\Models\ServiceType;
 use App\Services\CheckoutService;
 use App\Services\ServiceEscrowService;
+use App\Services\ServiceTrackingService;
 use App\Support\PaymentOrigin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,8 @@ class ServiceOrderController extends Controller
 
     public function __construct(
         private readonly ServiceEscrowService $escrow,
-        private readonly CheckoutService $checkout
+        private readonly CheckoutService $checkout,
+        private readonly ServiceTrackingService $tracking
     ) {}
 
     /**
@@ -884,6 +886,34 @@ class ServiceOrderController extends Controller
                     'provider_balance' => $order->merchant->balance,
                 ],
             ],
+        ]);
+    }
+
+    /**
+     * GET /api/v1/customer/service-orders/{serviceOrder}/provider-location
+     *
+     * Posicion del prestador mientras va en camino: alimenta el mapa del
+     * modal "Ver en vivo" del cliente. Es una estimacion (misma logica que
+     * el seguimiento del reparto): la respuesta lo marca como simulada.
+     */
+    public function providerLocation(ServiceOrder $serviceOrder): JsonResponse
+    {
+        $customer = $this->currentCustomer();
+
+        if ($customer instanceof JsonResponse) {
+            return $customer;
+        }
+
+        if ((int) $serviceOrder->customer_id !== (int) $customer->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ese trabajo no es tuyo.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->tracking->providerLocation($serviceOrder),
         ]);
     }
 
