@@ -24,6 +24,7 @@ class Charge extends Model
         'method', 'status', 'transaction_reference', 'fee_rule_id',
         'fee_percent', 'fee_fixed', 'fee_min', 'fee', 'net', 'created_by',
         'split_marketplace', 'refunded_amount',
+        'origin_app', 'origin_screen', 'origin_ref', 'return_path',
     ];
 
     protected $casts = [

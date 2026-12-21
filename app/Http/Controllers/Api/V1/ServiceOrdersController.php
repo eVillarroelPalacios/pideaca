@@ -11,6 +11,7 @@ use App\Models\ServiceType;
 use App\Models\SubGroup;
 use App\Services\CheckoutService;
 use App\Services\ServiceEscrowService;
+use App\Support\PaymentOrigin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -781,8 +782,9 @@ class ServiceOrdersController extends Controller
             try {
                 $payment = $this->checkout->startDepositCheckout(
                     $serviceOrder,
-                    config('app.url').'/movil/pago',
-                    route('checkout.mp.webhook')
+                    route('checkout.mp.return-movil'),
+                    route('checkout.mp.webhook'),
+                    PaymentOrigin::mobile(PaymentOrigin::SCREEN_REQUEST_DETAIL, (string) $serviceOrder->id)
                 );
             } catch (ValidationException $e) {
                 return response()->json([

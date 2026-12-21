@@ -612,6 +612,7 @@
                 }
 
                 render();
+                highlightOrderFromUrl();
             })
             .catch(function () {
                 if (silent) return;
@@ -645,6 +646,25 @@
             try { listEl.scrollIntoView({ block: 'start' }); } catch (e) {}
         }
     };
+
+    // Vuelta del pago: la URL trae el id de la orden (?order=). Se resalta y
+    // se lleva la vista a esa tarjeta para no perder el hilo.
+    function highlightOrderFromUrl() {
+        var ordenId = new URLSearchParams(window.location.search).get('order');
+
+        if (!ordenId) return;
+
+        var card = document.querySelector('.fd-mis-card[data-service-id="' + ordenId + '"]');
+
+        if (!card) return;
+
+        card.style.outline = '2px solid #D24C19';
+        card.style.outlineOffset = '2px';
+
+        if (typeof card.scrollIntoView === 'function') {
+            try { card.scrollIntoView({ block: 'center' }); } catch (e) {}
+        }
+    }
 
     // Sin boton de refresco manual: la lista se refresca sola cada pocos
     // segundos y solo se repinta cuando una solicitud sufrio alguna modificacion.

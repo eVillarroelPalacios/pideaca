@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Charge;
 use App\Models\Group;
 use App\Models\Module;
 use App\Models\Page;
@@ -630,6 +631,9 @@ class ServiceBookingFlowTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.order.status', 'QUOTED');
 
+        // La seña (10% del total) tiene que estar pagada por Mercado Pago.
+        $this->senaVerificada(ServiceOrder::find($ordenId), 1500);
+
         $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$ordenId.'/approve-onsite-estimate', [])
             ->assertStatus(200)
@@ -640,7 +644,7 @@ class ServiceBookingFlowTest extends TestCase
             'id' => $ordenId,
             'status' => 'IN_PROGRESS',
             'merchant_id' => $this->provider->id,
-            'deposit_amount' => '7500.00',
+            'deposit_amount' => '1500.00',
             'total_amount' => '15000.00',
             'escrow_status' => 'HOLDING',
         ]);
@@ -704,6 +708,21 @@ class ServiceBookingFlowTest extends TestCase
             'total_amount' => 20000,
             'escrow_status' => ServiceOrder::ESCROW_HOLDING,
         ], $overrides));
+    }
+
+    /**
+     * Seña pagada y verificada por Mercado Pago (compuerta para continuar).
+     */
+    private function senaVerificada(?ServiceOrder $orden, float $amount): Charge
+    {
+        return Charge::create([
+            'module' => 'hogar',
+            'order_type' => 'service_order',
+            'order_id' => $orden->id,
+            'amount' => $amount,
+            'method' => Charge::METHOD_MERCADOPAGO,
+            'status' => Charge::STATUS_VERIFIED,
+        ]);
     }
 
     /**

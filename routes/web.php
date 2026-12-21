@@ -367,6 +367,9 @@ Route::middleware('auth')->group(function () {
 Route::get('/billetera/mercadopago/callback', [MercadoPagoCheckoutController::class, 'callback'])->name('checkout.mp.seller-callback');
 Route::post('/webhooks/mercadopago', [MercadoPagoCheckoutController::class, 'webhook'])->name('checkout.mp.webhook')->withoutMiddleware([ValidateCsrfToken::class]);
 Route::get('/checkout/return', [MercadoPagoCheckoutController::class, 'retorno'])->name('checkout.mp.return');
+// Vuelta del pago desde la app movil: pagina puente que devuelve al deep
+// link de la app (y si no esta instalada, al sitio web).
+Route::get('/movil/pago', [MercadoPagoCheckoutController::class, 'retornoMovil'])->name('checkout.mp.return-movil');
 
 // Modulo A - Fast Delivery
 Route::get('/api/providers', [ProviderController::class, 'index'])->name('api.providers.index');

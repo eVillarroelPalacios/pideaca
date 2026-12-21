@@ -17,7 +17,45 @@
             <h1 style="font-size:20px;color:#0c2a4d;">Pago en proceso</h1>
             <p style="font-size:14px;color:#334155;">Estamos esperando la confirmación. Te avisaremos cuando se acredite.</p>
         @endif
-        <p><a href="{{ url('/') }}" style="color:#D24C19;font-size:14px;">Volver a PideAca</a></p>
+
+        @if ($isMobile)
+            <p style="font-size:13px;color:#64748b;">Te llevamos de vuelta a la app para que sigas donde estabas.</p>
+            <p>
+                <a id="pideaca-abrir"
+                   href="{{ $returnPath }}"
+                   style="display:inline-block;background:#D24C19;color:#fff;font-size:14px;font-weight:700;text-decoration:none;border-radius:6px;padding:12px 22px;">Abrir PideAca</a>
+            </p>
+            <p style="margin-top:6px;">
+                <a href="{{ url('/') }}" style="color:#64748b;font-size:13px;">¿No se abre la app? Entrá al sitio web</a>
+            </p>
+        @else
+            <p>
+                <a href="{{ $returnPath }}"
+                   style="display:inline-block;background:#D24C19;color:#fff;font-size:14px;font-weight:700;text-decoration:none;border-radius:6px;padding:12px 22px;">Volver a PideAca</a>
+            </p>
+        @endif
     </div>
+
+    <script>
+    (function () {
+        var destino = @json($returnPath);
+        var esMovil = @json($isMobile);
+
+        if (!destino) {
+            return;
+        }
+
+        // El movil vuelve a la app por deep link; la web, a la seccion de
+        // origen. En ambos casos el boton queda por si el auto-redi no corre.
+        setTimeout(function () {
+            try {
+                window.location.replace(destino);
+            } catch (e) {
+                // Sin deep link instalado el boton "Abrir PideAca" sigue
+                // siendo la salida manual.
+            }
+        }, esMovil ? 1200 : 2200);
+    })();
+    </script>
 </body>
 </html>

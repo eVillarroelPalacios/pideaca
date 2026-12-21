@@ -35,8 +35,11 @@ class CheckoutService
 
     /**
      * Inicia el pago MP de un pedido. Devuelve init_point + charge.
+     *
+     * @param  array{app?: string|null, screen?: string|null, ref?: string|null, return_path?: string|null}  $origin
+     *         Desde que aplicacion y ventana se lanzo el cobro (ver PaymentOrigin).
      */
-    public function startMercadoPago(string $orderType, int $orderId, string $returnBaseUrl, string $notificationUrl): array
+    public function startMercadoPago(string $orderType, int $orderId, string $returnBaseUrl, string $notificationUrl, array $origin = []): array
     {
         if (! $this->gateway->configured()) {
             throw ValidationException::withMessages([
@@ -66,7 +69,7 @@ class CheckoutService
             ]);
         }
 
-        return DB::transaction(function () use ($module, $orderType, $orderId, $total, $returnBaseUrl, $notificationUrl) {
+        return DB::transaction(function () use ($module, $orderType, $orderId, $total, $returnBaseUrl, $notificationUrl, $origin) {
             $charge = Charge::where('order_type', $orderType)->where('order_id', $orderId)->first();
 
             if ($charge && $charge->status === Charge::STATUS_VERIFIED) {
@@ -101,15 +104,17 @@ class CheckoutService
                 $sellerToken = null;
             }
 
+            $originQuery = $this->originQuery($origin);
+
             $pref = $this->gateway->createPreference([
                 'title' => 'Pedido #'.$orderId.' - PideAca',
                 'amount' => (float) $charge->amount,
                 'currency' => $charge->currency,
                 'external_reference' => 'charge:'.$charge->id,
                 'back_urls' => [
-                    'success' => rtrim($returnBaseUrl, '/').'?status=success&charge_id='.$charge->id,
-                    'failure' => rtrim($returnBaseUrl, '/').'?status=failure&charge_id='.$charge->id,
-                    'pending' => rtrim($returnBaseUrl, '/').'?status=pending&charge_id='.$charge->id,
+                    'success' => rtrim($returnBaseUrl, '/').'?status=success&charge_id='.$charge->id.$originQuery,
+                    'failure' => rtrim($returnBaseUrl, '/').'?status=failure&charge_id='.$charge->id.$originQuery,
+                    'pending' => rtrim($returnBaseUrl, '/').'?status=pending&charge_id='.$charge->id.$originQuery,
                 ],
                 'notification_url' => $notificationUrl,
             ], $sellerToken, $splitFee);
@@ -117,7 +122,7 @@ class CheckoutService
             $charge->update([
                 'transaction_reference' => $pref['id'],
                 'split_marketplace' => $split,
-            ]);
+            ] + $this->originAttributes($origin));
 
             return [
                 'charge' => $charge->fresh(),
@@ -135,12 +140,15 @@ class CheckoutService
      * garantia hasta que el trabajo se finalize, momento en el que PideAca
      * descuenta su comision y liquida el resto al prestador.
      *
+     * @param  array{app?: string|null, screen?: string|null, ref?: string|null, return_path?: string|null}  $origin
+     *         Desde que aplicacion y ventana se lanzo el cobro (ver PaymentOrigin).
      * @return array{charge: Charge, init_point: string, preference_id: string, amount: float}
      */
     public function startDepositCheckout(
         ServiceOrder $order,
         string $returnBaseUrl,
-        string $notificationUrl
+        string $notificationUrl,
+        array $origin = []
     ): array {
         if (! $this->gateway->configured()) {
             throw ValidationException::withMessages([
@@ -156,7 +164,7 @@ class CheckoutService
             ]);
         }
 
-        return DB::transaction(function () use ($order, $amount, $returnBaseUrl, $notificationUrl) {
+        return DB::transaction(function () use ($order, $amount, $returnBaseUrl, $notificationUrl, $origin) {
             $charge = Charge::where('order_type', 'service_order')
                 ->where('order_id', $order->id)
                 ->lockForUpdate()
@@ -195,15 +203,17 @@ class CheckoutService
                 );
             }
 
+            $originQuery = $this->originQuery($origin);
+
             $pref = $this->gateway->createPreference([
                 'title' => 'Seña - Servicio #'.$order->id.' - PideAca',
                 'amount' => $amount,
                 'currency' => 'ARS',
                 'external_reference' => 'charge:'.$charge->id,
                 'back_urls' => [
-                    'success' => rtrim($returnBaseUrl, '/').'?status=success&charge_id='.$charge->id,
-                    'failure' => rtrim($returnBaseUrl, '/').'?status=failure&charge_id='.$charge->id,
-                    'pending' => rtrim($returnBaseUrl, '/').'?status=pending&charge_id='.$charge->id,
+                    'success' => rtrim($returnBaseUrl, '/').'?status=success&charge_id='.$charge->id.$originQuery,
+                    'failure' => rtrim($returnBaseUrl, '/').'?status=failure&charge_id='.$charge->id.$originQuery,
+                    'pending' => rtrim($returnBaseUrl, '/').'?status=pending&charge_id='.$charge->id.$originQuery,
                 ],
                 'notification_url' => $notificationUrl,
             ]);
@@ -211,7 +221,7 @@ class CheckoutService
             $charge->update([
                 'transaction_reference' => $pref['id'],
                 'split_marketplace' => false,
-            ]);
+            ] + $this->originAttributes($origin));
 
             return [
                 'charge' => $charge->fresh(),
@@ -270,6 +280,40 @@ class CheckoutService
 
         Log::info('Seña pagada: la orden #'.$order->id.' queda en proceso (seña $'
             .number_format((float) $order->deposit_amount, 2, ',', '.').').');
+    }
+
+    /**
+     * Atributos del origen del pago que se guardan en el cobro.
+     *
+     * @param  array{app?: string|null, screen?: string|null, ref?: string|null, return_path?: string|null}  $origin
+     * @return array<string, string|null>
+     */
+    private function originAttributes(array $origin): array
+    {
+        return [
+            'origin_app' => $origin['app'] ?? null,
+            'origin_screen' => $origin['screen'] ?? null,
+            'origin_ref' => $origin['ref'] ?? null,
+            'return_path' => $origin['return_path'] ?? null,
+        ];
+    }
+
+    /**
+     * Datos del origen que viajan en la URL de retorno de Mercado Pago, para
+     * que la pagina de vuelta sepa de donde vino el pago sin depender de la
+     * base (y sin exponer el destino crudo).
+     *
+     * @param  array{app?: string|null, screen?: string|null, ref?: string|null, return_path?: string|null}  $origin
+     */
+    private function originQuery(array $origin): string
+    {
+        $params = array_filter([
+            'app' => $origin['app'] ?? null,
+            'screen' => $origin['screen'] ?? null,
+            'ref' => $origin['ref'] ?? null,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        return $params ? '&'.http_build_query($params) : '';
     }
 
     /**

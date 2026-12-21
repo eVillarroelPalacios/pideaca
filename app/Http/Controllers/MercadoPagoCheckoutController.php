@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Charge;
 use App\Models\MpSellerAccount;
 use App\Models\Order;
 use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Services\CheckoutService;
 use App\Services\MercadoPagoGateway;
+use App\Support\PaymentOrigin;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +26,10 @@ class MercadoPagoCheckoutController extends Controller
         $data = $request->validate([
             'order_type' => ['required', 'string', 'in:order,service_order'],
             'order_id' => ['required', 'integer', 'min:1'],
+            // Desde donde se lanzo el cobro: la aplicacion se deduce de la
+            // ruta (web o API movil) y la pantalla la manda el cliente.
+            'screen' => ['nullable', 'string', 'max:40'],
+            'ref' => ['nullable', 'string', 'max:120'],
         ]);
 
         $owner = $data['order_type'] === 'service_order'
@@ -37,12 +43,21 @@ class MercadoPagoCheckoutController extends Controller
             ], 404);
         }
 
+        $origin = $this->originFor($request, $data['screen'] ?? null, $data['ref'] ?? null);
+
+        // Desde el movil la vuelta es por la pagina puente, que devuelve a
+        // la app; en la web se vuelve a la seccion de origen.
+        $returnUrl = $origin['app'] === PaymentOrigin::APP_MOBILE
+            ? route('checkout.mp.return-movil')
+            : route('checkout.mp.return');
+
         try {
             $result = $this->checkout->startMercadoPago(
                 $data['order_type'],
                 (int) $data['order_id'],
-                route('checkout.mp.return'),
-                route('checkout.mp.webhook')
+                $returnUrl,
+                route('checkout.mp.webhook'),
+                $origin
             );
         } catch (ValidationException $e) {
             return response()->json([
@@ -87,12 +102,125 @@ class MercadoPagoCheckoutController extends Controller
         return response()->json(['success' => true, 'status' => $status]);
     }
 
+    /**
+     * Vuelta del pago en la web: se resuelve la ventana de origen y se
+     * redirige ahi al terminar de procesarse.
+     */
     public function retorno(Request $request)
     {
+        return $this->renderReturn($request, false);
+    }
+
+    /**
+     * Vuelta del pago desde la app movil: la pagina puente redirige al deep
+     * link de la app (y si no esta instalada, queda el acceso a la web).
+     */
+    public function retornoMovil(Request $request)
+    {
+        return $this->renderReturn($request, true);
+    }
+
+    /**
+     * Vista de vuelta del pago con el destino de origen ya resuelto.
+     */
+    private function renderReturn(Request $request, bool $isMobile): mixed
+    {
+        $context = $this->returnContext($request, $isMobile ? PaymentOrigin::APP_MOBILE : null);
+
         return view('checkout.mp-return', [
-            'status' => $request->input('status', 'pending'),
-            'chargeId' => $request->input('charge_id'),
+            'status' => $context['status'],
+            'chargeId' => $context['charge_id'],
+            'returnPath' => $context['return_path'],
+            'isMobile' => $isMobile,
         ]);
+    }
+
+    /**
+     * Contexto del retorno: destino de origen y estado real del cobro.
+     *
+     * El destino sale del cobro (guarda app, pantalla y destino ya
+     * resuelto); si no esta, se reconstruye con lo que viaja en la URL de
+     * Mercado Pago.
+     *
+     * @return array{status: string, charge_id: int|null, return_path: string}
+     */
+    private function returnContext(Request $request, ?string $forcedApp = null): array
+    {
+        $chargeId = (int) $request->input('charge_id');
+        $charge = $chargeId > 0 ? Charge::whereKey($chargeId)->first() : null;
+
+        $target = $this->resolveReturnTarget($request, $forcedApp, $charge);
+
+        return [
+            'status' => $this->effectiveStatus($request, $charge),
+            'charge_id' => $charge?->id,
+            'return_path' => $target['return_path'],
+        ];
+    }
+
+    /**
+     * Estado real del cobro: el webhook manda la verdad. El parametro de la
+     * URL solo sirve cuando todavia no se sabe el resultado.
+     */
+    private function effectiveStatus(Request $request, ?Charge $charge): string
+    {
+        if ($charge) {
+            if ($charge->status === Charge::STATUS_VERIFIED) {
+                return 'success';
+            }
+
+            if ($charge->status === Charge::STATUS_CANCELLED) {
+                return 'failure';
+            }
+
+            return 'pending';
+        }
+
+        $status = (string) $request->input('status', 'pending');
+
+        return in_array($status, ['success', 'failure', 'pending'], true) ? $status : 'pending';
+    }
+
+    /**
+     * Destino del retorno: primero se lee el cobro (guarda app, pantalla y
+     * destino ya resuelto); si no esta, se reconstruye con lo que viaja en la
+     * URL de Mercado Pago.
+     *
+     * @return array{app: string, screen: string|null, ref: string|null, return_path: string}
+     */
+    private function resolveReturnTarget(Request $request, ?string $forcedApp = null, ?Charge $charge = null): array
+    {
+        $charge = $charge ?: Charge::whereKey((int) $request->input('charge_id'))->first();
+
+        if ($charge && PaymentOrigin::isSafePath($charge->return_path)) {
+            return [
+                'app' => $charge->origin_app ?: ($forcedApp ?? PaymentOrigin::APP_WEB),
+                'screen' => $charge->origin_screen,
+                'ref' => $charge->origin_ref,
+                'return_path' => (string) $charge->return_path,
+            ];
+        }
+
+        return PaymentOrigin::resolve(
+            $forcedApp ?? $request->input('app'),
+            $request->input('screen'),
+            $request->input('ref')
+        );
+    }
+
+    /**
+     * Origen del cobro segun la ruta por la que entro: la web y la API
+     * movil comparten el metodo, asi que la aplicacion se deduce de la ruta.
+     *
+     * @return array{app: string, screen: string|null, ref: string|null, return_path: string}
+     */
+    private function originFor(Request $request, ?string $screen, ?string $ref): array
+    {
+        $app = $request->is('api/mobile/*')
+            ? PaymentOrigin::APP_MOBILE
+            : PaymentOrigin::APP_WEB;
+
+        return PaymentOrigin::resolve($app, $screen, $ref);
     }
 
     /**

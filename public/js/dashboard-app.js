@@ -6018,7 +6018,9 @@
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
                     },
-                    body: JSON.stringify({ order_type: 'order', order_id: order.id })
+                    // Pantalla de origen: al terminar el pago se vuelve a la
+                    // tienda del panel, no al inicio.
+                    body: JSON.stringify({ order_type: 'order', order_id: order.id, screen: 'comercios' })
                 }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
             }).then(function (r) {
                 if (!r) return;
@@ -18310,7 +18312,8 @@
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             },
-            body: JSON.stringify({ order_type: 'order', order_id: orderId })
+            // Pantalla de origen: al terminar el pago se vuelve a la tienda.
+            body: JSON.stringify({ order_type: 'order', order_id: orderId, screen: 'comercios' })
         })
         .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
         .then(function (r) {

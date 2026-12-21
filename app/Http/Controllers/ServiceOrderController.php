@@ -8,6 +8,7 @@ use App\Models\ServiceRating;
 use App\Models\ServiceType;
 use App\Services\CheckoutService;
 use App\Services\ServiceEscrowService;
+use App\Support\PaymentOrigin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -613,7 +614,8 @@ class ServiceOrderController extends Controller
                 $payment = $this->checkout->startDepositCheckout(
                     $serviceOrder,
                     route('checkout.mp.return'),
-                    route('checkout.mp.webhook')
+                    route('checkout.mp.webhook'),
+                    PaymentOrigin::web(PaymentOrigin::SCREEN_MIS_SERVICIOS, (string) $serviceOrder->id)
                 );
             } catch (ValidationException $e) {
                 return response()->json([
