@@ -233,6 +233,8 @@ class ProfileServicesController extends Controller
         }
 
         $subgroupId = (int) $data['subgroup_id'];
+        $subgroup = \App\Models\SubGroup::with('group.module')->find($subgroupId);
+        $wasHogar = \App\Support\ServiceTypeDefaults::isHogarProvider($provider);
         $exists = $provider->subgroups()->where('subgroup_id', $subgroupId)->exists();
 
         if ($exists) {
@@ -241,6 +243,13 @@ class ProfileServicesController extends Controller
         } else {
             $provider->subgroups()->attach($subgroupId);
             $message = 'Subgrupo agregado correctamente.';
+
+            // Prestador de Hogar: al tildar su primera categoria de Hogar,
+            // los tipos de servicio canonicos quedan activados de una.
+            $becomesHogar = (! $wasHogar) && \App\Support\ServiceTypeDefaults::isHogarGroup($subgroup?->group);
+            if ($becomesHogar) {
+                \App\Support\ServiceTypeDefaults::apply($provider);
+            }
         }
 
         return response()->json([

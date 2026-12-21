@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Group;
 use App\Models\Module;
 use App\Models\Page;
 use App\Models\Provider;
+use App\Models\SubGroup;
 use App\Models\ServiceType;
 use App\Models\TypeUser;
 use App\Models\User;
@@ -192,6 +194,59 @@ class ProviderServiceTypesTest extends TestCase
             'provider_id' => $provider->id,
             'service_type_id' => $tipo->id,
         ]);
+    }
+
+    public function test_primera_categoria_de_hogar_prende_los_tres_tipos(): void
+    {
+        $moduloHogar = Module::firstOrCreate(['description' => 'Hogar'], ['icon' => null]);
+        $grupoHogar = Group::create(['description' => 'Hogar', 'module_id' => $moduloHogar->id]);
+        $subgroup = SubGroup::create(['description' => 'Plomería', 'group_id' => $grupoHogar->id]);
+        $expectedIds = ServiceType::where('is_active', true)->orderBy('sort_order')->pluck('id')->all();
+        $this->assertCount(3, $expectedIds);
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/profile/subgroups/toggle', ['subgroup_id' => $subgroup->id])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $response = $this->actingAs($this->providerUser)->getJson('/profile/service-types')->assertStatus(200);
+        $this->assertEqualsCanonicalizing($expectedIds, $response->json('selected'));
+    }
+
+    public function test_categoria_de_comercio_no_prende_tipos(): void
+    {
+        $moduloMercado = Module::firstOrCreate(['description' => 'Mercado'], ['icon' => null]);
+        $grupoComercio = Group::create(['description' => 'Comercio', 'module_id' => $moduloMercado->id]);
+        $subgroup = SubGroup::create(['description' => 'Supermercado', 'group_id' => $grupoComercio->id]);
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/profile/subgroups/toggle', ['subgroup_id' => $subgroup->id])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $response = $this->actingAs($this->providerUser)->getJson('/profile/service-types')->assertStatus(200);
+        $this->assertSame([], $response->json('selected'));
+    }
+
+    public function test_tipos_existentes_no_son_pisados_al_agregar_hogar(): void
+    {
+        $moduloHogar = Module::firstOrCreate(['description' => 'Hogar'], ['icon' => null]);
+        $grupoHogar = Group::create(['description' => 'Hogar', 'module_id' => $moduloHogar->id]);
+        $subgroup = SubGroup::create(['description' => 'Plomería', 'group_id' => $grupoHogar->id]);
+        $tipo = ServiceType::where('code', 'QUOTE')->firstOrFail();
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/profile/service-types/toggle', ['service_type_id' => $tipo->id])
+            ->assertStatus(200)
+            ->assertJsonPath('selected', [$tipo->id]);
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/profile/subgroups/toggle', ['subgroup_id' => $subgroup->id])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $response = $this->actingAs($this->providerUser)->getJson('/profile/service-types')->assertStatus(200);
+        $this->assertSame([$tipo->id], $response->json('selected'));
     }
 
     public function test_cliente_con_el_modulo_no_puede_configurar(): void
