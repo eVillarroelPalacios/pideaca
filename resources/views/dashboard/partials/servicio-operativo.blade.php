@@ -488,7 +488,7 @@
             && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'QUOTED'].indexOf(o.status) >= 0) {
             acts.push('estimate');
         }
-        if (mine && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0) {
+        if (mine && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0 && !completionBlocked(o)) {
             acts.push('complete');
         }
         if (mine && o.status === 'COMPLETED' && !o.provider_rated) {
@@ -496,6 +496,57 @@
         }
 
         return acts;
+    }
+
+    // -- compuerta de finalizacion (alineada al backend ServiceOrderGate) --
+
+    function isQuoteFlow(o) {
+        return o && (o.order_type === 'EMERGENCY' || o.order_type === 'SCHEDULED');
+    }
+
+    function faltaPresupuesto(o) {
+        if (!isQuoteFlow(o)) return false;
+        if (['ACCEPTED', 'PROVIDER_DISPATCHED', 'QUOTED'].indexOf(o.status) < 0) return false;
+        return !(parseFloat(o.additional_cost || 0) > 0);
+    }
+
+    function depositPaid(o) {
+        if (!o) return false;
+        if (o.deposit_paid === true || o.deposit_paid === 1 || o.deposit_paid === '1') return true;
+        return !!(o.deposit_charge && o.deposit_charge.status === 'verified');
+    }
+
+    function faltaSena(o) {
+        if (!isQuoteFlow(o)) return false;
+        if (o.status === 'QUOTED') return false; // primero hay que aprobar el presupuesto
+        if (['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) < 0) return false;
+        if (!(parseFloat(o.additional_cost || 0) > 0)) return false;
+        return !depositPaid(o);
+    }
+
+    function completionBlocked(o) {
+        if (!o) return null;
+        if (o.status === 'QUOTED') {
+            return { code: 'PENDING_QUOTE', message: 'El cliente todavía tiene que aprobar el presupuesto.' };
+        }
+        if (o.order_type === 'QUOTE' && Array.isArray(o.quotes)) {
+            var accepted = o.quotes.some(function (q) {
+                return q.status === 'ACCEPTED' && o.merchant_id && q.provider_id === o.merchant_id;
+            });
+            if (!accepted) {
+                return { code: 'PENDING_QUOTE', message: 'El cliente todavía no aprobó la propuesta de presupuesto.' };
+            }
+            return null;
+        }
+        if (isQuoteFlow(o)) {
+            if (!(parseFloat(o.additional_cost || 0) > 0)) {
+                return { code: 'BUDGET_REQUIRED', message: 'Falta cargar el presupuesto y que el cliente lo apruebe.' };
+            }
+            if (!depositPaid(o)) {
+                return { code: 'DEPOSIT_PAYMENT_REQUIRED', message: 'El cliente todavía no pagó la seña.' };
+            }
+        }
+        return null;
     }
 
     function actionLabel(action, o) {
@@ -574,6 +625,7 @@
 
         html += '<div style="margin-top:10px;">' + budgetHtml(o) + '</div>';
         html += faltaPresupuestoHtml(o);
+        html += faltaSenaHtml(o);
         html += '<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;">' + timelineMini(o) + '</div>';
         html += myRatingHtml(o);
         html += actionButtons(o, opts);
@@ -623,6 +675,7 @@
         html += '<div style="font-size:11px;font-weight:700;color:#94a3b8;margin:0 0 6px;text-transform:uppercase;letter-spacing:.5px;">Presupuesto</div>';
         html += budgetHtml(o);
         html += faltaPresupuestoHtml(o);
+        html += faltaSenaHtml(o);
 
         html += '<div style="height:1px;background:#e5e7eb;margin:14px 0;"></div>';
 
@@ -720,19 +773,28 @@
      * (precio y detalle): es lo que el cliente ve y aprueba. Con la orden ya
      * aceptada y sin presupuesto, se avisa y se ofrece abrir el formulario.
      */
-    function faltaPresupuesto(o) {
-        if (!o) return false;
-        if (o.order_type !== 'EMERGENCY') return false;
-        if (['ACCEPTED', 'PROVIDER_DISPATCHED'].indexOf(o.status) < 0) return false;
-        return !(parseFloat(o.additional_cost || 0) > 0);
-    }
-
     function faltaPresupuestoHtml(o) {
         if (!faltaPresupuesto(o)) return '';
         return '<div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;margin-top:10px;">'
             + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta cargar el presupuesto</p>'
             + '<p style="font-size:12px;color:#7c2d12;margin:0 0 8px;line-height:1.5;">El cliente todavia no ve ningun precio. Cargalo para que pueda aprobar el trabajo.</p>'
             + '<button type="button" onclick="window.FdServicioUI.act(\'estimate\',' + o.id + ')" style="background:#6d28d9;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Cargar presupuesto</button>'
+            + '</div>';
+    }
+
+    function faltaSenaHtml(o) {
+        if (!faltaSena(o)) return '';
+        var deposit = parseFloat((o && o.deposit_amount) || 0);
+        if (!(deposit > 0) && o) {
+            var total = parseFloat(o.total_amount || 0) || (parseFloat(o.visit_fee || 0) + parseFloat(o.additional_cost || 0));
+            var percent = parseFloat(o.deposit_percent || 0);
+            if (total > 0 && percent > 0) deposit = Math.round(total * percent) / 100;
+        }
+        return '<div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;margin-top:10px;">'
+            + '<p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0 0 4px;">Falta el pago de la seña</p>'
+            + '<p style="font-size:12px;color:#7c2d12;margin:0;line-height:1.5;">El cliente tiene que pagar la seña'
+            + (deposit > 0 ? ' (' + money(deposit) + ')' : '')
+            + ' para que puedas finalizar el trabajo. Mientras tanto no se puede cerrar.</p>'
             + '</div>';
     }
 

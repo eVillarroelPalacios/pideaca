@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Charge;
 use App\Models\Group;
 use App\Models\Provider;
 use App\Models\ServiceOrder;
@@ -315,7 +316,11 @@ class ProviderOrdersTest extends TestCase
 
         $order = $this->makeOrder($client, ServiceOrder::TYPE_SCHEDULED, ServiceOrder::STATUS_PROVIDER_DISPATCHED, $subgroup->id);
         $order->merchant_id = $provider->id;
+        $order->additional_cost = 1500;
+        $order->total_amount = 1500;
+        $order->deposit_amount = 150;
         $order->save();
+        $this->senaVerificada($order, 150);
 
         $this->actingAs($owner, 'sanctum')
             ->post('/api/mobile/v1/provider/orders/'.$order->id.'/complete', [
@@ -338,7 +343,9 @@ class ProviderOrdersTest extends TestCase
         $order->merchant_id = $provider->id;
         $order->additional_cost = 2500;
         $order->total_amount = 2500;
+        $order->deposit_amount = 250;
         $order->save();
+        $this->senaVerificada($order, 250);
 
         // Aprobar el estimado pasa a IN_PROGRESS.
         $this->actingAs($client, 'sanctum')
@@ -442,6 +449,18 @@ class ProviderOrdersTest extends TestCase
         }
 
         return $subgroup;
+    }
+
+    private function senaVerificada(ServiceOrder $order, float $amount): Charge
+    {
+        return Charge::create([
+            'module' => 'hogar',
+            'order_type' => 'service_order',
+            'order_id' => $order->id,
+            'amount' => $amount,
+            'method' => Charge::METHOD_MERCADOPAGO,
+            'status' => Charge::STATUS_VERIFIED,
+        ]);
     }
 
     private function makeOrder(User $client, string $type, string $status, int $subgroupId): ServiceOrder

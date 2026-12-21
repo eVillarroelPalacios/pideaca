@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Charge;
 use App\Models\Group;
 use App\Models\Provider;
 use App\Models\ServiceOrder;
@@ -310,6 +311,7 @@ class ServiceCompletionEscrowRatingTest extends TestCase
             'additional_cost' => 1500,
             'total_amount' => 1500,
         ]);
+        $this->senaVerificada($urgencia, 150);
 
         $this->actingAs($this->providerUser)
             ->post('/api/v1/provider/service-orders/'.$urgencia->id.'/complete', [
@@ -510,7 +512,7 @@ class ServiceCompletionEscrowRatingTest extends TestCase
 
     private function cita(array $overrides = []): ServiceOrder
     {
-        return ServiceOrder::create(array_merge([
+        $orden = ServiceOrder::create(array_merge([
             'customer_id' => $this->customer->id,
             'merchant_id' => $this->provider->id,
             'sub_group_id' => $this->subgroup->id,
@@ -520,12 +522,29 @@ class ServiceCompletionEscrowRatingTest extends TestCase
             'fulfillment' => 'AT_HOME',
             'payment_method' => 'cash',
             'payment_mode' => 'DEPOSIT',
-            'deposit_amount' => 10000,
+            'deposit_amount' => 2000,
             'visit_fee' => 0,
-            'additional_cost' => 0,
+            // El cierre ahora exige presupuesto cargado y seña verificada.
+            'additional_cost' => 20000,
             'total_amount' => 20000,
             'escrow_status' => ServiceOrder::ESCROW_HOLDING,
         ], $overrides));
+
+        $this->senaVerificada($orden, 2000);
+
+        return $orden;
+    }
+
+    private function senaVerificada(ServiceOrder $orden, float $amount): Charge
+    {
+        return Charge::create([
+            'module' => 'hogar',
+            'order_type' => 'service_order',
+            'order_id' => $orden->id,
+            'amount' => $amount,
+            'method' => Charge::METHOD_MERCADOPAGO,
+            'status' => Charge::STATUS_VERIFIED,
+        ]);
     }
 
     private function urgencia(array $overrides = []): ServiceOrder

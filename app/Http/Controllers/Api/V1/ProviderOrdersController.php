@@ -528,25 +528,20 @@ class ProviderOrdersController extends Controller
             ], 404);
         }
 
-        if ($serviceOrder->status === ServiceOrder::STATUS_QUOTED) {
-            return response()->json([
+        $blocked = \App\Support\ServiceOrderGate::completionBlocker($serviceOrder, $this->escrow());
+        if ($blocked) {
+            $payload = [
                 'success' => false,
-                'message' => 'El trabajo tiene una cotización pendiente de aprobación antes de poder completarlo.',
-                'code' => 'PENDING_QUOTE',
+                'code' => $blocked['code'],
+                'message' => $blocked['message'],
                 'status' => $serviceOrder->status,
-            ], 409);
-        }
+            ];
 
-        // Compuerta de la seña: sin el pago verificado de la seña el
-        // trabajo no sigue. El profesional espera a que el cliente pague.
-        if ((float) $serviceOrder->additional_cost > 0 && ! $this->escrow()->depositPaid($serviceOrder)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'El cliente tiene que pagar la seña antes de que puedas cerrar el trabajo.',
-                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
-                'deposit_amount' => $this->escrow()->depositFor($serviceOrder),
-                'status' => $serviceOrder->status,
-            ], 409);
+            if (isset($blocked['deposit_amount'])) {
+                $payload['deposit_amount'] = $blocked['deposit_amount'];
+            }
+
+            return response()->json($payload, 409);
         }
 
         if (! in_array($serviceOrder->status, [
