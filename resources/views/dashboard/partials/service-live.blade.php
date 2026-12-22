@@ -15,8 +15,21 @@
 
         <div style="display:flex;flex-wrap:wrap;min-height:0;flex:1;">
             <div id="fd-live-map-wrap" style="flex:1 1 460px;min-width:0;">
-                <div id="fd-live-map" style="height:100%;min-height:320px;background:#f1f5f9;"></div>
+                <div class="fd-live-head">
+                    <div style="min-width:0;">
+                        <span id="fd-live-status-chip" class="fd-live-chip">En camino</span>
+                        <p id="fd-live-status-title" class="fd-live-title">Va en camino</p>
+                        <p id="fd-live-status-sub" class="fd-live-sub">El prestador salió a atender tu servicio.</p>
+                    </div>
+                    <span id="fd-live-eta-chip" class="fd-live-eta-chip">Llega en 12 min</span>
+                </div>
+
+                <div id="fd-live-steps" class="fd-live-steps"></div>
+
+                <div id="fd-live-map" style="height:100%;min-height:260px;background:#f1f5f9;"></div>
                 <p id="fd-live-eta" style="font-size:12px;color:#334155;margin:0;padding:8px 12px;border-top:1px solid #e5e7eb;background:#f8fafc;"></p>
+
+                <div id="fd-live-card" class="fd-live-card" style="display:none;"></div>
             </div>
 
             <div id="fd-live-chat-panel" style="display:flex;flex-direction:column;border-left:1px solid #e5e7eb;">
@@ -36,6 +49,7 @@
 <style>
     /* El tamano de la ventana va por CSS (no inline) para que la variante
        "solo chat" del prestador pueda ajustarla. */
+    #fd-live-overlay{ --fd-orange:#D24C19; --fd-navy:#0c2a4d; }
     #fd-live-overlay > #fd-live-box{
         width:100%;max-width:940px;
     }
@@ -54,6 +68,97 @@
     #fd-live-overlay.fd-live-sin-mapa #fd-live-chat-msgs{
         height:240px;
     }
+
+    /* ------------------------------------------------- estado del traslado */
+    #fd-live-overlay .fd-live-head{
+        display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+        padding:12px 14px 0;
+    }
+    #fd-live-overlay .fd-live-chip{
+        display:inline-block;background:#fff7ed;color:var(--fd-orange);border:1px solid #fdba74;
+        border-radius:9999px;padding:3px 10px;font-size:10.5px;font-weight:800;
+        letter-spacing:.04em;text-transform:uppercase;
+    }
+    #fd-live-overlay .fd-live-title{
+        margin:7px 0 0;font-size:16px;font-weight:800;color:var(--fd-navy);line-height:1.25;
+    }
+    #fd-live-overlay .fd-live-sub{
+        margin:3px 0 0;font-size:12.5px;color:#64748b;line-height:1.4;
+    }
+    #fd-live-overlay .fd-live-eta-chip{
+        flex:none;display:inline-block;background:#fff;border:1px solid #fdba74;color:var(--fd-orange);
+        border-radius:9999px;padding:6px 12px;font-size:12.5px;font-weight:800;white-space:nowrap;
+    }
+
+    /* ------------------------------------------------------- pasos del viaje */
+    #fd-live-overlay .fd-live-steps{
+        display:flex;align-items:flex-start;padding:12px 14px 4px;overflow-x:auto;
+    }
+    #fd-live-overlay .fd-live-step{
+        display:flex;flex-direction:column;align-items:center;width:76px;flex:none;
+    }
+    #fd-live-overlay .fd-live-step-ico{
+        width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+        border:1px solid #e2e8f0;background:#e2e8f0;font-size:14px;
+    }
+    #fd-live-overlay .fd-live-step.done .fd-live-step-ico,
+    #fd-live-overlay .fd-live-step.now .fd-live-step-ico{
+        background:var(--fd-orange);border-color:var(--fd-orange);
+    }
+    #fd-live-overlay .fd-live-step.now .fd-live-step-ico{
+        box-shadow:0 0 0 5px #ffe9df;
+    }
+    #fd-live-overlay .fd-live-step-label{
+        margin-top:6px;font-size:11px;line-height:1.25;text-align:center;color:#94a3b8;font-weight:600;
+    }
+    #fd-live-overlay .fd-live-step.done .fd-live-step-label{ color:#334155; }
+    #fd-live-overlay .fd-live-step.now .fd-live-step-label{ color:var(--fd-orange); font-weight:800; }
+    #fd-live-overlay .fd-live-step-line{
+        flex:1;min-width:14px;height:3px;border-radius:2px;background:#e2e8f0;margin-top:29px;
+    }
+    #fd-live-overlay .fd-live-step-line.done{ background:var(--fd-orange); }
+
+    /* ---------------------------------------------------- card del prestador */
+    #fd-live-overlay .fd-live-card{
+        display:flex;align-items:center;gap:10px;margin:10px 14px 14px;padding:10px 12px;
+        border:1px solid #e5e7eb;border-radius:10px;background:#fff;
+    }
+    #fd-live-overlay .fd-live-card-avatar{
+        width:40px;height:40px;border-radius:50%;overflow:hidden;flex:none;
+        border:2px solid var(--fd-orange);background:#fff;
+    }
+    #fd-live-overlay .fd-live-card-avatar img{
+        width:100%;height:100%;object-fit:cover;display:block;
+    }
+    #fd-live-overlay .fd-live-card-text{ min-width:0; flex:1; }
+    #fd-live-overlay .fd-live-card-name{
+        margin:0;font-size:13.5px;font-weight:800;color:var(--fd-navy);
+    }
+    #fd-live-overlay .fd-live-card-sub{
+        margin:2px 0 0;font-size:12px;color:#64748b;
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    #fd-live-overlay .fd-live-card-meta{
+        margin:3px 0 0;font-size:11.5px;color:var(--fd-orange);font-weight:700;
+    }
+    #fd-live-overlay .fd-live-card-actions{
+        display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end;
+    }
+    #fd-live-overlay .fd-live-card-btn{
+        display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #cbd5e1;
+        color:#0c2a4d;border-radius:6px;padding:7px 11px;font-size:11.5px;font-weight:700;
+        text-decoration:none;cursor:pointer;white-space:nowrap;
+    }
+    #fd-live-overlay .fd-live-card-btn.brand{
+        background:var(--fd-orange);border-color:var(--fd-orange);color:#fff;
+    }
+    #fd-live-overlay .fd-live-card-btn:hover{ opacity:.9; }
+
+    /* El marcador del prestador se desliza por la calle entre cada polling. */
+    #fd-live-overlay .fd-track-divicon.fd-live-driver{
+        transition:transform 4.5s linear;
+    }
+
     #fd-live-overlay .fd-live-bubble{
         max-width:88%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.45;word-break:break-word;
     }
@@ -73,7 +178,7 @@
     #fd-live-overlay .fd-pin-origin{width:38px;height:38px;background:#0c2a4d;}
     #fd-live-overlay .fd-pin-dest{width:38px;height:38px;background:#047857;}
     #fd-live-overlay .fd-pin-provider{
-        width:44px;height:44px;background:#fff;border:3px solid #fff;overflow:hidden;
+        width:44px;height:44px;background:#fff;border:3px solid #D24C19;overflow:hidden;
     }
     #fd-live-overlay .fd-pin-provider img{
         width:100%;height:100%;border-radius:50%;display:block;object-fit:cover;
@@ -151,6 +256,128 @@
             return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
         }
 
+        // ------------------------------------------------- estado del traslado
+
+        // Los pasos del viaje (patron de las apps de reparto).
+        var PASOS = [
+            { key: 'ACCEPTED', label: 'Aceptado', icon: '✓' },
+            { key: 'PROVIDER_DISPATCHED', label: 'En camino', icon: '🛵' },
+            { key: 'IN_PROGRESS', label: 'Trabajando', icon: '🔧' },
+            { key: 'COMPLETED', label: 'Completado', icon: '🏠' }
+        ];
+
+        var ESTADOS = {
+            ACCEPTED: {
+                chip: 'Confirmado',
+                title: 'Tu prestador confirmó',
+                sub: 'Está organizando el trabajo para salir.'
+            },
+            PROVIDER_DISPATCHED: {
+                chip: 'En camino',
+                title: 'Va en camino',
+                sub: 'El prestador salió a atender tu servicio.'
+            },
+            IN_PROGRESS: {
+                chip: 'Trabajando',
+                title: 'Está trabajando en tu domicilio',
+                sub: 'Cuando termine, vas a poder liberar el pago.'
+            },
+            COMPLETED: {
+                chip: 'Completado',
+                title: 'Terminó el trabajo',
+                sub: 'Confirmá y liberá el pago cuando estés conforme.'
+            }
+        };
+
+        function paintStatus(data) {
+            var estado = ESTADOS[data.status] || {
+                chip: 'En camino',
+                title: 'Va en camino',
+                sub: 'El prestador salió a atender tu servicio.'
+            };
+
+            var chip = document.getElementById('fd-live-status-chip');
+            var title = document.getElementById('fd-live-status-title');
+            var sub = document.getElementById('fd-live-status-sub');
+
+            if (chip) chip.textContent = estado.chip;
+            if (title) title.textContent = estado.title;
+            if (sub) sub.textContent = estado.sub;
+        }
+
+        function paintSteps(status) {
+            var box = document.getElementById('fd-live-steps');
+            if (!box) return;
+
+            var actual = 0;
+            for (var i = 0; i < PASOS.length; i++) {
+                if (PASOS[i].key === status) { actual = i; break; }
+            }
+
+            var html = '';
+
+            PASOS.forEach(function (paso, i) {
+                var done = i < actual;
+                var now = i === actual;
+
+                html += '<div class="fd-live-step' + (done ? ' done' : '') + (now ? ' now' : '') + '">'
+                    + '<div class="fd-live-step-ico">' + paso.icon + '</div>'
+                    + '<div class="fd-live-step-label">' + esc(paso.label) + '</div>'
+                    + '</div>';
+
+                if (i < PASOS.length - 1) {
+                    html += '<div class="fd-live-step-line' + (done ? ' done' : '') + '"></div>';
+                }
+            });
+
+            box.innerHTML = html;
+        }
+
+        // ------------------------------------------------- card del prestador
+
+        function phoneDigits(phone) {
+            return String(phone || '').replace(/[^\d+]/g, '');
+        }
+
+        function paintCard(data, mins) {
+            var card = document.getElementById('fd-live-card');
+            if (!card) return;
+
+            if (!data.provider || !data.map_available) {
+                card.style.display = 'none';
+                card.innerHTML = '';
+                return;
+            }
+
+            var p = data.provider;
+            var km = data.route_distance_m ? (Math.round(data.route_distance_m / 100) / 10) : null;
+
+            var meta = [];
+            if (km !== null) meta.push('Estamos a ' + km + ' km');
+            if (mins !== null) meta.push('Llega en ' + mins + ' min');
+
+            var html = '<div class="fd-live-card-avatar"><img src="' + LOGO_PIDEACA + '" alt="PideAca"></div>'
+                + '<div class="fd-live-card-text">'
+                + '<p class="fd-live-card-name">' + esc(p.business_name || 'El prestador') + '</p>'
+                + '<p class="fd-live-card-sub">' + esc(data.origin.address || '') + '</p>'
+                + '<p class="fd-live-card-meta">' + esc(meta.join(' · ')) + '</p>'
+                + '</div>';
+
+            var digitos = phoneDigits(p.phone || p.whatsapp);
+
+            if (digitos) {
+                html += '<div class="fd-live-card-actions">'
+                    + '<a class="fd-live-card-btn" href="tel:' + digitos + '">☎ Llamar</a>'
+                    + '<a class="fd-live-card-btn brand" target="_blank" rel="noopener" href="https://wa.me/'
+                    + digitos + '?text=' + encodeURIComponent('Hola ' + (p.business_name || '') + ', soy el cliente del servicio #'
+                    + (data.order_id || '') + '.') + '">WhatsApp</a>'
+                    + '</div>';
+            }
+
+            card.innerHTML = html;
+            card.style.display = 'flex';
+        }
+
         // ------------------------------------------------------------- mapa
 
         function initMap() {
@@ -197,6 +424,12 @@
             if (!state.map || !data) return;
 
             var eta = document.getElementById('fd-live-eta');
+            var etaChip = document.getElementById('fd-live-eta-chip');
+
+            var mins = (data.eta_minutes !== null && data.eta_minutes !== undefined) ? data.eta_minutes : null;
+
+            paintStatus(data);
+            paintSteps(data.status);
 
             if (!data.map_available || !data.origin || !data.destination) {
                 if (eta) {
@@ -204,6 +437,8 @@
                         ? 'El prestador está trabajando en tu domicilio.'
                         : 'El mapa todavía no está disponible.';
                 }
+                if (etaChip) etaChip.style.display = 'none';
+                paintCard(data, mins);
                 return;
             }
 
@@ -216,8 +451,9 @@
                 ? data.route.map(function (p) { return [p.latitude, p.longitude]; })
                 : [o, d];
 
-            var mins = (data.eta_minutes !== null && data.eta_minutes !== undefined) ? data.eta_minutes : null;
-            var etiqueta = mins !== null ? ('Llega en ' + mins + ' min') : 'En camino';
+            // El globo del marcador lleva el nombre del prestador (como en las
+            // apps de reparto); el ETA va en el chip del encabezado.
+            var etiqueta = String((data.provider && data.provider.business_name) || 'El prestador').split(' ')[0];
 
             if (!state.origin) {
                 state.origin = o;
@@ -228,8 +464,11 @@
                 L.marker(d, { icon: pinIcon('<div class="fd-pin fd-pin-dest">&#8965;</div>', 38), title: 'Tu domicilio' })
                     .addTo(state.map).bindPopup('Tu domicilio');
 
-                state.marker = L.marker(o, { icon: providerIcon(etiqueta), title: 'Tu prestador' })
-                    .addTo(state.map);
+                state.marker = L.marker(o, {
+                    icon: providerIcon(etiqueta),
+                    title: 'Tu prestador',
+                    className: 'fd-track-divicon fd-live-driver'
+                }).addTo(state.map);
 
                 // Casing blanco debajo de la linea naranja: el recorrido se
                 // lee como una ruta, no como un trazo de color.
@@ -238,7 +477,7 @@
                 }).addTo(state.map);
 
                 state.route = L.polyline(recorrido, {
-                    color: '#ea580c', weight: 6, opacity: 0.95, lineJoin: 'round', lineCap: 'round'
+                    color: '#D24C19', weight: 6, opacity: 0.95, lineJoin: 'round', lineCap: 'round'
                 }).addTo(state.map);
 
                 state.map.fitBounds(L.latLngBounds(recorrido).pad(0.25));
@@ -249,6 +488,13 @@
                 state.marker.setLatLng(pos);
                 state.marker.setIcon(providerIcon(etiqueta));
             }
+
+            if (etaChip) {
+                etaChip.style.display = mins !== null ? 'inline-block' : 'none';
+                etaChip.textContent = mins !== null ? ('Llega en ' + mins + ' min') : '';
+            }
+
+            paintCard(data, mins);
 
             if (eta) {
                 var_extra = '';

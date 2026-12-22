@@ -167,7 +167,9 @@ class ServiceTrackingTest extends TestCase
             ->assertJsonPath('data.simulated', true)
             ->assertJsonPath('data.map_available', true)
             ->assertJsonPath('data.origin.label', 'Casa Tracking')
+            ->assertJsonPath('data.origin.address', 'Av. Siempreviva 742')
             ->assertJsonPath('data.destination.label', 'Tu domicilio')
+            ->assertJsonPath('data.destination.address', 'Salvador soreda 6174')
             ->assertJsonPath('data.provider.business_name', 'Casa Tracking');
     }
 

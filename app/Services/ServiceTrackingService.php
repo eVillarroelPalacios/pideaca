@@ -32,8 +32,8 @@ class ServiceTrackingService
      *     order_id: int,
      *     status: string,
      *     provider: array<string, mixed>|null,
-     *     origin: array{latitude: float, longitude: float, label: string}|null,
-     *     destination: array{latitude: float, longitude: float, label: string}|null,
+     *     origin: array{latitude: float, longitude: float, label: string, address: string|null}|null,
+     *     destination: array{latitude: float, longitude: float, label: string, address: string|null}|null,
      *     provider_location: array{latitude: float, longitude: float}|null,
      *     route: array<int, array{latitude: float, longitude: float}>|null,
      *     route_distance_m: float|null,
@@ -139,7 +139,12 @@ class ServiceTrackingService
             $lng = (float) $order->longitude;
 
             if ($lat !== 0.0 || $lng !== 0.0) {
-                return ['latitude' => $lat, 'longitude' => $lng, 'label' => 'Tu domicilio'];
+                return [
+                    'latitude' => $lat,
+                    'longitude' => $lng,
+                    'label' => 'Tu domicilio',
+                    'address' => $this->addressText($order->customer?->primaryAddress),
+                ];
             }
         }
 
@@ -171,6 +176,7 @@ class ServiceTrackingService
                     'latitude' => (float) $coordenadas['latitude'],
                     'longitude' => (float) $coordenadas['longitude'],
                     'label' => 'Tu domicilio',
+                    'address' => $this->addressText($direccion),
                 ];
             }
         }
@@ -181,7 +187,7 @@ class ServiceTrackingService
     /**
      * Punto de una direccion (solo si tiene coordenadas utilizables).
      *
-     * @return array{latitude: float, longitude: float, label: string}|null
+     * @return array{latitude: float, longitude: float, label: string, address: string|null}|null
      */
     private function point(?Address $direccion, string $label): ?array
     {
@@ -196,7 +202,40 @@ class ServiceTrackingService
             return null;
         }
 
-        return ['latitude' => $lat, 'longitude' => $lng, 'label' => $label];
+        return [
+            'latitude' => $lat,
+            'longitude' => $lng,
+            'label' => $label,
+            'address' => $this->addressText($direccion),
+        ];
+    }
+
+    /**
+     * Direccion en texto (calle + numero + piso) para mostrarla en la card
+     * del prestador.
+     */
+    private function addressText(?Address $direccion): ?string
+    {
+        if (! $direccion) {
+            return null;
+        }
+
+        $calle = trim((string) $direccion->street);
+
+        if ($calle === '') {
+            return null;
+        }
+
+        $numero = trim((string) $direccion->number);
+        $piso = trim((string) $direccion->floor_apartment);
+
+        $texto = $calle.($numero !== '' ? ' '.$numero : '');
+
+        if ($piso !== '') {
+            $texto .= ', '.$piso;
+        }
+
+        return $texto;
     }
 
     /**
