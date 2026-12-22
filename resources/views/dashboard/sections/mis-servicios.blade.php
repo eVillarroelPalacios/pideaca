@@ -227,8 +227,20 @@
         if (o.status === 'COMPLETED' && !o.customer_rated && o.escrow_status === 'RELEASED') {
             list.push({ act: 'rate', label: 'Calificar al prestador', title: 'Calificar al prestador', bg: '#D24C19', fg: '#fff', border: 'none' });
         }
-        if (o.merchant_id && ['PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0) {
-            list.push({ act: 'live', label: 'Ver en vivo', title: 'Ver donde viene el prestador y chatear con el', bg: '#0c2a4d', fg: '#fff', border: 'none' });
+        // El chat se cierra cuando el trabajo termina. Antes de que el
+        // prestador salga en camino solo se puede chatear (el mapa todavia
+        // no sirve); despues, el boton abre el mapa con el chat.
+        if (o.merchant_id && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0) {
+            var enCamino = ['PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0;
+
+            list.push({
+                act: 'live',
+                label: enCamino ? 'Ver en vivo' : 'Mensajes',
+                title: enCamino ? 'Ver donde viene el prestador y chatear con el' : 'Chatear con el prestador',
+                bg: '#0c2a4d',
+                fg: '#fff',
+                border: 'none'
+            });
         }
         return list;
     }
@@ -510,7 +522,15 @@
         // Seguimiento en vivo: mapa con la posicion del prestador + chat.
         if (act === 'live') {
             if (window.FdServiceLive) {
-                window.FdServiceLive.open(orderId, { role: 'cliente', showMap: true });
+                var orden = null;
+
+                for (var i = 0; i < MIS_ALL.length; i++) {
+                    if (Number(MIS_ALL[i].id) === Number(orderId)) { orden = MIS_ALL[i]; break; }
+                }
+
+                var enCamino = orden && ['PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(orden.status) >= 0;
+
+                window.FdServiceLive.open(orderId, { role: 'cliente', showMap: !!enCamino });
             }
             return;
         }

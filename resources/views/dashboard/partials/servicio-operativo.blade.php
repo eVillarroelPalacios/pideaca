@@ -494,10 +494,10 @@
         if (mine && o.status === 'COMPLETED' && !o.provider_rated && o.escrow_status === 'RELEASED') {
             acts.push('rate');
         }
-        // Conversacion en vivo con el cliente: disponible desde que la
-        // orden es suya.
+        // Conversacion con el cliente: el chat se cierra cuando el trabajo
+        // termina.
         if (mine && o.merchant_id && o.customer_id
-            && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS', 'COMPLETED'].indexOf(o.status) >= 0) {
+            && ['ACCEPTED', 'PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) >= 0) {
             acts.push('mensajes');
         }
 
