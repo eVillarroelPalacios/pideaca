@@ -14,6 +14,7 @@ use App\Models\ServiceType;
 use App\Models\SubGroup;
 use App\Models\User;
 use App\Services\DriverWalletService;
+use App\Services\GeocodingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -714,7 +715,13 @@ class ProfileController extends Controller
         ]);
 
         $user = Auth::user();
-        $address = $user->primaryAddress();
+        $existing = $user->primaryAddress()->first();
+
+        // Las coordenadas se resuelven con la misma politica que la app movil:
+        // se conservan si el texto no cambio y solo se geocodifica cuando
+        // falta (nunca se pisan con null a ciegas). Asi toda direccion guardada
+        // desde la web queda ubicada y el mapa del seguimiento funciona.
+        $coords = app(GeocodingService::class)->resolveFromIds($request->all(), $existing);
 
         $data = [
             'country_id' => $request->country_id,
@@ -724,13 +731,13 @@ class ProfileController extends Controller
             'floor_apartment' => $request->floor_apartment,
             'postal_code' => $request->postal_code,
             'notes' => $request->notes,
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
+            'latitude' => $coords['latitude'],
+            'longitude' => $coords['longitude'],
             'is_primary' => true,
         ];
 
-        if ($address->exists()) {
-            $address->update($data);
+        if ($existing) {
+            $existing->update($data);
         } else {
             $user->addresses()->create($data);
         }

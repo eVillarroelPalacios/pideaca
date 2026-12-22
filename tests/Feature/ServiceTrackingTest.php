@@ -114,13 +114,10 @@ class ServiceTrackingTest extends TestCase
 
         $this->provider->subgroups()->attach($this->subgroup->id);
 
-        // Nominatim nunca se llama de verdad en los tests (la direccion del
-        // cliente ya viene con coordenadas).
-        Http::fake([
-            'nominatim.openstreetmap.org/*' => Http::response([], 200),
-        ]);
-
         // La ruta se cachea 6 h: cada test arranca sin cache.
+        // (Nominatim no se fakea aca a proposito: Http::fake() mergea los
+        // stubs y el primero que matchea gana; cada test que lo necesita
+        // registra el suyo.)
         Cache::flush();
     }
 
@@ -297,6 +294,95 @@ class ServiceTrackingTest extends TestCase
         $this->assertNotNull($response->json('data.eta_minutes'));
     }
 
+    public function test_el_origen_se_geocodifica_y_se_guarda_si_faltan_coordenadas(): void
+    {
+        // El comercio cargo su direccion desde la web: sin coordenadas.
+        $this->providerUser->primaryAddress()->update([
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+
+        Http::fake([
+            'router.project-osrm.org/*' => Http::response([
+                'code' => 'Ok',
+                'routes' => [[
+                    'distance' => 5200.4,
+                    'duration' => 780.0,
+                    'geometry' => [
+                        'type' => 'LineString',
+                        'coordinates' => self::RUTA,
+                    ],
+                ]],
+            ], 200),
+            'nominatim.openstreetmap.org/*' => Http::response([
+                [
+                    'lat' => '-34.6678',
+                    'lon' => '-58.4221',
+                ],
+            ], 200),
+        ]);
+
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk()
+            ->assertJsonPath('data.map_available', true)
+            ->assertJsonPath('data.map_reason', null)
+            ->assertJsonPath('data.origin.latitude', -34.6678);
+
+        // La direccion queda guardada con coordenadas: no se vuelve a consultar.
+        $this->assertNotNull($this->providerUser->primaryAddress()->first()->fresh()->latitude);
+    }
+
+    public function test_avisa_que_falta_la_direccion_del_prestador(): void
+    {
+        $this->providerUser->primaryAddress()->update([
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+
+        // Sin calle no hay nada que geocodificar.
+        $this->providerUser->primaryAddress()->update(['street' => null]);
+
+        Http::fake([
+            'nominatim.openstreetmap.org/*' => Http::response([], 200),
+        ]);
+
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk()
+            ->assertJsonPath('data.map_available', false)
+            ->assertJsonPath('data.map_reason', 'provider_address');
+    }
+
+    public function test_avisa_que_falta_la_direccion_del_cliente(): void
+    {
+        $this->customer->primaryAddress()->update([
+            'latitude' => null,
+            'longitude' => null,
+            'street' => null,
+        ]);
+
+        Http::fake([
+            'nominatim.openstreetmap.org/*' => Http::response([], 200),
+        ]);
+
+        $orden = $this->orden([
+            'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+
+        $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk()
+            ->assertJsonPath('data.map_available', false)
+            ->assertJsonPath('data.map_reason', 'client_address');
+    }
+
     public function test_sin_mapa_si_el_trabajo_no_esta_en_camino(): void
     {
         $orden = $this->orden(['status' => ServiceOrder::STATUS_ACCEPTED]);
@@ -305,6 +391,7 @@ class ServiceTrackingTest extends TestCase
             ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
             ->assertOk()
             ->assertJsonPath('data.map_available', false)
+            ->assertJsonPath('data.map_reason', 'not_dispatched')
             ->assertJsonPath('data.provider_location', null);
     }
 

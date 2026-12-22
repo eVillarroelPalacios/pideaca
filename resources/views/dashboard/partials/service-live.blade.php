@@ -335,6 +335,30 @@
 
         // ------------------------------------------------- card del prestador
 
+        /**
+         * Por que no se puede mostrar el mapa: le decimos al cliente que
+         * falta (y al prestador que cargue su direccion).
+         */
+        function mapMessage(data) {
+            if (data.map_reason === 'provider_address') {
+                return 'El prestador todavía no cargó su dirección con ubicación: todavía no se puede mostrar el mapa.';
+            }
+
+            if (data.map_reason === 'client_address') {
+                return 'Cargá tu dirección con ubicación en tu perfil para poder ver el mapa.';
+            }
+
+            if (data.status === 'IN_PROGRESS') {
+                return 'El prestador está trabajando en tu domicilio.';
+            }
+
+            if (data.status === 'COMPLETED') {
+                return 'El trabajo terminó. Confirmá y liberá el pago cuando estés conforme.';
+            }
+
+            return 'El mapa todavía no está disponible.';
+        }
+
         function phoneDigits(phone) {
             return String(phone || '').replace(/[^\d+]/g, '');
         }
@@ -433,9 +457,7 @@
 
             if (!data.map_available || !data.origin || !data.destination) {
                 if (eta) {
-                    eta.textContent = data.status === 'IN_PROGRESS'
-                        ? 'El prestador está trabajando en tu domicilio.'
-                        : 'El mapa todavía no está disponible.';
+                    eta.textContent = mapMessage(data);
                 }
                 if (etaChip) etaChip.style.display = 'none';
                 paintCard(data, mins);

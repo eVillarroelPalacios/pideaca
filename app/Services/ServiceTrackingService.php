@@ -41,12 +41,18 @@ class ServiceTrackingService
      *     progress: float,
      *     eta_minutes: int|null,
      *     simulated: bool,
-     *     map_available: bool
+     *     map_available: bool,
+     *     map_reason: string|null
      * }
      */
     public function providerLocation(ServiceOrder $order): array
     {
-        $order->loadMissing(['merchant.user.primaryAddress', 'customer.primaryAddress']);
+        $order->loadMissing([
+            'merchant.user.primaryAddress.province',
+            'merchant.user.primaryAddress.country',
+            'customer.primaryAddress.province',
+            'customer.primaryAddress.country',
+        ]);
 
         $provider = $order->merchant;
 
@@ -67,6 +73,18 @@ class ServiceTrackingService
         }
 
         $mapAvailable = $trackable && $origin !== null && $destination !== null;
+
+        // Por que no hay mapa: sirve para decirle al cliente que falta (y al
+        // prestador que cargue su direccion).
+        $mapReason = null;
+
+        if (! $trackable) {
+            $mapReason = 'not_dispatched';
+        } elseif ($origin === null) {
+            $mapReason = 'provider_address';
+        } elseif ($destination === null) {
+            $mapReason = 'client_address';
+        }
 
         $providerLocation = null;
         $etaMinutos = null;
@@ -121,6 +139,7 @@ class ServiceTrackingService
             'eta_minutes' => $etaMinutos,
             'simulated' => true,
             'map_available' => $mapAvailable,
+            'map_reason' => $mapReason,
             'updated_at' => $order->updated_at?->toIso8601String(),
         ];
     }
@@ -148,63 +167,68 @@ class ServiceTrackingService
             }
         }
 
-        $direccion = $order->customer?->primaryAddress;
-
-        $punto = $this->point($direccion, 'Tu domicilio');
-
-        if ($punto !== null) {
-            return $punto;
-        }
-
-        // Ultimo recurso: geocodificar la direccion del cliente ahora.
-        if ($direccion) {
-            $coordenadas = $this->geocoding->geocodeAddress(
-                $direccion->street,
-                $direccion->number,
-                $direccion->province?->name,
-                $direccion->country?->name
-            );
-
-            if ($coordenadas) {
-                // Se persiste para no volver a consultar.
-                $direccion->update([
-                    'latitude' => $coordenadas['latitude'],
-                    'longitude' => $coordenadas['longitude'],
-                ]);
-
-                return [
-                    'latitude' => (float) $coordenadas['latitude'],
-                    'longitude' => (float) $coordenadas['longitude'],
-                    'label' => 'Tu domicilio',
-                    'address' => $this->addressText($direccion),
-                ];
-            }
-        }
-
-        return null;
+        return $this->point($order->customer?->primaryAddress, 'Tu domicilio');
     }
 
     /**
-     * Punto de una direccion (solo si tiene coordenadas utilizables).
+     * Punto de una direccion.
+     *
+     * Si la direccion todavia no tiene coordenadas (por ejemplo, porque se
+     * cargo desde la web) se geocodifica al vuelo y se persiste: asi el
+     * mapa del seguimiento funciona sin que nadie tenga que tocar su perfil.
      *
      * @return array{latitude: float, longitude: float, label: string, address: string|null}|null
      */
     private function point(?Address $direccion, string $label): ?array
     {
-        if (! $direccion || $direccion->latitude === null || $direccion->longitude === null) {
+        if (! $direccion) {
             return null;
         }
 
-        $lat = (float) $direccion->latitude;
-        $lng = (float) $direccion->longitude;
+        if ($direccion->latitude !== null && $direccion->longitude !== null) {
+            $lat = (float) $direccion->latitude;
+            $lng = (float) $direccion->longitude;
 
-        if ($lat === 0.0 && $lng === 0.0) {
+            if ($lat !== 0.0 || $lng !== 0.0) {
+                return [
+                    'latitude' => $lat,
+                    'longitude' => $lng,
+                    'label' => $label,
+                    'address' => $this->addressText($direccion),
+                ];
+            }
+        }
+
+        return $this->geocodePoint($direccion, $label);
+    }
+
+    /**
+     * Geocodifica una direccion y la deja guardada con sus coordenadas.
+     *
+     * @return array{latitude: float, longitude: float, label: string, address: string|null}|null
+     */
+    private function geocodePoint(Address $direccion, string $label): ?array
+    {
+        $coordenadas = $this->geocoding->geocodeAddress(
+            $direccion->street,
+            $direccion->number,
+            $direccion->province?->name,
+            $direccion->country?->name
+        );
+
+        if (! $coordenadas) {
             return null;
         }
+
+        // Se persiste para no volver a consultar.
+        $direccion->update([
+            'latitude' => $coordenadas['latitude'],
+            'longitude' => $coordenadas['longitude'],
+        ]);
 
         return [
-            'latitude' => $lat,
-            'longitude' => $lng,
+            'latitude' => (float) $coordenadas['latitude'],
+            'longitude' => (float) $coordenadas['longitude'],
             'label' => $label,
             'address' => $this->addressText($direccion),
         ];
