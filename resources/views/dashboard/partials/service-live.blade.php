@@ -13,7 +13,7 @@
                 style="background:#f1f5f9;border:1px solid #e2e8f0;color:#334155;border-radius:6px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;">Cerrar</button>
         </div>
 
-        <div style="display:flex;flex-wrap:wrap;min-height:0;flex:1;">
+        <div class="fd-live-body">
             <div id="fd-live-map-wrap" class="fd-live-mapwrap">
                 <div class="fd-live-head">
                     <div style="min-width:0;">
@@ -28,8 +28,6 @@
 
                 <div id="fd-live-map" class="fd-live-map"></div>
                 <p id="fd-live-eta" class="fd-live-eta"></p>
-
-                <div id="fd-live-card" class="fd-live-card" style="display:none;"></div>
             </div>
 
             <div id="fd-live-chat-panel" style="display:flex;flex-direction:column;border-left:1px solid #e5e7eb;">
@@ -52,21 +50,41 @@
     #fd-live-overlay{ --fd-orange:#D24C19; --fd-navy:#0c2a4d; }
     #fd-live-overlay > #fd-live-box{
         width:100%;max-width:940px;
+        /* Alto definido: sin esto la fila crece con el mapa y el input del
+           chat queda fuera de la ventana (la caja recorta). */
+        height:min(92vh,620px);
     }
     #fd-live-chat-panel{
         flex:0 0 340px;max-width:340px;min-height:320px;
+    }
+    /* La fila reparte el alto entre las dos columnas: la del mapa scrollea
+       adentro y el chat mantiene siempre el input a la vista. */
+    #fd-live-overlay .fd-live-body{
+        display:flex;flex-wrap:wrap;min-height:0;flex:1;overflow:hidden;
     }
 
     /* Sin mapa (chat del prestador) la ventana se ajusta al contenido: si
        no, queda una caja de 940 px con medio panel vacio. */
     #fd-live-overlay.fd-live-sin-mapa > #fd-live-box{
         width:auto;min-width:320px;max-width:400px;
+        height:auto;max-height:92vh;
     }
     #fd-live-overlay.fd-live-sin-mapa #fd-live-chat-panel{
         flex:1 1 auto;max-width:none;min-height:0;border-left:none;
     }
     #fd-live-overlay.fd-live-sin-mapa #fd-live-chat-msgs{
         height:240px;
+    }
+
+    /* En pantallas chicas el chat va debajo del mapa. */
+    @media (max-width:860px){
+        #fd-live-overlay > #fd-live-box{ height:min(92vh,720px); }
+        #fd-live-overlay .fd-live-body{ flex-direction:column;flex-wrap:nowrap; }
+        #fd-live-overlay .fd-live-mapwrap{ flex:1 1 auto; }
+        #fd-live-overlay #fd-live-chat-panel{
+            flex:0 0 auto;min-height:220px;border-left:none;
+            border-top:1px solid #e5e7eb;
+        }
     }
 
     /* ------------------------------------------------- estado del traslado */
@@ -133,40 +151,8 @@
     #fd-live-overlay .fd-live-step-line.done{ background:var(--fd-orange); }
 
     /* ---------------------------------------------------- card del prestador */
-    #fd-live-overlay .fd-live-card{
-        display:flex;align-items:center;gap:10px;margin:10px 14px 14px;padding:10px 12px;
-        border:1px solid #e5e7eb;border-radius:10px;background:#fff;
-    }
-    #fd-live-overlay .fd-live-card-avatar{
-        width:40px;height:40px;border-radius:50%;overflow:hidden;flex:none;
-        border:2px solid var(--fd-orange);background:#fff;
-    }
-    #fd-live-overlay .fd-live-card-avatar img{
-        width:100%;height:100%;object-fit:cover;display:block;
-    }
-    #fd-live-overlay .fd-live-card-text{ min-width:0; flex:1; }
-    #fd-live-overlay .fd-live-card-name{
-        margin:0;font-size:13.5px;font-weight:800;color:var(--fd-navy);
-    }
-    #fd-live-overlay .fd-live-card-sub{
-        margin:2px 0 0;font-size:12px;color:#64748b;
-        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-    }
-    #fd-live-overlay .fd-live-card-meta{
-        margin:3px 0 0;font-size:11.5px;color:var(--fd-orange);font-weight:700;
-    }
-    #fd-live-overlay .fd-live-card-actions{
-        display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end;
-    }
-    #fd-live-overlay .fd-live-card-btn{
-        display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #cbd5e1;
-        color:#0c2a4d;border-radius:6px;padding:7px 11px;font-size:11.5px;font-weight:700;
-        text-decoration:none;cursor:pointer;white-space:nowrap;
-    }
-    #fd-live-overlay .fd-live-card-btn.brand{
-        background:var(--fd-orange);border-color:var(--fd-orange);color:#fff;
-    }
-    #fd-live-overlay .fd-live-card-btn:hover{ opacity:.9; }
+    /* La card con los datos del prestador y los botones de Llamar/WhatsApp se
+       saco: el chat es lo que se usa. */
 
     /* El marcador del prestador se desliza por la calle entre cada polling. */
     #fd-live-overlay .fd-track-divicon.fd-live-driver{
@@ -348,6 +334,8 @@
         }
 
         // ------------------------------------------------- card del prestador
+        /* La card con los datos del prestador y los botones de Llamar/WhatsApp
+           se saco: el chat es lo que se usa. */
 
         /**
          * Por que no se puede mostrar el mapa: le decimos al cliente que
@@ -371,49 +359,6 @@
             }
 
             return 'El mapa todavía no está disponible.';
-        }
-
-        function phoneDigits(phone) {
-            return String(phone || '').replace(/[^\d+]/g, '');
-        }
-
-        function paintCard(data, mins) {
-            var card = document.getElementById('fd-live-card');
-            if (!card) return;
-
-            if (!data.provider || !data.map_available) {
-                card.style.display = 'none';
-                card.innerHTML = '';
-                return;
-            }
-
-            var p = data.provider;
-            var km = data.route_distance_m ? (Math.round(data.route_distance_m / 100) / 10) : null;
-
-            var meta = [];
-            if (km !== null) meta.push('Estamos a ' + km + ' km');
-            if (mins !== null) meta.push('Llega en ' + mins + ' min');
-
-            var html = '<div class="fd-live-card-avatar"><img src="' + LOGO_PIDEACA + '" alt="PideAca"></div>'
-                + '<div class="fd-live-card-text">'
-                + '<p class="fd-live-card-name">' + esc(p.business_name || 'El prestador') + '</p>'
-                + '<p class="fd-live-card-sub">' + esc(data.origin.address || '') + '</p>'
-                + '<p class="fd-live-card-meta">' + esc(meta.join(' · ')) + '</p>'
-                + '</div>';
-
-            var digitos = phoneDigits(p.phone || p.whatsapp);
-
-            if (digitos) {
-                html += '<div class="fd-live-card-actions">'
-                    + '<a class="fd-live-card-btn" href="tel:' + digitos + '">☎ Llamar</a>'
-                    + '<a class="fd-live-card-btn brand" target="_blank" rel="noopener" href="https://wa.me/'
-                    + digitos + '?text=' + encodeURIComponent('Hola ' + (p.business_name || '') + ', soy el cliente del servicio #'
-                    + (data.order_id || '') + '.') + '">WhatsApp</a>'
-                    + '</div>';
-            }
-
-            card.innerHTML = html;
-            card.style.display = 'flex';
         }
 
         // ------------------------------------------------------------- mapa
@@ -474,7 +419,6 @@
                     eta.textContent = mapMessage(data);
                 }
                 if (etaChip) etaChip.style.display = 'none';
-                paintCard(data, mins);
                 return;
             }
 
@@ -529,8 +473,6 @@
                 etaChip.style.display = mins !== null ? 'inline-block' : 'none';
                 etaChip.textContent = mins !== null ? ('Llega en ' + mins + ' min') : '';
             }
-
-            paintCard(data, mins);
 
             if (eta) {
                 var_extra = '';
