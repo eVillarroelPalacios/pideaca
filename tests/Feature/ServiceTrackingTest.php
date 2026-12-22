@@ -40,6 +40,8 @@ class ServiceTrackingTest extends TestCase
 
     private User $otherCustomer;
 
+    private User $otherProviderUser;
+
     private SubGroup $subgroup;
 
     protected function setUp(): void
@@ -74,6 +76,14 @@ class ServiceTrackingTest extends TestCase
             'name' => 'Otro Cliente',
             'email' => 'track-otro@example.com',
             'type_user_id' => $clienteType->id,
+            'user_status_id' => $status->id,
+            'password' => 'secret123',
+        ]);
+
+        $this->otherProviderUser = User::create([
+            'name' => 'Otro Prestador',
+            'email' => 'track-otro-prestador@example.com',
+            'type_user_id' => $prestadorType->id,
             'user_status_id' => $status->id,
             'password' => 'secret123',
         ]);
@@ -420,6 +430,107 @@ class ServiceTrackingTest extends TestCase
         $this->actingAs($this->otherCustomer, 'sanctum')
             ->getJson('/api/mobile/v1/service-orders/'.$orden->id.'/provider-location')
             ->assertStatus(404);
+    }
+
+    public function test_el_prestador_comparte_su_ubicacion_y_el_cliente_la_ve(): void
+    {
+        $this->fakeOsrm();
+
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/api/v1/provider/service-orders/'.$orden->id.'/gps', [
+                'latitude' => -34.6500,
+                'longitude' => -58.4100,
+                'accuracy' => 12,
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $response = $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk();
+
+        // La posicion real manda sobre la estimada.
+        $this->assertSame('gps', $response->json('data.position_source'));
+        $this->assertFalse((bool) $response->json('data.simulated'));
+        $this->assertSame(-34.65, (float) $response->json('data.provider_location.latitude'));
+        $this->assertSame(-58.41, (float) $response->json('data.provider_location.longitude'));
+    }
+
+    public function test_sin_gps_la_posicion_sigue_siendo_estimada(): void
+    {
+        $this->fakeOsrm();
+
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        $response = $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk();
+
+        $this->assertSame('estimated', $response->json('data.position_source'));
+        $this->assertTrue((bool) $response->json('data.simulated'));
+    }
+
+    public function test_no_se_comparte_la_ubicacion_sin_un_trabajo_en_camino(): void
+    {
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_ACCEPTED]);
+
+        $this->actingAs($this->providerUser)
+            ->postJson('/api/v1/provider/service-orders/'.$orden->id.'/gps', [
+                'latitude' => -34.65,
+                'longitude' => -58.41,
+            ])
+            ->assertStatus(409);
+
+        // No quedo guardada.
+        $this->assertNull(Cache::get('provider:gps:'.$this->provider->id));
+    }
+
+    public function test_otro_prestador_no_comparte_la_ubicacion(): void
+    {
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        // Otro comercio: la orden no es suya.
+        $otro = Provider::create([
+            'user_id' => $this->otherProviderUser->id,
+            'business_name' => 'Casa Ajena',
+            'rating' => 4,
+            'balance' => 0,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->otherProviderUser)
+            ->postJson('/api/v1/provider/service-orders/'.$orden->id.'/gps', [
+                'latitude' => -34.65,
+                'longitude' => -58.41,
+            ])
+            ->assertStatus(404);
+
+        $this->assertNull(Cache::get('provider:gps:'.$otro->id));
+    }
+
+    public function test_la_api_movil_comparte_la_ubicacion(): void
+    {
+        $this->fakeOsrm();
+
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        $this->actingAs($this->providerUser, 'sanctum')
+            ->postJson('/api/mobile/v1/provider/orders/'.$orden->id.'/gps', [
+                'latitude' => -34.6600,
+                'longitude' => -58.4000,
+                'accuracy' => 8,
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $response = $this->actingAs($this->customer, 'sanctum')
+            ->getJson('/api/mobile/v1/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk();
+
+        $this->assertSame('gps', $response->json('data.position_source'));
+        $this->assertSame(-34.66, (float) $response->json('data.provider_location.latitude'));
     }
 
     private function orden(array $overrides = []): ServiceOrder

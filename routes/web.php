@@ -266,6 +266,14 @@ Route::get('/js/dashboard-notifications.js', function () {
     return response()->file($path, ['Content-Type' => 'application/javascript; charset=utf-8']);
 })->name('assets.notificationsjs');
 
+// Compartir la ubicacion del prestador (GPS del navegador).
+Route::get('/js/provider-gps.js', function () {
+    $path = base_path('public/js/provider-gps.js');
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, ['Content-Type' => 'application/javascript; charset=utf-8']);
+})->name('assets.providergpsjs');
+
 // Backoffice de dinero - Fase 1 (el controlador verifica Admin).
 Route::prefix('admin/billing')->name('admin.billing.')->group(function () {
     Route::get('/fee-rules', [AdminBillingController::class, 'feeRules'])->name('fee-rules.index');
@@ -488,6 +496,8 @@ Route::middleware('page:solicitar-servicio')->group(function () {
 // controlador, igual que el resto de los endpoints /api/v1 de este proyecto.
 Route::post('/api/v1/provider/service-orders/{serviceOrder}/accept', [ServiceOrderController::class, 'acceptEmergencyRequest'])->name('api.provider.service-orders.accept');
 Route::post('/api/v1/provider/service-orders/{serviceOrder}/dispatch', [ServiceOrderController::class, 'dispatchService'])->name('api.provider.service-orders.dispatch');
+// El prestador comparte su ubicacion en vivo mientras tiene un trabajo en camino.
+Route::post('/api/v1/provider/service-orders/{serviceOrder}/gps', [ServiceOrderController::class, 'reportGps'])->name('api.provider.service-orders.gps');
 Route::post('/api/v1/provider/service-orders/{serviceOrder}/onsite-estimate', [ServiceOrderController::class, 'addOnsiteEstimate'])->name('api.provider.service-orders.onsite-estimate');
 // Detalle operativo de una orden (contacto, ubicacion, adjuntos, timeline).
 // Se deja fuera del grupo con middleware de pagina porque lo usan tanto

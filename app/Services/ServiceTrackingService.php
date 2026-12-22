@@ -24,7 +24,8 @@ class ServiceTrackingService
 
     public function __construct(
         private readonly RouteService $routes,
-        private readonly GeocodingService $geocoding
+        private readonly GeocodingService $geocoding,
+        private readonly ProviderGpsService $gps
     ) {}
 
     /**
@@ -40,6 +41,7 @@ class ServiceTrackingService
      *     route_duration_s: float|null,
      *     progress: float,
      *     eta_minutes: int|null,
+     *     position_source: string,
      *     simulated: bool,
      *     map_available: bool,
      *     map_reason: string|null
@@ -65,11 +67,17 @@ class ServiceTrackingService
 
         $trackable = $this->trackable($order);
 
-        // Ruta real de calle entre el comercio y el domicilio.
-        $ruta = null;
+        // Posicion real del prestador (si la esta compartiendo): manda sobre
+        // la estimada y la ruta arranca desde donde esta ahora.
+        $posicionReal = $trackable && $provider ? $this->gps->read($provider) : null;
 
-        if ($trackable && $origin !== null && $destination !== null) {
-            $ruta = $this->routes->route($origin, $destination);
+        // Ruta real de calle entre el comercio y el domicilio (o entre la
+        // posicion real del prestador y el domicilio).
+        $ruta = null;
+        $origenRuta = $posicionReal ?? $origin;
+
+        if ($trackable && $origenRuta !== null && $destination !== null) {
+            $ruta = $this->routes->route($origenRuta, $destination);
         }
 
         $mapAvailable = $trackable && $origin !== null && $destination !== null;
@@ -89,34 +97,49 @@ class ServiceTrackingService
         $providerLocation = null;
         $etaMinutos = null;
         $progress = 0.0;
+        $positionSource = 'estimated';
 
         if ($mapAvailable) {
-            $coordenadas = $ruta['coordinates'] ?? [
-                ['latitude' => $origin['latitude'], 'longitude' => $origin['longitude']],
-                ['latitude' => $destination['latitude'], 'longitude' => $destination['longitude']],
-            ];
+            if ($posicionReal) {
+                // Posicion real: el prestador se ve donde esta, y el tiempo
+                // de llegada sale de la ruta desde ahi.
+                $providerLocation = [
+                    'latitude' => (float) $posicionReal['latitude'],
+                    'longitude' => (float) $posicionReal['longitude'],
+                ];
+                $progress = 1.0;
+                $etaMinutos = isset($ruta['duration_s'])
+                    ? (int) max(1, round((float) $ruta['duration_s'] / 60))
+                    : null;
+                $positionSource = 'gps';
+            } else {
+                $coordenadas = $ruta['coordinates'] ?? [
+                    ['latitude' => $origin['latitude'], 'longitude' => $origin['longitude']],
+                    ['latitude' => $destination['latitude'], 'longitude' => $destination['longitude']],
+                ];
 
-            $distancia = (float) ($ruta['distance_m'] ?? 0);
-            $duracion = (float) ($ruta['duration_s'] ?? 0);
+                $distancia = (float) ($ruta['distance_m'] ?? 0);
+                $duracion = (float) ($ruta['duration_s'] ?? 0);
 
-            // Con ruta real el avance es sobre la duracion real; sin ruta
-            // se usa la ventana de 30 minutos.
-            $ventanaMin = $duracion > 0 ? ($duracion / 60) : self::WINDOW_MINUTES;
-            $elapsedMin = 0.0;
+                // Con ruta real el avance es sobre la duracion real; sin ruta
+                // se usa la ventana de 30 minutos.
+                $ventanaMin = $duracion > 0 ? ($duracion / 60) : self::WINDOW_MINUTES;
+                $elapsedMin = 0.0;
 
-            if ($order->started_at) {
-                $elapsedMin = min($ventanaMin, max(0.0, now()->diffInSeconds($order->started_at, true) / 60));
+                if ($order->started_at) {
+                    $elapsedMin = min($ventanaMin, max(0.0, now()->diffInSeconds($order->started_at, true) / 60));
+                }
+
+                $progress = min(0.95, $ventanaMin > 0 ? ($elapsedMin / $ventanaMin) : 0.0);
+
+                $providerLocation = $this->pointAlong($coordenadas, $progress) ?? [
+                    'latitude' => $origin['latitude'],
+                    'longitude' => $origin['longitude'],
+                ];
+
+                $restante = $ventanaMin - $elapsedMin;
+                $etaMinutos = (int) max(1, round($restante));
             }
-
-            $progress = min(0.95, $ventanaMin > 0 ? ($elapsedMin / $ventanaMin) : 0.0);
-
-            $providerLocation = $this->pointAlong($coordenadas, $progress) ?? [
-                'latitude' => $origin['latitude'],
-                'longitude' => $origin['longitude'],
-            ];
-
-            $restante = $ventanaMin - $elapsedMin;
-            $etaMinutos = (int) max(1, round($restante));
         }
 
         return [
@@ -137,7 +160,8 @@ class ServiceTrackingService
             'route_duration_s' => isset($ruta['duration_s']) ? (float) $ruta['duration_s'] : null,
             'progress' => round($progress, 4),
             'eta_minutes' => $etaMinutos,
-            'simulated' => true,
+            'position_source' => $positionSource,
+            'simulated' => $positionSource !== 'gps',
             'map_available' => $mapAvailable,
             'map_reason' => $mapReason,
             'updated_at' => $order->updated_at?->toIso8601String(),

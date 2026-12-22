@@ -7,6 +7,7 @@ use App\Models\ServiceOrder;
 use App\Models\ServiceRating;
 use App\Models\ServiceType;
 use App\Services\CheckoutService;
+use App\Services\ProviderGpsService;
 use App\Services\ServiceEscrowService;
 use App\Services\ServiceTrackingService;
 use App\Support\PaymentOrigin;
@@ -27,7 +28,8 @@ class ServiceOrderController extends Controller
     public function __construct(
         private readonly ServiceEscrowService $escrow,
         private readonly CheckoutService $checkout,
-        private readonly ServiceTrackingService $tracking
+        private readonly ServiceTrackingService $tracking,
+        private readonly ProviderGpsService $gps
     ) {}
 
     /**
@@ -886,6 +888,59 @@ class ServiceOrderController extends Controller
                     'provider_balance' => $order->merchant->balance,
                 ],
             ],
+        ]);
+    }
+
+    /**
+     * POST /api/v1/provider/service-orders/{serviceOrder}/gps
+     *
+     * El prestador comparte su ubicacion en vivo mientras tiene un trabajo en
+     * camino: es lo que ve el cliente en el mapa. Solo se acepta con un
+     * trabajo activo (la posicion no se guarda en la base, vive en cache y
+     * vence sola).
+     */
+    public function reportGps(Request $request, ServiceOrder $serviceOrder): JsonResponse
+    {
+        $provider = $this->currentProvider();
+
+        if ($provider instanceof JsonResponse) {
+            return $provider;
+        }
+
+        if ((int) $serviceOrder->merchant_id !== (int) $provider->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'La orden no pertenece a tu comercio.',
+            ], 404);
+        }
+
+        if (! in_array($serviceOrder->status, [
+            ServiceOrder::STATUS_PROVIDER_DISPATCHED,
+            ServiceOrder::STATUS_IN_PROGRESS,
+        ], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Solo se comparte la ubicación mientras hay un trabajo en camino.',
+            ], 409);
+        }
+
+        $data = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+        ]);
+
+        $this->gps->report(
+            $provider,
+            $serviceOrder,
+            (float) $data['latitude'],
+            (float) $data['longitude'],
+            isset($data['accuracy']) ? (float) $data['accuracy'] : null
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Ubicación compartida.',
         ]);
     }
 

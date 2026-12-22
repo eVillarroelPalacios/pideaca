@@ -432,6 +432,8 @@ Route::prefix('mobile/v1')->group(function () {
             Route::post('/orders/{serviceOrder}/estimate', [ProviderOrdersController::class, 'estimate']);
             Route::post('/orders/{serviceOrder}/propose', [ProviderOrdersController::class, 'propose']);
             Route::post('/orders/{serviceOrder}/complete', [ProviderOrdersController::class, 'complete']);
+            // El prestador comparte su ubicacion en vivo mientras tiene un trabajo en camino.
+            Route::post('/orders/{serviceOrder}/gps', [ProviderOrdersController::class, 'reportGps']);
 
             // Chat del trabajo con el cliente.
             Route::get('/orders/{serviceOrder}/messages', [ServiceChatController::class, 'index']);

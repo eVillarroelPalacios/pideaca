@@ -1254,6 +1254,7 @@ window.__FD_DELIVERY_FEE = {{ (float) config('fastdelivery.delivery_fee') }};
 <script src="{{ url('js/app.js') }}?v={{ is_file(base_path('public/js/dashboard-app.js')) ? filemtime(base_path('public/js/dashboard-app.js')) : time() }}"></script>
 <script src="{{ url('js/dashboard-help.js') }}?v={{ is_file(base_path('public/js/dashboard-help.js')) ? filemtime(base_path('public/js/dashboard-help.js')) : time() }}"></script>
 <script src="{{ url('js/dashboard-notifications.js') }}?v={{ is_file(base_path('public/js/dashboard-notifications.js')) ? filemtime(base_path('public/js/dashboard-notifications.js')) : time() }}"></script>
+<script src="{{ url('js/provider-gps.js') }}?v={{ is_file(base_path('public/js/provider-gps.js')) ? filemtime(base_path('public/js/provider-gps.js')) : time() }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof umSnapshotSessionNav === 'function') umSnapshotSessionNav();

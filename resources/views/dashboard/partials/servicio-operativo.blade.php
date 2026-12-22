@@ -632,6 +632,7 @@
 
         html += '<div style="margin-top:10px;">' + budgetHtml(o) + '</div>';
         html += enCaminoHtml(o);
+        html += gpsBlockHtml(o, opts);
         html += faltaPresupuestoHtml(o);
         html += faltaSenaHtml(o);
         html += faltaLiberarHtml(o);
@@ -804,6 +805,33 @@
         return '<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #0369a1;border-radius:4px;padding:10px 12px;margin-top:10px;">'
             + '<p style="font-size:12.5px;font-weight:700;color:#1e40af;margin:0 0 4px;">Ya vas en camino</p>'
             + '<p style="font-size:12px;color:#1e3a8a;margin:0;line-height:1.5;">La solicitud se tomo al instante: el cliente ya puede seguirte en vivo y chatear con vos.</p>'
+            + '</div>';
+    }
+
+    /**
+     * Compartir la ubicacion en vivo: el cliente la ve en el mapa mientras
+     * el prestador va en camino. Es opt-in (el prestador decide) y la
+     * posicion vive en cache, no en la base.
+     */
+    function gpsBlockHtml(o, opts) {
+        var mine = !!(opts && opts.mine);
+        if (!o || !mine) return '';
+        if (['PROVIDER_DISPATCHED', 'IN_PROGRESS'].indexOf(o.status) < 0) return '';
+
+        var sharing = window.FdProviderGps && window.FdProviderGps.isSharing(o.id);
+
+        return '<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #0369a1;border-radius:4px;padding:10px 12px;margin-top:10px;">'
+            + '<p style="font-size:12.5px;font-weight:700;color:#1e40af;margin:0 0 4px;">'
+            + (sharing ? 'Compartiendo tu ubicacion' : 'El cliente puede ver donde estas') + '</p>'
+            + '<p style="font-size:12px;color:#1e3a8a;margin:0 0 8px;line-height:1.5;">'
+            + (sharing
+                ? 'El cliente ve tu posicion en el mapa mientras dura el trabajo. Se deja de compartir sola en unos minutos.'
+                : 'Comparte tu ubicacion para que el cliente sepa por donde estas llegando. Solo mientras el trabajo esta en camino.')
+            + '</p>'
+            + '<button type="button" onclick="window.FdProviderGps.toggle(' + o.id + ')" style="background:'
+            + (sharing ? '#fff' : '#0369a1') + ';color:' + (sharing ? '#0369a1' : '#fff') + ';border:'
+            + (sharing ? '1px solid #0369a1' : 'none') + ';padding:8px 14px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">'
+            + (sharing ? 'Dejar de compartir' : 'Compartir mi ubicacion') + '</button>'
             + '</div>';
     }
 

@@ -481,9 +481,13 @@
                     var_extra = ' · ' + Math.round(data.route_distance_m / 100) / 10 + ' km';
                 }
 
+                // El prestador puede estar compartiendo su ubicacion real: en
+                // ese caso el tiempo de llegada es el real.
+                var real = data.position_source === 'gps';
+
                 eta.textContent = mins !== null
-                    ? 'Llega en ' + mins + ' min' + var_extra + ' · posición estimada'
-                    : 'Posición estimada del prestador';
+                    ? 'Llega en ' + mins + ' min' + var_extra + ' · ' + (real ? 'posición real' : 'posición estimada')
+                    : (real ? 'Posición real del prestador' : 'Posición estimada del prestador');
             }
         }
 
