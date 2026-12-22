@@ -34,6 +34,8 @@
     // Orden y accion que se estan mostrando en el modal.
     var currentOrderId = null;
     var currentAction = null;
+    // Foto comprobante elegida: se conserva aunque el modal se repinte.
+    var pendingPhoto = null;
 
     var STATUS_LABEL = {
         PENDIENTE: 'Pendiente', PRESUPUESTADO: 'Presupuestado', EN_PROCESO: 'En proceso',
@@ -732,11 +734,18 @@
         }
 
         if (action === 'complete') {
+            var listo = !!pendingPhoto;
+
             return '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-top:12px;">'
                 + '<div style="font-size:12px;font-weight:700;color:#0c2a4d;margin-bottom:8px;">Finalizar el servicio</div>'
                 + '<label style="display:block;font-size:12px;font-weight:600;color:#374151;margin-bottom:4px;">Foto comprobante (jpg, png, webp · máx 5 MB)</label>'
-                + '<input id="fd-so-input-photo" type="file" accept="image/*" style="font-size:13px;">'
-                + '<div style="margin-top:10px;"><button type="button" onclick="window.FdServicioUI.sendComplete(' + o.id + ')" style="background:#047857;color:#fff;border:none;padding:9px 16px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Confirmar finalización</button>'
+                + '<input id="fd-so-input-photo" type="file" accept="image/*" onchange="window.FdServicioUI.rememberPhoto(this)" style="font-size:13px;">'
+                + '<p id="fd-so-photo-hint" style="margin:6px 0 0;font-size:11.5px;color:' + (listo ? '#047857' : '#64748b') + ';">'
+                + (listo ? esc(pendingPhoto.name) : 'Elegí la foto comprobante para finalizar.') + '</p>'
+                + '<div style="margin-top:10px;"><button id="fd-so-btn-complete" type="button" onclick="window.FdServicioUI.sendComplete(' + o.id + ')"'
+                + (listo ? '' : ' disabled')
+                + ' style="background:#047857;color:#fff;border:none;padding:9px 16px;border-radius:4px;font-size:12px;font-weight:600;cursor:'
+                + (listo ? 'pointer' : 'not-allowed') + ';opacity:' + (listo ? '1' : '.55') + ';">Confirmar finalización</button>'
                 + '<span id="fd-so-form-msg" style="margin-left:8px;font-size:12px;font-weight:600;"></span></div>'
                 + '</div>';
         }
@@ -913,7 +922,12 @@
         }
         if (actions) {
             var acts = actionsFor(o, optsFor(o));
-            acts = acts.filter(function (a) { return a !== 'detail' && a !== 'chat'; });
+            // 'detail' y 'chat' abren el modal; el resto son formularios que
+            // ya estan pintados en el cuerpo: repetirlos en el pie reinicia
+            // el formulario (y se pierde la foto elegida).
+            acts = acts.filter(function (a) {
+                return a !== 'detail' && a !== 'chat' && a !== action;
+            });
             var html = '<button type="button" onclick="window.FdServicioUI.close()" style="background:#fff;color:#64748b;border:1px solid #d1d5db;padding:9px 16px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Cerrar</button>';
             acts.forEach(function (a) {
                 var lbl = actionLabel(a, o);
@@ -1086,7 +1100,11 @@
 
     function sendComplete(orderId) {
         var input = document.getElementById('fd-so-input-photo');
-        var file = input && input.files ? input.files[0] : null;
+        var file = (input && input.files && input.files[0]) ? input.files[0] : null;
+
+        // Si el modal se repinta, el input se recrea y pierde el archivo:
+        // por eso la foto elegida tambien se guarda aparte.
+        if (!file && pendingPhoto) file = pendingPhoto;
 
         if (!file) { formMsg('Adjuntá la foto comprobante.', false); return; }
 
@@ -1101,12 +1119,53 @@
         }).then(function (r) { return r.json().catch(function () { return {}; }); })
             .then(function (json) {
                 if (json && json.success) {
+                    pendingPhoto = null;
                     refresh(json.data && json.data.order);
                     renderModal(registry[orderId], null);
                 } else {
-                    formMsg((json && json.message) || 'No se pudo completar el trabajo.', false);
+                    formMsg(fdMsg(json, 'No se pudo completar el trabajo.'), false);
                 }
             });
+    }
+
+    /**
+     * Foto comprobante elegida: se recuerda para que un repintado del modal
+     * no la borre, y habilita el boton de confirmar.
+     */
+    function rememberPhoto(input) {
+        pendingPhoto = (input && input.files && input.files[0]) ? input.files[0] : null;
+
+        var btn = document.getElementById('fd-so-btn-complete');
+        var hint = document.getElementById('fd-so-photo-hint');
+
+        if (btn) {
+            btn.disabled = !pendingPhoto;
+            btn.style.opacity = pendingPhoto ? '1' : '.55';
+            btn.style.cursor = pendingPhoto ? 'pointer' : 'not-allowed';
+        }
+
+        if (hint) {
+            hint.textContent = pendingPhoto
+                ? pendingPhoto.name
+                : 'Elegí la foto comprobante para finalizar.';
+        }
+    }
+
+    /**
+     * Mensaje del backend: si viene de una validacion (por ejemplo, la foto
+     * no es una imagen o pesa de mas) se muestra el detalle real.
+     */
+    function fdMsg(json, porDefecto) {
+        if (json && json.message) return json.message;
+
+        if (json && json.errors) {
+            var errores = json.errors.photo || json.errors[Object.keys(json.errors)[0]];
+
+            if (Array.isArray(errores) && errores.length) return errores[0];
+            if (typeof errores === 'string') return errores;
+        }
+
+        return porDefecto;
     }
 
     var currentStars = 0;
@@ -1181,6 +1240,7 @@
         sendEstimate: sendEstimate,
         sendProposal: sendProposal,
         sendComplete: sendComplete,
+        rememberPhoto: rememberPhoto,
         sendRate: sendRate,
         sendChat: sendChat,
         copyChat: copyChat,
