@@ -14,7 +14,7 @@
         </div>
 
         <div style="display:flex;flex-wrap:wrap;min-height:0;flex:1;">
-            <div id="fd-live-map-wrap" style="flex:1 1 460px;min-width:0;">
+            <div id="fd-live-map-wrap" class="fd-live-mapwrap">
                 <div class="fd-live-head">
                     <div style="min-width:0;">
                         <span id="fd-live-status-chip" class="fd-live-chip">En camino</span>
@@ -26,8 +26,8 @@
 
                 <div id="fd-live-steps" class="fd-live-steps"></div>
 
-                <div id="fd-live-map" style="height:100%;min-height:260px;background:#f1f5f9;"></div>
-                <p id="fd-live-eta" style="font-size:12px;color:#334155;margin:0;padding:8px 12px;border-top:1px solid #e5e7eb;background:#f8fafc;"></p>
+                <div id="fd-live-map" class="fd-live-map"></div>
+                <p id="fd-live-eta" class="fd-live-eta"></p>
 
                 <div id="fd-live-card" class="fd-live-card" style="display:none;"></div>
             </div>
@@ -70,6 +70,20 @@
     }
 
     /* ------------------------------------------------- estado del traslado */
+    /* La columna izquierda es una columna flexible con scroll propio: si el
+       contenido no entra (pantalla chica) scrollea adentro en vez de
+       desbordar la ventana y dejar fuera la card del prestador. */
+    #fd-live-overlay .fd-live-mapwrap{
+        display:flex;flex-direction:column;min-height:0;overflow-y:auto;
+        flex:1 1 460px;min-width:0;
+    }
+    #fd-live-overlay .fd-live-map{
+        flex:none;height:240px;background:#f1f5f9;border-radius:8px;
+    }
+    #fd-live-overlay .fd-live-eta{
+        font-size:12px;color:#334155;margin:0;padding:8px 12px;
+        border-top:1px solid #e5e7eb;background:#f8fafc;
+    }
     #fd-live-overlay .fd-live-head{
         display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
         padding:12px 14px 0;
