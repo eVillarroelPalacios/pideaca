@@ -57,4 +57,20 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | OSRM (routing)
+    |--------------------------------------------------------------------------
+    |
+    | Rutas por calle para el seguimiento en vivo del prestador (Modulo B).
+    | El servidor publico de OSRM no necesita API key: alcanza con identificarse
+    | con un User-Agent. La URL es configurable por si se quiere un OSRM propio.
+    |
+    */
+
+    'osrm' => [
+        'base_url' => env('OSRM_BASE_URL', 'https://router.project-osrm.org'),
+        'user_agent' => env('OSRM_USER_AGENT', 'PideAca/1.0 (+https://pideaca.com)'),
+    ],
+
 ];

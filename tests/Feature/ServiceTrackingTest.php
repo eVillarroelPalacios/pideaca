@@ -12,16 +12,25 @@ use App\Models\TypeUser;
 use App\Models\User;
 use App\Models\UserStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
  * Ubicacion del prestador mientras va en camino: alimenta el mapa del
- * modal "Ver en vivo" del cliente. Es una estimacion (simulada), igual que
- * el seguimiento del reparto.
+ * modal "Ver en vivo" del cliente. La ruta es real (OSRM) y la posicion del
+ * prestador es estimada, avanzando sobre esa ruta.
  */
 class ServiceTrackingTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** Geometria de ejemplo: el prestador sale del commerce y llega al cliente. */
+    private const RUTA = [
+        [-58.4221, -34.6678],
+        [-58.4100, -34.6600],
+        [-58.3900, -34.6100],
+    ];
 
     private User $customer;
 
@@ -50,6 +59,17 @@ class ServiceTrackingTest extends TestCase
             'password' => 'secret123',
         ]);
 
+        // Direccion del cliente: es el destino del recorrido.
+        Address::create([
+            'user_id' => $this->customer->id,
+            'country_id' => $country->id,
+            'street' => 'Salvador soreda',
+            'number' => '6174',
+            'latitude' => -34.6100,
+            'longitude' => -58.3900,
+            'is_primary' => true,
+        ]);
+
         $this->otherCustomer = User::create([
             'name' => 'Otro Cliente',
             'email' => 'track-otro@example.com',
@@ -72,8 +92,8 @@ class ServiceTrackingTest extends TestCase
             'country_id' => $country->id,
             'street' => 'Av. Siempreviva',
             'number' => '742',
-            'latitude' => -34.6000,
-            'longitude' => -58.3800,
+            'latitude' => -34.6678,
+            'longitude' => -58.4221,
             'is_primary' => true,
         ]);
 
@@ -93,10 +113,51 @@ class ServiceTrackingTest extends TestCase
         );
 
         $this->provider->subgroups()->attach($this->subgroup->id);
+
+        // Nominatim nunca se llama de verdad en los tests (la direccion del
+        // cliente ya viene con coordenadas).
+        Http::fake([
+            'nominatim.openstreetmap.org/*' => Http::response([], 200),
+        ]);
+
+        // La ruta se cachea 6 h: cada test arranca sin cache.
+        Cache::flush();
+    }
+
+    /**
+     * Fake de OSRM con la ruta de ejemplo.
+     */
+    private function fakeOsrm(int $status = 200): void
+    {
+        Cache::flush();
+
+        if ($status !== 200) {
+            Http::fake([
+                'router.project-osrm.org/*' => Http::response([], $status),
+            ]);
+
+            return;
+        }
+
+        Http::fake([
+            'router.project-osrm.org/*' => Http::response([
+                'code' => 'Ok',
+                'routes' => [[
+                    'distance' => 5200.4,
+                    'duration' => 780.0,
+                    'geometry' => [
+                        'type' => 'LineString',
+                        'coordinates' => self::RUTA,
+                    ],
+                ]],
+            ], 200),
+        ]);
     }
 
     public function test_la_ubicucion_devuelve_origen_destino_y_eta(): void
     {
+        $this->fakeOsrm();
+
         $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
 
         $this->actingAs($this->customer)
@@ -110,24 +171,128 @@ class ServiceTrackingTest extends TestCase
             ->assertJsonPath('data.provider.business_name', 'Casa Tracking');
     }
 
-    public function test_la_ubicucion_avanza_a_lo_largo_del_recorrido(): void
+    public function test_la_ruta_es_la_de_osrm_con_distancia_y_duracion_reales(): void
     {
+        $this->fakeOsrm();
+
+        $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
+
+        $response = $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk();
+
+        $ruta = $response->json('data.route');
+
+        $this->assertIsArray($ruta);
+        $this->assertCount(3, $ruta);
+        $this->assertSame(-34.6678, $ruta[0]['latitude']);
+        $this->assertSame(-58.4221, $ruta[0]['longitude']);
+        $this->assertSame(-34.6100, $ruta[2]['latitude']);
+        $this->assertSame(5200.4, (float) $response->json('data.route_distance_m'));
+        $this->assertSame(780.0, (float) $response->json('data.route_duration_s'));
+    }
+
+    public function test_el_eta_sale_de_la_duracion_real_de_la_ruta(): void
+    {
+        $this->fakeOsrm();
+
+        // Salio hace 6 minutos y la ruta dura 13: faltan 7.
         $orden = $this->orden([
             'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
-            'started_at' => now()->subMinutes(15),
+            'started_at' => now()->subMinutes(6),
         ]);
 
         $response = $this->actingAs($this->customer)
             ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
             ->assertOk();
 
-        $progress = (float) $response->json('data.progress');
+        $this->assertEqualsWithDelta(7, (int) $response->json('data.eta_minutes'), 1);
+    }
 
-        // A mitad de camino esta entre el origen y el destino.
-        $this->assertGreaterThan(0.2, $progress);
-        $this->assertLessThan(0.8, $progress);
+    public function test_la_posicion_del_prestador_avanza_sobre_la_ruta(): void
+    {
+        $this->fakeOsrm();
+
+        $orden = $this->orden([
+            'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
+            'started_at' => now()->subMinutes(6),
+        ]);
+
+        $response = $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk();
+
+        $pos = $response->json('data.provider_location');
+
+        $this->assertNotNull($pos);
+
+        // Avanzo: ya no esta en el origen (el comercio) ni en el destino.
+        $this->assertGreaterThan(-34.6678, (float) $pos['latitude']);
+        $this->assertLessThan(-34.6100, (float) $pos['latitude']);
+    }
+
+    public function test_al_terminar_la_ruta_el_prestador_llega_al_destino(): void
+    {
+        $this->fakeOsrm();
+
+        $orden = $this->orden([
+            'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
+            'started_at' => now()->subMinutes(30),
+        ]);
+
+        $response = $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk();
+
+        $pos = $response->json('data.provider_location');
+
+        $this->assertNotNull($pos);
+        // El avance se frena en 0.95: nunca llega al 100% hasta que se corta.
+        $this->assertLessThanOrEqual(-34.6100, (float) $pos['latitude']);
+        $this->assertEqualsWithDelta(1, (int) $response->json('data.eta_minutes'), 1);
+    }
+
+    public function test_el_destino_usa_la_direccion_del_cliente_si_la_orden_no_tiene_coordenadas(): void
+    {
+        $this->fakeOsrm();
+
+        // La orden se creo desde la web: no trae lat/lng.
+        $orden = $this->orden([
+            'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+
+        $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk()
+            ->assertJsonPath('data.map_available', true)
+            ->assertJsonPath('data.destination.latitude', -34.61)
+            ->assertJsonPath('data.destination.longitude', -58.39);
+    }
+
+    public function test_si_osrm_no_responde_el_mapa_sigue_con_la_linea_recta(): void
+    {
+        Cache::flush();
+
+        Http::fake([
+            'router.project-osrm.org/*' => Http::response([], 500),
+        ]);
+
+        $orden = $this->orden([
+            'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
+            'started_at' => now()->subMinutes(6),
+        ]);
+
+        $response = $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
+            ->assertOk()
+            ->assertJsonPath('data.map_available', true)
+            ->assertJsonPath('data.route', null)
+            ->assertJsonPath('data.route_distance_m', null);
+
+        $this->assertNotNull($response->json('data.provider_location'));
         $this->assertNotNull($response->json('data.eta_minutes'));
-        $this->assertNotNull($response->json('data.provider_location.latitude'));
     }
 
     public function test_sin_mapa_si_el_trabajo_no_esta_en_camino(): void
@@ -141,20 +306,6 @@ class ServiceTrackingTest extends TestCase
             ->assertJsonPath('data.provider_location', null);
     }
 
-    public function test_sin_mapa_si_el_trabajo_no_tiene_coordenadas(): void
-    {
-        $orden = $this->orden([
-            'status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED,
-            'latitude' => null,
-            'longitude' => null,
-        ]);
-
-        $this->actingAs($this->customer)
-            ->getJson('/api/v1/customer/service-orders/'.$orden->id.'/provider-location')
-            ->assertOk()
-            ->assertJsonPath('data.map_available', false);
-    }
-
     public function test_un_tercero_no_puede_ver_la_ubicacion(): void
     {
         $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
@@ -166,13 +317,16 @@ class ServiceTrackingTest extends TestCase
 
     public function test_la_api_movil_devuelve_la_ubicacion(): void
     {
+        $this->fakeOsrm();
+
         $orden = $this->orden(['status' => ServiceOrder::STATUS_PROVIDER_DISPATCHED]);
 
         $this->actingAs($this->customer, 'sanctum')
             ->getJson('/api/mobile/v1/service-orders/'.$orden->id.'/provider-location')
             ->assertOk()
             ->assertJsonPath('data.map_available', true)
-            ->assertJsonPath('data.simulated', true);
+            ->assertJsonPath('data.simulated', true)
+            ->assertJsonCount(3, 'data.route');
 
         $this->actingAs($this->otherCustomer, 'sanctum')
             ->getJson('/api/mobile/v1/service-orders/'.$orden->id.'/provider-location')

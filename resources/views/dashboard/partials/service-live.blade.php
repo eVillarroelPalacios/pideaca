@@ -52,7 +52,12 @@
     }
     #fd-live-overlay .fd-pin-origin{width:38px;height:38px;background:#0c2a4d;}
     #fd-live-overlay .fd-pin-dest{width:38px;height:38px;background:#047857;}
-    #fd-live-overlay .fd-pin-driver{width:42px;height:42px;background:#D24C19;}
+    #fd-live-overlay .fd-pin-provider{
+        width:44px;height:44px;background:#fff;border:3px solid #fff;overflow:hidden;
+    }
+    #fd-live-overlay .fd-pin-provider img{
+        width:100%;height:100%;border-radius:50%;display:block;object-fit:cover;
+    }
     #fd-live-overlay .fd-live-label{
         position:absolute;top:46px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;
         font-size:11px;font-weight:700;padding:2px 7px;border-radius:9999px;white-space:nowrap;
@@ -72,11 +77,15 @@
             map: null,
             marker: null,
             route: null,
+            routeCasing: null,
             origin: null,
             dest: null,
             lastMessageId: 0,
             sending: false
         };
+
+        // Logo de PideAca para el marcador del prestador.
+        var LOGO_PIDEACA = '{{ asset('images/favicon-pideaca-32.png') }}';
 
         function esc(value) {
             if (window.escapeHtml) return window.escapeHtml(value);
@@ -134,6 +143,7 @@
 
             state.marker = null;
             state.route = null;
+            state.routeCasing = null;
             state.origin = null;
             state.dest = null;
 
@@ -154,11 +164,21 @@
             });
         }
 
+        // El marcador del prestador lleva el logo de PideAca.
+        function providerIcon(etaLabel) {
+            return pinIcon(
+                '<div class="fd-pin fd-pin-provider"><img src="' + LOGO_PIDEACA + '" alt="PideAca"></div>'
+                + '<span class="fd-live-label">' + esc(etaLabel || 'En camino') + '</span>',
+                44
+            );
+        }
+
         function paintMap(data) {
             if (!state.map || !data) return;
 
+            var eta = document.getElementById('fd-live-eta');
+
             if (!data.map_available || !data.origin || !data.destination) {
-                var eta = document.getElementById('fd-live-eta');
                 if (eta) {
                     eta.textContent = data.status === 'IN_PROGRESS'
                         ? 'El prestador está trabajando en tu domicilio.'
@@ -170,6 +190,15 @@
             var o = [data.origin.latitude, data.origin.longitude];
             var d = [data.destination.latitude, data.destination.longitude];
 
+            // La ruta real viene del backend (OSRM); si no hay, se traza la
+            // recta entre los dos puntos.
+            var recorrido = (data.route && data.route.length > 1)
+                ? data.route.map(function (p) { return [p.latitude, p.longitude]; })
+                : [o, d];
+
+            var mins = (data.eta_minutes !== null && data.eta_minutes !== undefined) ? data.eta_minutes : null;
+            var etiqueta = mins !== null ? ('Llega en ' + mins + ' min') : 'En camino';
+
             if (!state.origin) {
                 state.origin = o;
                 state.dest = d;
@@ -179,28 +208,37 @@
                 L.marker(d, { icon: pinIcon('<div class="fd-pin fd-pin-dest">&#8965;</div>', 38), title: 'Tu domicilio' })
                     .addTo(state.map).bindPopup('Tu domicilio');
 
-                state.marker = L.marker(o, {
-                    icon: pinIcon('<div class="fd-pin fd-pin-driver">&#128666;</div><span class="fd-live-label">En camino</span>', 42),
-                    title: 'Tu prestador'
-                }).addTo(state.map);
-
-                state.route = L.polyline([o, o, d], { color: '#ea580c', weight: 5, opacity: 0.9, lineJoin: 'round' })
+                state.marker = L.marker(o, { icon: providerIcon(etiqueta), title: 'Tu prestador' })
                     .addTo(state.map);
 
-                state.map.fitBounds(L.latLngBounds([o, d]).pad(0.3));
+                // Casing blanco debajo de la linea naranja: el recorrido se
+                // lee como una ruta, no como un trazo de color.
+                state.routeCasing = L.polyline(recorrido, {
+                    color: '#ffffff', weight: 11, opacity: 0.95, lineJoin: 'round', lineCap: 'round'
+                }).addTo(state.map);
+
+                state.route = L.polyline(recorrido, {
+                    color: '#ea580c', weight: 6, opacity: 0.95, lineJoin: 'round', lineCap: 'round'
+                }).addTo(state.map);
+
+                state.map.fitBounds(L.latLngBounds(recorrido).pad(0.25));
             }
 
             if (data.provider_location) {
                 var pos = [parseFloat(data.provider_location.latitude), parseFloat(data.provider_location.longitude)];
                 state.marker.setLatLng(pos);
-                state.route.setLatLngs([state.origin, pos, state.dest]);
+                state.marker.setIcon(providerIcon(etiqueta));
             }
 
-            var eta = document.getElementById('fd-live-eta');
             if (eta) {
-                var mins = (data.eta_minutes !== null && data.eta_minutes !== undefined) ? data.eta_minutes : null;
+                var_extra = '';
+
+                if (data.route_distance_m) {
+                    var_extra = ' · ' + Math.round(data.route_distance_m / 100) / 10 + ' km';
+                }
+
                 eta.textContent = mins !== null
-                    ? 'Llega en ' + mins + ' min · posición estimada'
+                    ? 'Llega en ' + mins + ' min' + var_extra + ' · posición estimada'
                     : 'Posición estimada del prestador';
             }
         }

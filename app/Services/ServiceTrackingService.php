@@ -2,21 +2,30 @@
 
 namespace App\Services;
 
+use App\Models\Address;
 use App\Models\ServiceOrder;
 
 /**
  * Ubicacion del prestador durante el trabajo (Modulo B).
  *
  * Es la misma logica que usa el seguimiento del reparto (MarketController
- * @driverLocation): sin GPS real, la posicion del prestador se interpola
- * entre la direccion del comercio y el domicilio del cliente segun el
- * tiempo que lleva en camino. Se marca 'simulated' para que la interfaz
- * sea honesta con el usuario.
+ * @driverLocation) pero con la ruta real de calle (OSRM): la posicion del
+ * prestador avanza sobre la geometria del recorrido y el ETA sale de la
+ * duracion real, no de una ventana fija.
+ *
+ * La posicion en si es estimada (mismo criterio que el reparto): no se pide
+ * GPS al prestador. La respuesta lo marca como 'simulated' para que la
+ * interfaz sea honesta con el usuario.
  */
 class ServiceTrackingService
 {
-    /** Ventana de tiempo en la que se supone que llega el prestador. */
+    /** Ventana de tiempo en la que se supone que llega el prestador (si OSRM no responde). */
     public const WINDOW_MINUTES = 30;
+
+    public function __construct(
+        private readonly RouteService $routes,
+        private readonly GeocodingService $geocoding
+    ) {}
 
     /**
      * @return array{
@@ -26,6 +35,9 @@ class ServiceTrackingService
      *     origin: array{latitude: float, longitude: float, label: string}|null,
      *     destination: array{latitude: float, longitude: float, label: string}|null,
      *     provider_location: array{latitude: float, longitude: float}|null,
+     *     route: array<int, array{latitude: float, longitude: float}>|null,
+     *     route_distance_m: float|null,
+     *     route_duration_s: float|null,
      *     progress: float,
      *     eta_minutes: int|null,
      *     simulated: bool,
@@ -34,33 +46,26 @@ class ServiceTrackingService
      */
     public function providerLocation(ServiceOrder $order): array
     {
-        $order->loadMissing(['merchant.user.primaryAddress']);
+        $order->loadMissing(['merchant.user.primaryAddress', 'customer.primaryAddress']);
 
         $provider = $order->merchant;
 
-        $origin = null;
+        $origin = $this->point(
+            $provider?->user?->primaryAddress,
+            $provider?->business_name ?? 'El prestador'
+        );
 
-        if ($provider && $provider->user?->primaryAddress
-            && $provider->user->primaryAddress->latitude !== null
-            && $provider->user->primaryAddress->longitude !== null) {
-            $origin = [
-                'latitude' => (float) $provider->user->primaryAddress->latitude,
-                'longitude' => (float) $provider->user->primaryAddress->longitude,
-                'label' => $provider->business_name ?? 'El prestador',
-            ];
-        }
-
-        $destination = null;
-
-        if ($order->latitude !== null && $order->longitude !== null) {
-            $destination = [
-                'latitude' => (float) $order->latitude,
-                'longitude' => (float) $order->longitude,
-                'label' => 'Tu domicilio',
-            ];
-        }
+        $destination = $this->destination($order);
 
         $trackable = $this->trackable($order);
+
+        // Ruta real de calle entre el comercio y el domicilio.
+        $ruta = null;
+
+        if ($trackable && $origin !== null && $destination !== null) {
+            $ruta = $this->routes->route($origin, $destination);
+        }
+
         $mapAvailable = $trackable && $origin !== null && $destination !== null;
 
         $providerLocation = null;
@@ -68,20 +73,32 @@ class ServiceTrackingService
         $progress = 0.0;
 
         if ($mapAvailable) {
-            $windowMin = self::WINDOW_MINUTES;
+            $coordenadas = $ruta['coordinates'] ?? [
+                ['latitude' => $origin['latitude'], 'longitude' => $origin['longitude']],
+                ['latitude' => $destination['latitude'], 'longitude' => $destination['longitude']],
+            ];
+
+            $distancia = (float) ($ruta['distance_m'] ?? 0);
+            $duracion = (float) ($ruta['duration_s'] ?? 0);
+
+            // Con ruta real el avance es sobre la duracion real; sin ruta
+            // se usa la ventana de 30 minutos.
+            $ventanaMin = $duracion > 0 ? ($duracion / 60) : self::WINDOW_MINUTES;
             $elapsedMin = 0.0;
 
             if ($order->started_at) {
-                $elapsedMin = min($windowMin, max(0.0, now()->diffInSeconds($order->started_at, true) / 60));
+                $elapsedMin = min($ventanaMin, max(0.0, now()->diffInSeconds($order->started_at, true) / 60));
             }
 
-            $progress = min(0.95, $elapsedMin / $windowMin);
-            $etaMinutos = (int) max(1, round($windowMin - $elapsedMin));
+            $progress = min(0.95, $ventanaMin > 0 ? ($elapsedMin / $ventanaMin) : 0.0);
 
-            $providerLocation = [
-                'latitude' => round($origin['latitude'] + ($destination['latitude'] - $origin['latitude']) * $progress, 6),
-                'longitude' => round($origin['longitude'] + ($destination['longitude'] - $origin['longitude']) * $progress, 6),
+            $providerLocation = $this->pointAlong($coordenadas, $progress) ?? [
+                'latitude' => $origin['latitude'],
+                'longitude' => $origin['longitude'],
             ];
+
+            $restante = $ventanaMin - $elapsedMin;
+            $etaMinutos = (int) max(1, round($restante));
         }
 
         return [
@@ -97,12 +114,158 @@ class ServiceTrackingService
             'origin' => $origin,
             'destination' => $destination,
             'provider_location' => $providerLocation,
+            'route' => $ruta['coordinates'] ?? null,
+            'route_distance_m' => isset($ruta['distance_m']) ? (float) $ruta['distance_m'] : null,
+            'route_duration_s' => isset($ruta['duration_s']) ? (float) $ruta['duration_s'] : null,
             'progress' => round($progress, 4),
             'eta_minutes' => $etaMinutos,
             'simulated' => true,
             'map_available' => $mapAvailable,
             'updated_at' => $order->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Destino del recorrido: el domicilio del cliente.
+     *
+     * Primero las coordenadas que mando el cliente al pedir el servicio;
+     * si no hay, la direccion principal del cliente (que queda geocodificada
+     * al guardarse) y, como ultimo recurso, se geocodifica al vuelo.
+     */
+    private function destination(ServiceOrder $order): ?array
+    {
+        if ($order->latitude !== null && $order->longitude !== null) {
+            $lat = (float) $order->latitude;
+            $lng = (float) $order->longitude;
+
+            if ($lat !== 0.0 || $lng !== 0.0) {
+                return ['latitude' => $lat, 'longitude' => $lng, 'label' => 'Tu domicilio'];
+            }
+        }
+
+        $direccion = $order->customer?->primaryAddress;
+
+        $punto = $this->point($direccion, 'Tu domicilio');
+
+        if ($punto !== null) {
+            return $punto;
+        }
+
+        // Ultimo recurso: geocodificar la direccion del cliente ahora.
+        if ($direccion) {
+            $coordenadas = $this->geocoding->geocodeAddress(
+                $direccion->street,
+                $direccion->number,
+                $direccion->province?->name,
+                $direccion->country?->name
+            );
+
+            if ($coordenadas) {
+                // Se persiste para no volver a consultar.
+                $direccion->update([
+                    'latitude' => $coordenadas['latitude'],
+                    'longitude' => $coordenadas['longitude'],
+                ]);
+
+                return [
+                    'latitude' => (float) $coordenadas['latitude'],
+                    'longitude' => (float) $coordenadas['longitude'],
+                    'label' => 'Tu domicilio',
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Punto de una direccion (solo si tiene coordenadas utilizables).
+     *
+     * @return array{latitude: float, longitude: float, label: string}|null
+     */
+    private function point(?Address $direccion, string $label): ?array
+    {
+        if (! $direccion || $direccion->latitude === null || $direccion->longitude === null) {
+            return null;
+        }
+
+        $lat = (float) $direccion->latitude;
+        $lng = (float) $direccion->longitude;
+
+        if ($lat === 0.0 && $lng === 0.0) {
+            return null;
+        }
+
+        return ['latitude' => $lat, 'longitude' => $lng, 'label' => $label];
+    }
+
+    /**
+     * Punto de la geometria al avance indicado (por distancia acumulada),
+     * para que la posicion del prestador avance sobre la calle.
+     *
+     * @param  array<int, array{latitude: float, longitude: float}>  $coordenadas
+     * @return array{latitude: float, longitude: float}|null
+     */
+    private function pointAlong(array $coordenadas, float $progress): ?array
+    {
+        if ($coordenadas === []) {
+            return null;
+        }
+
+        if (count($coordenadas) === 1) {
+            return $coordenadas[0];
+        }
+
+        $distancias = [];
+        $total = 0.0;
+        $distancias[0] = 0.0;
+
+        for ($i = 1; $i < count($coordenadas); $i++) {
+            $total += $this->distance($coordenadas[$i - 1], $coordenadas[$i]);
+            $distancias[$i] = $total;
+        }
+
+        if ($total <= 0.0) {
+            return $coordenadas[0];
+        }
+
+        $objetivo = $total * max(0.0, min(1.0, $progress));
+
+        for ($i = 1; $i < count($coordenadas); $i++) {
+            if ($distancias[$i] >= $objetivo) {
+                $previo = $distancias[$i - 1];
+                $tramo = $distancias[$i] - $previo;
+                $frac = $tramo > 0 ? ($objetivo - $previo) / $tramo : 0;
+
+                return [
+                    'latitude' => round($coordenadas[$i - 1]['latitude'] + ($coordenadas[$i]['latitude'] - $coordenadas[$i - 1]['latitude']) * $frac, 6),
+                    'longitude' => round($coordenadas[$i - 1]['longitude'] + ($coordenadas[$i]['longitude'] - $coordenadas[$i - 1]['longitude']) * $frac, 6),
+                ];
+            }
+        }
+
+        return $coordenadas[count($coordenadas) - 1];
+    }
+
+    /**
+     * Distancia en metros entre dos puntos (formula del haverine, suficiente
+     * para interpolar sobre la geometria).
+     *
+     * @param  array{latitude: float, longitude: float}  $a
+     * @param  array{latitude: float, longitude: float}  $b
+     */
+    private function distance(array $a, array $b): float
+    {
+        $radio = 6371000.0;
+        $dLat = deg2rad($b['latitude'] - $a['latitude']);
+        $dLng = deg2rad($b['longitude'] - $a['longitude']);
+
+        $lat1 = deg2rad($a['latitude']);
+        $lat2 = deg2rad($b['latitude']);
+
+        $h = sin($dLat / 2) ** 2 + cos($lat1) * cos($lat2) * sin($dLng / 2) ** 2;
+
+        return 2 * $radio * asin(min(1.0, sqrt($h)));
     }
 
     /**
