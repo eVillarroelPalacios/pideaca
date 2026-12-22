@@ -281,10 +281,15 @@ class ServiceProviderBrowseTest extends TestCase
             ->assertSee('Prestador Verificado', false)
             ->assertSee('id="fd-solic-chosen-status"', false)
             ->assertSee('id="fd-solic-chosen-rating"', false)
-            ->assertSee('id="fd-solic-chosen-fee"', false)
-            ->assertSee('Tarifa base por urgencia / visita', false)
             ->assertSee('function paintChosenHeader', false)
             ->assertSee('function fdSolicAvailability', false);
+
+        // El aviso de la tarifa base por visita se saco del formulario: el
+        // precio lo confirma el profesional al cargar el presupuesto.
+        $this->assertStringNotContainsString(
+            'fd-solic-chosen-fee',
+            $this->actingAs($this->customer)->get('/')->getContent()
+        );
     }
 
     public function test_urgencia_guarda_la_direccion_y_las_coordenadas_del_cliente(): void
@@ -998,24 +1003,18 @@ class ServiceProviderBrowseTest extends TestCase
         $html = $this->actingAs($this->customer)
             ->get('/')
             ->assertStatus(200)
-            // Tarjeta explicativa de la sena.
-            ->assertSee('La seña del 50% garantiza el turno y se descuenta del saldo final', false)
-            ->assertSee('id="fd-solic-deposit"', false)
-            // Desglose del pago.
-            ->assertSee('Tarifa base de visita', false)
-            ->assertSee('id="fd-solic-fee-base"', false)
-            ->assertSee('Monto a abonar ahora (Seña 50%)', false)
-            ->assertSee('id="fd-solic-fee-now"', false)
-            ->assertSee('Restante a pagar en el domicilio', false)
-            ->assertSee('id="fd-solic-fee-rest"', false)
             // Politica de cancelacion / reprogramacion.
             ->assertSee('Cancelación/Reprogramación gratuita hasta 24 hs antes', false)
             ->getContent();
 
-        // El desglose se recalcula con la tarifa base del prestador elegido.
-        $this->assertStringContainsString('fdSolicSelected.base_visit_fee', $html);
-        // La sena es el 50% de la tarifa base.
-        $this->assertStringContainsString('Math.round(fee * 50) / 100', $html);
+        // La tarjeta de la seña y el desglose se quitaron del formulario:
+        // el monto final lo confirma el profesional al cargar el presupuesto.
+        $this->assertStringNotContainsString('La seña del 50% garantiza el turno', $html);
+        $this->assertStringNotContainsString('fd-solic-deposit', $html);
+        $this->assertStringNotContainsString('fd-solic-fee-base', $html);
+        $this->assertStringNotContainsString('fd-solic-fee-now', $html);
+        $this->assertStringNotContainsString('fd-solic-fee-rest', $html);
+        $this->assertStringNotContainsString('Tarifa base de visita', $html);
     }
 
     public function test_el_desglose_de_la_sena_usa_la_tarifa_base_del_prestador(): void
@@ -1046,19 +1045,16 @@ class ServiceProviderBrowseTest extends TestCase
             ->assertSee('Calle y número', false)
             ->assertSee('Piso / Depto', false)
             ->assertSee('Barrio / Zona', false)
-            // Canal de recordatorio.
-            ->assertSee('id="fd-solic-reminder-chips"', false)
-            ->assertSee('id="fd-solic-reminder"', false)
-            ->assertSee('data-channel="whatsapp"', false)
-            ->assertSee('data-channel="email"', false)
-            ->assertSee('window.fdSolicPickReminder = function', false)
             // Notas / instrucciones de acceso.
             ->assertSee('Notas e instrucciones de acceso', false)
             ->assertSee('Instrucciones para el profesional', false)
             ->getContent();
 
-        // El canal por defecto es WhatsApp.
-        $this->assertStringContainsString('<input type="hidden" id="fd-solic-reminder" value="whatsapp">', $html);
+        // El selector del canal de recordatorio se quito del formulario: el
+        // aviso va siempre por WhatsApp (reminder_channel fijo).
+        $this->assertStringNotContainsString('fd-solic-reminder-chips', $html);
+        $this->assertStringNotContainsString('fdSolicPickReminder', $html);
+        $this->assertStringContainsString("reminder_channel: 'whatsapp'", $html);
     }
 
     public function test_reserva_cita_guarda_datos_de_acceso_y_recordatorio(): void

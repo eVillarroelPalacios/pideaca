@@ -117,19 +117,6 @@
             </div>
         </div>
 
-        {{-- Tarifa base de la visita/urgencia: informada antes de solicitar --}}
-        <div id="fd-solic-chosen-fee" style="display:none;margin-top:12px;background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:4px;padding:10px 12px;">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:50%;background:#fff;color:#D24C19;border:1px solid #fed7aa;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1"/><path d="M12 2v1"/></svg>
-                </span>
-                <div style="min-width:0;">
-                    <p id="fd-solic-chosen-fee-title" style="font-size:10px;font-weight:700;color:#9a3412;margin:0;text-transform:uppercase;letter-spacing:.5px;"></p>
-                    <p id="fd-solic-chosen-fee-amount" style="font-size:18px;font-weight:700;color:#0c2a4d;margin:2px 0 0;line-height:1.1;"></p>
-                </div>
-                <p id="fd-solic-chosen-fee-note" style="font-size:11px;color:#9a3412;margin:0;flex:1 1 200px;"></p>
-            </div>
-        </div>
     </div>
 
     {{-- Seguimiento en vivo de la urgencia recien enviada: reemplaza el --}}
@@ -266,9 +253,6 @@
             #fd-solic-slots .fd-slot { display:inline-flex;align-items:center;gap:6px;background:#fff;color:#374151;border:1.5px solid #d1d5db;border-radius:9999px;padding:8px 15px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .12s; }
             #fd-solic-slots .fd-slot:hover { border-color:#D24C19;color:#D24C19;background:#fff7ed; }
             #fd-solic-slots .fd-slot.is-selected { background:#fff1eb;border-color:#D24C19;color:#D24C19;box-shadow:0 0 0 2px rgba(210,76,25,.14); }
-            #fd-solic-reminder-chips .fd-reminder-chip { transition:all .12s; }
-            #fd-solic-reminder-chips .fd-reminder-chip:hover { border-color:#D24C19;color:#D24C19;background:#fff7ed; }
-            #fd-solic-reminder-chips .fd-reminder-chip.is-selected { background:#fff1eb;border-color:#D24C19;color:#D24C19;box-shadow:0 0 0 2px rgba(210,76,25,.14); }
             #fd-solic-form-scheduled #fd-solic-scheduled-submit:hover { background:#bd4115; }
             #fd-solic-form-scheduled #fd-solic-scheduled-submit:active { transform:translateY(1px); }
         </style>
@@ -303,45 +287,7 @@
                     <option value="AT_MERCHANT_LOCATION">En el comercio</option>
                 </select>
             </div>
-            <div>
-                <label style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:4px;">Pago de la seña</label>
-                <div style="width:100%;padding:8px 10px;border:1px solid #e5e7eb;border-radius:4px;font-size:13px;color:#0f172a;background:#f9fafb;display:flex;align-items:center;gap:8px;">
-                    <span style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;flex:none;border-radius:4px;background:#00b6ea;color:#fff;font-size:10px;font-weight:800;">MP</span>
-                    Mercado Pago (seña al aprobar el presupuesto)
-                </div>
-            </div>
-
-            {{-- Politica de la sena y desglose del pago del turno --}}
-            <div style="grid-column:1/-1;">
-                <div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid #D24C19;border-radius:6px;padding:12px 14px;">
-                    <div style="display:flex;align-items:flex-start;gap:10px;">
-                        <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;border-radius:50%;background:#fff;color:#D24C19;border:1px solid #fed7aa;">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                        </span>
-                        <div style="min-width:0;">
-                            <p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0;">La seña del 50% garantiza el turno y se descuenta del saldo final</p>
-                            <p id="fd-solic-deposit" style="font-size:12px;color:#9a3412;margin:4px 0 0;"></p>
-                        </div>
-                    </div>
-
-                    {{-- Desglose del pago (se recalcula con el prestador y el modo) --}}
-                    <div style="margin-top:12px;background:#fff;border:1px solid #fed7aa;border-radius:6px;padding:10px 12px;">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;">
-                            <span style="font-size:12.5px;color:#6b7280;">Tarifa base de visita</span>
-                            <span id="fd-solic-fee-base" style="font-size:13px;font-weight:700;color:#0f172a;">{{ \App\Support\Money::format(0) }}</span>
-                        </div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px dashed #fed7aa;">
-                            <span id="fd-solic-fee-now-label" style="font-size:12.5px;color:#6b7280;">Monto a abonar ahora (Seña 50%)</span>
-                            <span id="fd-solic-fee-now" style="font-size:15px;font-weight:800;color:#D24C19;">{{ \App\Support\Money::format(0) }}</span>
-                        </div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px dashed #fed7aa;">
-                            <span style="font-size:12.5px;color:#6b7280;">Restante a pagar en el domicilio</span>
-                            <span id="fd-solic-fee-rest" style="font-size:13px;font-weight:700;color:#0f172a;">{{ \App\Support\Money::format(0) }}</span>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Politica de cancelacion / reprogramacion --}}
+            {{-- Politica de cancelacion / reprogramacion --}}
                 <div style="display:flex;align-items:center;gap:9px;margin-top:10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:10px 12px;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="flex:none;color:#047857;"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="m9 15 2 2 4-4"/></svg>
                     <p style="font-size:12.5px;font-weight:700;color:#047857;margin:0;">Cancelación/Reprogramación gratuita hasta 24 hs antes</p>
@@ -365,23 +311,6 @@
                         <input type="text" id="fd-solic-address-neighborhood" maxlength="100" autocomplete="address-level3" placeholder="Ej: Caballito" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:4px;font-size:13px;outline:none;">
                     </div>
                 </div>
-            </div>
-
-            {{-- Canal de recordatorio de la cita --}}
-            <div style="grid-column:1/-1;">
-                <label style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:5px;">Canal de recordatorio de la cita</label>
-                <input type="hidden" id="fd-solic-reminder" value="whatsapp">
-                <div id="fd-solic-reminder-chips" role="radiogroup" aria-label="Canal de recordatorio" style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <button type="button" class="fd-reminder-chip is-selected" data-channel="whatsapp" onclick="fdSolicPickReminder('whatsapp')" aria-pressed="true" style="display:inline-flex;align-items:center;gap:7px;background:#fff;color:#374151;border:1.5px solid #d1d5db;border-radius:9999px;padding:8px 15px;font-size:12.5px;font-weight:600;cursor:pointer;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="#25D366" viewBox="0 0 24 24"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2Zm5.8 14.03c-.24.68-1.42 1.3-1.96 1.35-.54.05-1.05.24-3.55-.74-3.01-1.18-4.92-4.27-5.07-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.83 2.03.9 2.18.07.15.12.32.02.52-.1.2-.15.32-.29.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.61.17.3.75 1.24 1.61 2.01 1.11.99 2.04 1.29 2.34 1.44.3.15.47.12.65-.07.18-.2.75-.87.95-1.17.2-.3.4-.25.66-.15.27.1 1.71.81 2 .96.3.15.5.22.57.35.07.12.07.72-.17 1.4Z"/></svg>
-                        WhatsApp
-                    </button>
-                    <button type="button" class="fd-reminder-chip" data-channel="email" onclick="fdSolicPickReminder('email')" aria-pressed="false" style="display:inline-flex;align-items:center;gap:7px;background:#fff;color:#374151;border:1.5px solid #d1d5db;border-radius:9999px;padding:8px 15px;font-size:12.5px;font-weight:600;cursor:pointer;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="color:#0c2a4d;"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-                        Email
-                    </button>
-                </div>
-                <p id="fd-solic-reminder-hint" style="font-size:11.5px;color:#6b7280;margin:7px 0 0;">Te avisamos por WhatsApp cuando el profesional esté en camino.</p>
             </div>
 
             {{-- Notas e instrucciones de acceso para el profesional --}}
@@ -1117,37 +1046,9 @@
         el.style.display = 'inline-flex';
     }
 
-    function paintFee(p) {
-        var box = document.getElementById('fd-solic-chosen-fee');
-        if (!box) return;
-
-        // La tarifa base es de la visita: aplica a urgencias y citas, no al
-        // presupuesto (que se arma a medida).
-        if (fdSolicService !== 'emergency' && fdSolicService !== 'scheduled') {
-            box.style.display = 'none';
-            return;
-        }
-
-        var isEmergency = fdSolicService === 'emergency';
-        var fee = p.base_visit_fee === null || p.base_visit_fee === undefined ? null : parseFloat(p.base_visit_fee);
-        var hasFee = fee !== null && !isNaN(fee) && fee > 0;
-
-        document.getElementById('fd-solic-chosen-fee-title').textContent = isEmergency
-            ? 'Tarifa base por urgencia / visita'
-            : 'Tarifa base por visita';
-        document.getElementById('fd-solic-chosen-fee-amount').textContent = hasFee ? fdSolicMoney(fee) : 'A convenir';
-        document.getElementById('fd-solic-chosen-fee-amount').style.color = hasFee ? '#0c2a4d' : '#b45309';
-        document.getElementById('fd-solic-chosen-fee-note').textContent = hasFee
-            ? 'Se abona al confirmar el trabajo. El profesional puede ajustar el monto final en el lugar.'
-            : 'El profesional confirma el monto de la visita antes de empezar.';
-
-        box.style.display = 'block';
-    }
-
     function paintChosenHeader(p) {
         paintRating(p);
         paintAvailability(p);
-        paintFee(p);
     }
 
     var fdSolicStatusTimer = null;
@@ -1321,41 +1222,8 @@
     };
 
     window.fdSolicRenderDeposit = function () {
-        var el = document.getElementById('fd-solic-deposit');
-        // Siempre seña: no hay modo de pago que elegir.
-        var mode = 'DEPOSIT';
-
-        if (el) {
-            el.textContent = 'La seña del 50% garantiza el turno y se descuenta del saldo final.';
-        }
-
-        // Desglose con la tarifa base del prestador elegido (si la publicó).
-        var fee = fdSolicSelected && fdSolicSelected.base_visit_fee !== null && fdSolicSelected.base_visit_fee !== undefined
-            ? parseFloat(fdSolicSelected.base_visit_fee)
-            : null;
-        var hasFee = fee !== null && !isNaN(fee) && fee > 0;
-
-        var baseEl = document.getElementById('fd-solic-fee-base');
-        var nowEl = document.getElementById('fd-solic-fee-now');
-        var restEl = document.getElementById('fd-solic-fee-rest');
-        var nowLabel = document.getElementById('fd-solic-fee-now-label');
-
-        if (!hasFee) {
-            // Sin tarifa publicada: el precio se confirma al aceptar el trabajo.
-            if (baseEl) baseEl.textContent = 'A convenir';
-            if (nowEl) nowEl.textContent = 'A convenir';
-            if (restEl) restEl.textContent = 'A convenir';
-            if (nowLabel) nowLabel.textContent = 'Monto a abonar ahora';
-            return;
-        }
-
-        var now = mode === 'FULL' ? fee : Math.round(fee * 50) / 100;
-        var rest = mode === 'FULL' ? 0 : Math.round(fee * 50) / 100;
-
-        if (baseEl) baseEl.textContent = fdSolicMoney(fee);
-        if (nowEl) nowEl.textContent = fdSolicMoney(now);
-        if (restEl) restEl.textContent = fdSolicMoney(rest);
-        if (nowLabel) nowLabel.textContent = mode === 'FULL' ? 'Monto a abonar ahora (Pago total)' : 'Monto a abonar ahora (Seña 50%)';
+        // El bloque de la seña y el desglose se quitaron del formulario: el
+        // monto final lo confirma el profesional al cargar el presupuesto.
     };
 
     // ----------------------------------------------- presupuesto contextual
@@ -2182,36 +2050,9 @@
         var time = document.getElementById('fd-solic-time');
         if (time) time.value = '';
 
-        fdSolicPickReminder('whatsapp');
-
         fdSolicSchedPaintCalendar();
         fdSolicSchedPaintSlots();
     }
-
-    // Selector del canal de recordatorio de la cita (WhatsApp / Email).
-    window.fdSolicPickReminder = function (channel) {
-        var allowed = ['whatsapp', 'email'];
-        if (allowed.indexOf(channel) === -1) return false;
-
-        var hidden = document.getElementById('fd-solic-reminder');
-        if (hidden) hidden.value = channel;
-
-        var chips = document.querySelectorAll('#fd-solic-reminder-chips .fd-reminder-chip');
-        Array.prototype.forEach.call(chips, function (chip) {
-            var on = chip.getAttribute('data-channel') === channel;
-            chip.classList.toggle('is-selected', on);
-            chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-
-        var hint = document.getElementById('fd-solic-reminder-hint');
-        if (hint) {
-            hint.textContent = channel === 'email'
-                ? 'Te enviamos el recordatorio y la confirmación por email.'
-                : 'Te avisamos por WhatsApp cuando el profesional esté en camino.';
-        }
-
-        return false;
-    };
 
     window.fdSolicShiftDays = function (delta) {
         var next = fdSolicSchedDayOffset + delta * 7;
@@ -3072,7 +2913,7 @@
             address_street: document.getElementById('fd-solic-address-street').value.trim(),
             address_unit: document.getElementById('fd-solic-address-unit').value.trim(),
             address_neighborhood: document.getElementById('fd-solic-address-neighborhood').value.trim(),
-            reminder_channel: document.getElementById('fd-solic-reminder').value || 'whatsapp'
+            reminder_channel: 'whatsapp'
         };
 
         var subGroupId = fdSolicSelectedSubgroupId();
