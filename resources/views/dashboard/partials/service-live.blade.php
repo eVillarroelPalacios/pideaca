@@ -3,7 +3,7 @@
 {{-- Mapa con Leaflet (la libreria ya esta cargada en el panel) y chat por --}}
 {{-- polling: no hay websockets en el proyecto. --}}
 <div id="fd-live-overlay" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(15,23,42,0.55);z-index:500;align-items:center;justify-content:center;padding:16px;">
-    <div id="fd-live-box" style="background:#fff;border-radius:12px;width:100%;max-width:940px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(15,23,42,0.35);">
+    <div id="fd-live-box" style="background:#fff;border-radius:12px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(15,23,42,0.35);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid #e5e7eb;">
             <div>
                 <p id="fd-live-title" style="font-size:15px;font-weight:800;color:#0c2a4d;margin:0;">Seguimiento en vivo</p>
@@ -19,7 +19,7 @@
                 <p id="fd-live-eta" style="font-size:12px;color:#334155;margin:0;padding:8px 12px;border-top:1px solid #e5e7eb;background:#f8fafc;"></p>
             </div>
 
-            <div id="fd-live-chat-panel" style="flex:0 0 340px;max-width:340px;display:flex;flex-direction:column;border-left:1px solid #e5e7eb;min-height:320px;">
+            <div id="fd-live-chat-panel" style="display:flex;flex-direction:column;border-left:1px solid #e5e7eb;">
                 <p id="fd-live-chat-title" style="font-size:12px;font-weight:700;color:#0c2a4d;margin:0;padding:10px 12px;border-bottom:1px solid #e5e7eb;">Chat con el prestador</p>
                 <div id="fd-live-chat-msgs" style="flex:1;overflow-y:auto;padding:10px 12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px;"></div>
                 <form id="fd-live-chat-form" style="display:flex;gap:8px;padding:10px;border-top:1px solid #e5e7eb;">
@@ -34,13 +34,25 @@
 </div>
 
 <style>
+    /* El tamano de la ventana va por CSS (no inline) para que la variante
+       "solo chat" del prestador pueda ajustarla. */
+    #fd-live-overlay > #fd-live-box{
+        width:100%;max-width:940px;
+    }
+    #fd-live-chat-panel{
+        flex:0 0 340px;max-width:340px;min-height:320px;
+    }
+
     /* Sin mapa (chat del prestador) la ventana se ajusta al contenido: si
        no, queda una caja de 940 px con medio panel vacio. */
     #fd-live-overlay.fd-live-sin-mapa > #fd-live-box{
-        width:auto;min-width:340px;max-width:420px;
+        width:auto;min-width:320px;max-width:400px;
     }
     #fd-live-overlay.fd-live-sin-mapa #fd-live-chat-panel{
-        flex:1 1 auto;max-width:none;border-left:none;
+        flex:1 1 auto;max-width:none;min-height:0;border-left:none;
+    }
+    #fd-live-overlay.fd-live-sin-mapa #fd-live-chat-msgs{
+        height:240px;
     }
     #fd-live-overlay .fd-live-bubble{
         max-width:88%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.45;word-break:break-word;
