@@ -2174,16 +2174,20 @@
     function fdSolicTrackStageOf(status) {
         switch (status) {
             case 'ACCEPTED': return 'accepted';
+            // El profesional ya mando el presupuesto: el cliente tiene que
+            // verlo (y aprobarlo pagando la sena) sin recargar la pagina.
+            case 'QUOTED': return 'quoted';
             case 'PROVIDER_DISPATCHED': return 'on_the_way';
             case 'IN_PROGRESS': return 'in_progress';
             case 'COMPLETED': return 'done';
             case 'CANCELLED': return 'cancelled';
-            default: return 'waiting'; // REQUESTED / QUOTED
+            default: return 'waiting'; // REQUESTED
         }
     }
 
     function fdSolicTrackStepIndex(stage) {
         if (stage === 'waiting') return 0;
+        if (stage === 'quoted') return 1;
         if (stage === 'accepted') return 1;
         if (stage === 'on_the_way' || stage === 'in_progress') return 2;
         if (stage === 'done') return 3;
@@ -2216,6 +2220,7 @@
     function fdSolicTrackHeader(order, stage) {
         var titles = {
             waiting: 'Contactando al prestador…',
+            quoted: 'El prestador te envió un presupuesto',
             accepted: 'Tu urgencia fue aceptada',
             on_the_way: 'El prestador va en camino',
             in_progress: 'El trabajo está en curso',
@@ -2224,6 +2229,7 @@
         };
         var pills = {
             waiting: ['Pendiente', '#fffbeb', '#b45309', '#fde68a'],
+            quoted: ['Presupuestado', '#ecfdf5', '#047857', '#a7f3d0'],
             accepted: ['Presupuestado', '#ecfdf5', '#047857', '#a7f3d0'],
             on_the_way: ['En proceso', '#eff6ff', '#1d4ed8', '#bfdbfe'],
             in_progress: ['En proceso', '#eff6ff', '#1d4ed8', '#bfdbfe'],
@@ -2298,8 +2304,76 @@
             + '</div>';
     }
 
-    function fdSolicTrackSummary(order) {
-        var ctx = fdSolicTrackContext || {};
+    /**
+     * Presupuesto del profesional: el monto, el detalle y el boton para
+     * aprobarlo pagando la sena por Mercado Pago.
+     */
+    function fdSolicTrackQuoteCard(order) {
+        var quote = order.quote || {};
+        var monto = parseFloat(order.additional_cost || 0);
+        var precioQuote = parseFloat(quote.proposed_price || 0);
+
+        if (!(monto > 0) && precioQuote > 0) {
+            monto = precioQuote;
+        }
+
+        if (!(monto > 0)) {
+            return '';
+        }
+
+        var detalle = order.estimate_details || quote.details || '';
+        var percent = parseFloat(order.deposit_percent || 10);
+        var sena = Math.round(monto * percent) / 100;
+
+        return '<div style="margin-top:14px;border:1px solid #a7f3d0;background:#ecfdf5;border-radius:8px;padding:14px;">'
+            + '<p style="font-size:10px;font-weight:700;color:#047857;margin:0 0 8px;text-transform:uppercase;letter-spacing:.5px;">Presupuesto del profesional</p>'
+            + '<p style="font-size:22px;font-weight:800;color:#0c2a4d;margin:0;line-height:1.1;">' + esc(fdSolicMoney(monto)) + '</p>'
+            + (detalle ? '<p style="font-size:12.5px;color:#334155;margin:6px 0 0;">' + esc(detalle) + '</p>' : '')
+            + '<div style="margin-top:12px;padding-top:10px;border-top:1px dashed #a7f3d0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">'
+            + '<span style="font-size:12.5px;color:#065f46;font-weight:700;">Seña a pagar (' + esc(percent) + '%): ' + esc(fdSolicMoney(sena)) + '</span>'
+            + '<button type="button" id="fd-solic-track-approve" onclick="return fdSolicTrackApprove(' + Number(order.id) + ')" '
+            + 'style="background:#047857;color:#fff;border:none;border-radius:6px;padding:11px 18px;font-size:12.5px;font-weight:700;cursor:pointer;">'
+            + 'Aprobar y pagar la seña</button>'
+            + '</div></div>';
+    }
+
+    /**
+     * Aprueba el presupuesto: dispara el cobro de la sena por Mercado Pago.
+     * Si la sena ya estaba paga, el backend responde 200 y el trabajo sigue.
+     */
+    window.fdSolicTrackApprove = function (orderId) {
+        var btn = document.getElementById('fd-solic-track-approve');
+        if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
+
+        fdSolicPost(FD_SOLIC_URLS.tracking + '/' + orderId + '/approve-onsite-estimate', {
+            method: 'POST',
+            body: JSON.stringify({})
+        }).then(function (res) {
+            var json = res.data || {};
+
+            if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+
+            // Falta la sena: se abre el checkout de Mercado Pago.
+            if (json.code === 'DEPOSIT_PAYMENT_REQUIRED' && json.init_point) {
+                window.location.href = json.init_point;
+                return;
+            }
+
+            if (json.success) {
+                fdSolicTrackPoll();
+                return;
+            }
+
+            msg('error', firstError(json, 'No pudimos aprobar el presupuesto.'));
+        }).catch(function () {
+            if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+            msg('error', 'No pudimos aprobar el presupuesto. Revisá tu conexión.');
+        });
+
+        return false;
+    };
+
+    function fdSolicTrackSummary(order) {        var ctx = fdSolicTrackContext || {};
         var visitFee = parseFloat(order.visit_fee || 0);
         var fee = visitFee > 0
             ? fdSolicMoney(visitFee)
@@ -2491,6 +2565,11 @@
             html += fdSolicTrackWaitingBody();
         } else {
             html += fdSolicTrackProviderCard(order) + fdSolicTrackSummary(order);
+            // El presupuesto del profesional: se muestra para poder aprobarlo
+            // y pagar la sena sin salir de la pantalla.
+            if (stage === 'quoted') {
+                html += fdSolicTrackQuoteCard(order);
+            }
             if (order.cancellable) {
                 html += '<div style="margin-top:14px;"><button type="button" onclick="return fdSolicTrackCancel()" style="border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:6px;padding:10px 16px;font-size:12.5px;font-weight:700;cursor:pointer;">Cancelar solicitud</button></div>';
             }
@@ -2526,7 +2605,8 @@
         }
         if (!fdSolicTrackOrderId) return;
         if (fdSolicTrackStage === 'done' || fdSolicTrackStage === 'cancelled') return;
-        var interval = fdSolicTrackStage === 'waiting' ? 4000 : 10000;
+        // Con el presupuesto en mano el cliente lo tiene que ver rapido.
+        var interval = fdSolicTrackStage === 'waiting' ? 4000 : (fdSolicTrackStage === 'quoted' ? 5000 : 10000);
         fdSolicTrackPollTimer = setTimeout(fdSolicTrackPoll, interval);
     }
 
