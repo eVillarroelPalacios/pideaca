@@ -133,7 +133,6 @@
             #fd-solic-track .fd-step-line.is-done { background:#047857; }
             #fd-solic-track .fd-shimmer { position:relative;height:10px;background:#f1f5f9;border-radius:9999px;overflow:hidden; }
             #fd-solic-track .fd-shimmer::after { content:'';position:absolute;top:0;bottom:0;width:34%;border-radius:9999px;background:linear-gradient(90deg,rgba(210,76,25,0),#D24C19,rgba(210,76,25,0));animation:fdTrackShimmer 1.5s ease-in-out infinite; }
-            #fd-solic-track .fd-contact { display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;padding:12px 18px;font-size:13px;font-weight:700;text-decoration:none; }
             #fd-solic-track .fd-avatar { width:64px;height:64px;flex:none;border-radius:50%;object-fit:cover;border:2px solid #fed7aa;background:#fff1eb;color:#D24C19;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden; }
             @keyframes fdTrackShimmer { 0% { transform:translateX(-110%); } 100% { transform:translateX(320%); } }
         </style>
@@ -2272,14 +2271,6 @@
         var photo = merchant.photo_url
             ? '<img src="' + esc(merchant.photo_url) + '" alt="' + esc(merchant.business_name) + '" style="width:100%;height:100%;object-fit:cover;">'
             : esc((merchant.business_name || '?').charAt(0).toUpperCase());
-        var phoneDigits = String(merchant.phone || '').replace(/\D/g, '');
-        var waDigits = String(merchant.whatsapp || merchant.phone || '').replace(/\D/g, '');
-        var callBtn = phoneDigits
-            ? '<a class="fd-contact" href="tel:' + esc(phoneDigits) + '" style="background:#0c2a4d;color:#fff;">📞 Llamar</a>'
-            : '';
-        var chatBtn = waDigits
-            ? '<a class="fd-contact" href="https://wa.me/' + esc(waDigits) + '" target="_blank" rel="noopener" style="background:#25D366;color:#fff;">💬 WhatsApp</a>'
-            : '';
         var headline = {
             accepted: 'Aceptó tu urgencia',
             on_the_way: 'Va en camino hacia tu domicilio',
@@ -2300,7 +2291,6 @@
             + '<p style="font-size:12.5px;color:#047857;font-weight:700;margin:4px 0 0;">' + esc(headline) + '</p>'
             + (people ? '<p style="font-size:12px;color:#6b7280;margin:3px 0 0;">' + esc(people) + '</p>' : '')
             + '</div>'
-            + '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + callBtn + chatBtn + '</div>'
             + '</div>';
     }
 

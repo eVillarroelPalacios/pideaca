@@ -111,6 +111,43 @@ class ServiceTrackingViewTest extends TestCase
         $this->assertStringContainsString("json.code === 'DEPOSIT_PAYMENT_REQUIRED' && json.init_point", $html);
     }
 
+    public function test_el_seguimiento_no_muestra_boton_de_llamar_ni_de_whatsapp(): void
+    {
+        $html = $this->actingAs($this->customer)->get('/')->assertStatus(200)->getContent();
+
+        // En la card del prestador no hay contacto directo: el chat de la
+        // plataforma y los avisos de la app.
+        $card = $this->extractFunction($html, 'fdSolicTrackProviderCard');
+
+        $this->assertNotSame('', $card);
+        $this->assertStringNotContainsString('Llamar', $card);
+        $this->assertStringNotContainsString('WhatsApp', $card);
+        $this->assertStringNotContainsString('wa.me/', $card);
+        $this->assertStringNotContainsString('tel:', $card);
+
+        // Y tampoco queda el estilo que se usaba para esos botones.
+        $this->assertStringNotContainsString('fd-contact', $html);
+    }
+
+    /**
+     * Devuelve el codigo de una funcion del script de la vista para poder
+     * verificar su contenido sin arrastrar el resto de la pagina.
+     */
+    private function extractFunction(string $html, string $name): string
+    {
+        $start = strpos($html, 'function '.$name.'(');
+
+        if ($start === false) {
+            return '';
+        }
+
+        $end = strpos($html, "\n    function ", $start + 10);
+
+        return $end === false
+            ? substr($html, $start)
+            : substr($html, $start, $end - $start);
+    }
+
     public function test_el_seguimiento_refresca_mas_rapido_cuando_hay_presupuesto(): void
     {
         $html = $this->actingAs($this->customer)->get('/')->assertStatus(200)->getContent();
