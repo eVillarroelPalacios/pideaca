@@ -316,7 +316,7 @@
                                         </div>
                                         <div class="qs-benefit-card">
                                             <h4>Tres modalidades de servicio</h4>
-                                            <p>Urgencias 24/7, citas programadas con calendario y se&#241;a, o presupuestos a cotizar.</p>
+                                            <p>Urgencias 24/7, citas programadas con calendario y se&#241;a de garant&#237;a, o presupuestos a cotizar.</p>
                                         </div>
                                         <div class="qs-benefit-card">
                                             <h4>Geolocalizaci&#243;n y b&#250;squeda</h4>
