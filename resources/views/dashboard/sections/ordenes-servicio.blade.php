@@ -46,6 +46,8 @@
     if (!sec) return;
 
     var providerId = parseInt(sec.getAttribute('data-provider-id'), 10) || 0;
+    var lastPoolHtml = '';
+    var lastMineHtml = '';
     var STATUS_LABEL = {
         PENDIENTE: 'Pendiente', PRESUPUESTADO: 'Presupuestado', EN_PROCESO: 'En proceso',
         COMPLETADO: 'Completado', CANCELADO: 'Cancelado'
@@ -107,16 +109,21 @@
         }).catch(function () { message('No se pudo aceptar el pedido. Intenta nuevamente.', false); });
     };
 
-    window.fdOsLoad = function () {
+    window.fdOsLoad = function (silent) {
         if (!providerId) {
+            if (silent) return;
             show('fd-os-loading', false); show('fd-os-mine-wrap', false); show('fd-os-pool-wrap', false); show('fd-os-empty', false);
             message('Tu usuario aún no tiene un comercio asociado. Completá tu perfil de prestador.', false);
             return;
         }
 
-        show('fd-os-message', false); show('fd-os-empty', false); show('fd-os-pagination', false);
-        show('fd-os-mine-wrap', false); show('fd-os-pool-wrap', false);
-        show('fd-os-loading', true);
+        if (!silent) {
+            show('fd-os-message', false); show('fd-os-empty', false); show('fd-os-pagination', false);
+            show('fd-os-mine-wrap', false); show('fd-os-pool-wrap', false);
+            show('fd-os-loading', true);
+            lastPoolHtml = '';
+            lastMineHtml = '';
+        }
 
         var sel = document.getElementById('fd-os-filter');
         var status = sel ? sel.value : '';
@@ -127,6 +134,7 @@
             .then(function (json) {
                 show('fd-os-loading', false);
                 if (!json || !json.success) {
+                    if (silent) return;
                     show('fd-os-empty', true);
                     message((json && json.message) || 'No se pudieron cargar las órdenes.', false);
                     return;
@@ -143,19 +151,42 @@
                     });
                 }
 
-                if (!orders.length) { show('fd-os-empty', true); return; }
+                if (!orders.length) {
+                    show('fd-os-empty', true);
+                    show('fd-os-pool-wrap', false);
+                    show('fd-os-mine-wrap', false);
+                    lastPoolHtml = '';
+                    lastMineHtml = '';
+                    return;
+                }
 
                 var pool = orders.filter(isPool);
                 var mine = orders.filter(function (o) { return !isPool(o); });
 
+                // Solo se repinta cuando algo cambio: el sondeo no debe
+                // parpadear ni interrumpir al prestador.
                 if (pool.length) {
-                    document.getElementById('fd-os-pool').innerHTML = pool.map(card).join('');
+                    var poolHtml = pool.map(card).join('');
+                    if (poolHtml !== lastPoolHtml) {
+                        lastPoolHtml = poolHtml;
+                        document.getElementById('fd-os-pool').innerHTML = poolHtml;
+                    }
                     show('fd-os-pool-wrap', true);
+                } else {
+                    lastPoolHtml = '';
+                    show('fd-os-pool-wrap', false);
                 }
 
                 if (mine.length) {
-                    document.getElementById('fd-os-list').innerHTML = mine.map(card).join('');
+                    var mineHtml = mine.map(card).join('');
+                    if (mineHtml !== lastMineHtml) {
+                        lastMineHtml = mineHtml;
+                        document.getElementById('fd-os-list').innerHTML = mineHtml;
+                    }
                     show('fd-os-mine-wrap', true);
+                } else {
+                    lastMineHtml = '';
+                    show('fd-os-mine-wrap', false);
                 }
 
                 var pag = d.pagination || {};
@@ -166,10 +197,23 @@
                 }
             })
             .catch(function () {
+                if (silent) return;
                 show('fd-os-loading', false); show('fd-os-empty', true);
                 message('No se pudieron cargar las órdenes. Intenta nuevamente.', false);
             });
     };
+
+    // La lista se refresca sola: cuando el cliente envia un Presupuesto (o
+    // cualquier solicitud nueva) el prestador lo ve sin recargar la pagina.
+    function fdOsAutoRefresh() {
+        if (document.hidden || sec.style.display === 'none') return;
+        window.fdOsLoad(true);
+    }
+
+    setInterval(fdOsAutoRefresh, 8000);
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) fdOsAutoRefresh();
+    });
 
     // La vista compartida avisa cuando algo cambia (por ejemplo, tras
     // completar el trabajo) y usa el mensaje de aceptacion de esta pagina.

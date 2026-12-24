@@ -48,6 +48,7 @@
 
     var providerId = sec.getAttribute('data-provider-id');
     var currentFilter = 'pending';
+    var lastHtml = '';
     var summaryEl = document.getElementById('fd-gs-summary');
     var summaryName = summaryEl ? summaryEl.textContent.trim() : '';
     var STATUS_LABEL = {
@@ -241,8 +242,9 @@
         });
     };
 
-    window.fdGsLoad = function () {
+    window.fdGsLoad = function (silent) {
         if (!providerId) {
+            if (silent) return;
             show('fd-gs-loading', false);
             show('fd-gs-list', false);
             show('fd-gs-empty', false);
@@ -250,9 +252,12 @@
             return;
         }
 
-        show('fd-gs-message', false);
-        show('fd-gs-empty', false);
-        show('fd-gs-loading', true);
+        if (!silent) {
+            show('fd-gs-message', false);
+            show('fd-gs-empty', false);
+            show('fd-gs-loading', true);
+            lastHtml = '';
+        }
 
         var servicesUrl = '{{ url('/api/v1/provider/service-orders') }}?per_page=50';
         var commerceUrl = '{{ url('/api/providers') }}/' + providerId + '/orders?per_page=50';
@@ -264,6 +269,7 @@
             var commerce = results[1];
 
             if (!services.ok && !commerce.ok) {
+                if (silent) return;
                 show('fd-gs-list', false);
                 show('fd-gs-empty', true);
                 message('No se pudieron cargar las solicitudes. Intenta nuevamente.', false);
@@ -292,7 +298,7 @@
                 summaryEl.textContent = summaryName + ' · ' + pendingCount + ' pendiente' + (pendingCount === 1 ? '' : 's') + ' · ' + items.length + ' solicitud' + (items.length === 1 ? '' : 'es');
             }
 
-            if (!services.ok || !commerce.ok) {
+            if ((!services.ok || !commerce.ok) && !silent) {
                 message('Algunas solicitudes no se pudieron cargar. Intenta nuevamente.', false);
             }
 
@@ -304,18 +310,38 @@
             if (!visible.length) {
                 list.style.display = 'none';
                 show('fd-gs-empty', true);
+                lastHtml = '';
                 return;
             }
 
-            list.innerHTML = visible.map(renderItem).join('');
-            list.style.display = '';
+            // Solo se repinta cuando algo cambio: el sondeo no debe parpadear
+            // ni interrumpir al prestador mientras esta leyendo la lista.
+            var html = visible.map(renderItem).join('');
+            if (html !== lastHtml) {
+                lastHtml = html;
+                list.innerHTML = html;
+                list.style.display = '';
+            }
         }).catch(function () {
+            if (silent) return;
             show('fd-gs-loading', false);
             show('fd-gs-list', false);
             show('fd-gs-empty', true);
             message('No se pudieron cargar las solicitudes. Intenta nuevamente.', false);
         });
     };
+
+    // La lista se refresca sola: cuando el cliente envia un Presupuesto (o
+    // cualquier solicitud nueva) el prestador lo ve sin recargar la pagina.
+    function fdGsAutoRefresh() {
+        if (document.hidden || sec.style.display === 'none') return;
+        window.fdGsLoad(true);
+    }
+
+    setInterval(fdGsAutoRefresh, 8000);
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) fdGsAutoRefresh();
+    });
 
     // La vista compartida avisa cuando algo cambia (por ejemplo, tras
     // completar el trabajo) y usa el mensaje de aceptacion de esta pagina.

@@ -215,6 +215,9 @@ class ServiceOrderProviderListTest extends TestCase
         $this->assertStringContainsString('/api/v1/provider/service-orders', $html);
         $this->assertStringContainsString('id="fd-os-list"', $html);
         $this->assertStringContainsString('id="fd-os-pool"', $html);
+        // Refresco automatico: el prestador ve los Presupuestos nuevos sin recargar.
+        $this->assertStringContainsString('setInterval(fdOsAutoRefresh, 8000)', $html);
+        $this->assertStringContainsString('window.fdOsLoad(true)', $html);
     }
 
     public function test_seccion_gestion_carga_las_solicitudes_de_servicio_del_prestador(): void
@@ -236,6 +239,9 @@ class ServiceOrderProviderListTest extends TestCase
         $this->assertStringContainsString('/orders?per_page=50', $html);
         $this->assertStringContainsString('window.fdGsAccept', $html);
         $this->assertStringContainsString('window.fdGsDecide', $html);
+        // Refresco automatico: el prestador ve los Presupuestos nuevos sin recargar.
+        $this->assertStringContainsString('setInterval(fdGsAutoRefresh, 8000)', $html);
+        $this->assertStringContainsString('window.fdGsLoad(true)', $html);
     }
 
     private function crearOrden(array $overrides = []): ServiceOrder
