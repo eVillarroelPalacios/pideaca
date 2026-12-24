@@ -100,13 +100,13 @@ class ServiceTrackingViewTest extends TestCase
         $html = $this->actingAs($this->customer)->get('/')->assertStatus(200)->getContent();
 
         // La card con el monto, el detalle y el boton de aprobar.
-        $this->assertStringContainsString('function fdSolicTrackQuoteCard(order)', $html);
+        $this->assertStringContainsString('function fdSolicTrackQuoteCard(order, buttonId)', $html);
         $this->assertStringContainsString('Presupuesto del profesional', $html);
         $this->assertStringContainsString('Aprobar y pagar la seña', $html);
         $this->assertStringContainsString('Seña a pagar', $html);
 
         // El boton aprueba el presupuesto y dispara el checkout de MP.
-        $this->assertStringContainsString('window.fdSolicTrackApprove = function (orderId)', $html);
+        $this->assertStringContainsString('window.fdSolicTrackApprove = function (orderId, buttonId)', $html);
         $this->assertStringContainsString('/approve-onsite-estimate', $html);
         $this->assertStringContainsString("json.code === 'DEPOSIT_PAYMENT_REQUIRED' && json.init_point", $html);
     }
@@ -129,19 +129,85 @@ class ServiceTrackingViewTest extends TestCase
         $this->assertStringNotContainsString('fd-contact', $html);
     }
 
+    public function test_la_confirmacion_de_la_cita_se_refresca_sola(): void
+    {
+        $html = $this->actingAs($this->customer)->get('/')->assertStatus(200)->getContent();
+
+        // El polling de la confirmacion de la cita.
+        $this->assertStringContainsString('function fdSolicSchedPoll()', $html);
+        $this->assertStringContainsString('function fdSolicSchedRefresh()', $html);
+
+        // Y se arranca al mostrar la confirmacion.
+        $start = $this->extractFunction($html, 'fdSolicSchedConfirmStart');
+        $this->assertStringContainsString('fdSolicSchedPoll();', $start);
+
+        // Consulta el mismo endpoint que usa el seguimiento de la urgencia.
+        $refresh = $this->extractFunction($html, 'fdSolicSchedRefresh');
+        $this->assertStringContainsString('FD_SOLIC_URLS.tracking', $refresh);
+    }
+
+    public function test_la_confirmacion_de_la_cita_muestra_el_presupuesto_para_pagar_la_sena(): void
+    {
+        $html = $this->actingAs($this->customer)->get('/')->assertStatus(200)->getContent();
+
+        $render = $this->extractFunction($html, 'fdSolicSchedConfirmRender');
+
+        // Cuando el prestador manda el presupuesto, la pantalla muestra la
+        // card con el monto y el boton de pagar la sena (la misma que usa el
+        // seguimiento de la urgencia).
+        $this->assertStringContainsString("fdSolicTrackQuoteCard(order, 'fd-solic-sched-approve')", $render);
+        $this->assertStringContainsString('El prestador envió su presupuesto', $render);
+        $this->assertStringContainsString('Cita confirmada', $render);
+        $this->assertStringContainsString('Pendiente de confirmación por el prestador', $render);
+
+        // El aviso se arma con el helper.
+        $this->assertStringContainsString('function fdSolicSchedNotice(', $html);
+    }
+
+    public function test_el_polling_de_la_cita_se_detiene_al_salir_de_la_pantalla(): void
+    {
+        $html = $this->actingAs($this->customer)->get('/')->assertStatus(200)->getContent();
+
+        foreach (['fdSolicSchedConfirmServices', 'fdSolicSchedConfirmAgain'] as $fn) {
+            $code = $this->extractFunction($html, $fn);
+
+            $this->assertNotSame('', $code);
+            $this->assertStringContainsString('fdSolicSchedPollStop();', $code);
+        }
+
+        // Y tambien al volver al catalogo de prestadores.
+        $back = $this->extractFunction($html, 'fdSolicBack');
+        $this->assertStringContainsString('fdSolicSchedPollStop();', $back);
+    }
+
     /**
      * Devuelve el codigo de una funcion del script de la vista para poder
      * verificar su contenido sin arrastrar el resto de la pagina.
+     *
+     * Sirve tanto para `function fdAlgo(...)` como para
+     * `window.fdAlgo = function (...)`.
      */
     private function extractFunction(string $html, string $name): string
     {
         $start = strpos($html, 'function '.$name.'(');
 
         if ($start === false) {
-            return '';
+            $start = strpos($html, $name.' = function (');
+
+            if ($start === false) {
+                return '';
+            }
         }
 
-        $end = strpos($html, "\n    function ", $start + 10);
+        // La funcion termina donde empieza la siguiente del mismo nivel.
+        $end = false;
+        foreach (["\n    function ", "\n    window."] as $marker) {
+            $pos = strpos($html, $marker, $start + 10);
+
+            if ($pos !== false && ($end === false || $pos < $end)) {
+                $end = $pos;
+            }
+        }
 
         return $end === false
             ? substr($html, $start)

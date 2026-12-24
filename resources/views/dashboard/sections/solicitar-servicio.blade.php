@@ -1211,6 +1211,7 @@
         fdSolicService = null;
         stopStatusTimer();
         fdSolicTrackStop();
+        fdSolicSchedPollStop();
         var track = document.getElementById('fd-solic-track');
         if (track) track.style.display = 'none';
         var confirmEl = document.getElementById('fd-solic-scheduled-confirm');
@@ -1843,6 +1844,11 @@
     var fdSolicSchedDays = [];
     var fdSolicSchedDate = null;
     var fdSolicSchedTime = null;
+    // La pantalla de confirmacion de la cita se refresca sola: cuando el
+    // prestador manda el presupuesto, el cliente lo ve y paga la sena.
+    var fdSolicSchedOrderId = null;
+    var fdSolicSchedPollTimer = null;
+    var fdSolicSchedLastHtml = '';
 
     function fdSolicSchedKey(date) {
         var m = String(date.getMonth() + 1).padStart(2, '0');
@@ -2302,8 +2308,12 @@
     /**
      * Presupuesto del profesional: el monto, el detalle y el boton para
      * aprobarlo pagando la sena por Mercado Pago.
+     *
+     * El id del boton se puede pasar para que la pantalla de la cita no
+     * choque con la del seguimiento de la urgencia.
      */
-    function fdSolicTrackQuoteCard(order) {
+    function fdSolicTrackQuoteCard(order, buttonId) {
+        var btnId = buttonId || 'fd-solic-track-approve';
         var quote = order.quote || {};
         var monto = parseFloat(order.additional_cost || 0);
         var precioQuote = parseFloat(quote.proposed_price || 0);
@@ -2326,7 +2336,7 @@
             + (detalle ? '<p style="font-size:12.5px;color:#334155;margin:6px 0 0;">' + esc(detalle) + '</p>' : '')
             + '<div style="margin-top:12px;padding-top:10px;border-top:1px dashed #a7f3d0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">'
             + '<span style="font-size:12.5px;color:#065f46;font-weight:700;">Seña a pagar (' + esc(percent) + '%): ' + esc(fdSolicMoney(sena)) + '</span>'
-            + '<button type="button" id="fd-solic-track-approve" onclick="return fdSolicTrackApprove(' + Number(order.id) + ')" '
+            + '<button type="button" id="' + esc(btnId) + '" onclick="return fdSolicTrackApprove(' + Number(order.id) + ', \'' + btnId + '\')" '
             + 'style="background:#047857;color:#fff;border:none;border-radius:6px;padding:11px 18px;font-size:12.5px;font-weight:700;cursor:pointer;">'
             + 'Aprobar y pagar la seña</button>'
             + '</div></div>';
@@ -2336,8 +2346,8 @@
      * Aprueba el presupuesto: dispara el cobro de la sena por Mercado Pago.
      * Si la sena ya estaba paga, el backend responde 200 y el trabajo sigue.
      */
-    window.fdSolicTrackApprove = function (orderId) {
-        var btn = document.getElementById('fd-solic-track-approve');
+    window.fdSolicTrackApprove = function (orderId, buttonId) {
+        var btn = document.getElementById(buttonId || 'fd-solic-track-approve');
         if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
 
         fdSolicPost(FD_SOLIC_URLS.tracking + '/' + orderId + '/approve-onsite-estimate', {
@@ -2356,6 +2366,9 @@
 
             if (json.success) {
                 fdSolicTrackPoll();
+                // Si el cliente estaba en la pantalla de confirmacion de la
+                // cita, se actualiza con el estado nuevo.
+                if (fdSolicSchedOrderId) fdSolicSchedRefresh();
                 return;
             }
 
@@ -2497,16 +2510,71 @@
                 + 'Añadir a Google Calendar</a>';
         }
 
-        html += '<div style="display:flex;align-items:flex-start;gap:9px;margin-top:14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;">'
-            + '<span style="font-size:15px;flex:none;">⏳</span>'
-            + '<div><p style="font-size:12.5px;font-weight:700;color:#9a3412;margin:0;">Pendiente de confirmación por el prestador</p>'
-            + '<p style="font-size:12px;color:#9a3412;margin:4px 0 0;">Te notificamos por WhatsApp apenas ' + esc(provider) + ' confirme el turno. Si necesitás reprogramar, podés hacerlo hasta 24 hs antes sin costo.</p></div>'
-            + '</div>'
+        // Estado de la cita: si el prestador ya mando el presupuesto, el
+        // cliente tiene que verlo para aprobarlo y pagar la sena.
+        var quoted = order.status === 'QUOTED' && parseFloat(order.additional_cost || 0) > 0;
 
-            + '<div style="margin-top:16px;"><button type="button" class="fd-conf-cta" onclick="return fdSolicSchedConfirmServices()">Ver en Mis Servicios</button></div>'
+        if (quoted) {
+            html += fdSolicTrackQuoteCard(order, 'fd-solic-sched-approve');
+            html += fdSolicSchedNotice(
+                '💰',
+                '#ecfdf5',
+                '#a7f3d0',
+                '#047857',
+                '#065f46',
+                'El prestador envió su presupuesto',
+                'Aprobá el monto y pagá la seña para confirmar la cita. El trabajo sigue cuando el pago esté verificado.'
+            );
+        } else if (order.status === 'CANCELLED') {
+            html += fdSolicSchedNotice(
+                '🚫',
+                '#fef2f2',
+                '#fecaca',
+                '#b91c1c',
+                '#b91c1c',
+                'La cita fue cancelada',
+                'Podés agendar otra cita cuando quieras.'
+            );
+        } else if (order.status === 'IN_PROGRESS' || order.status === 'COMPLETED') {
+            html += fdSolicSchedNotice(
+                '✅',
+                '#ecfdf5',
+                '#a7f3d0',
+                '#047857',
+                '#065f46',
+                'Cita confirmada',
+                'La seña ya está pagada y el prestador tiene el turno reservado.'
+            );
+        } else {
+            html += fdSolicSchedNotice(
+                '⏳',
+                '#fffbeb',
+                '#fde68a',
+                '#9a3412',
+                '#9a3412',
+                'Pendiente de confirmación por el prestador',
+                'Te notificamos por WhatsApp apenas ' + esc(provider) + ' confirme el turno. Si necesitás reprogramar, podés hacerlo hasta 24 hs antes sin costo.'
+            );
+        }
+
+        html += '<div style="margin-top:16px;"><button type="button" class="fd-conf-cta" onclick="return fdSolicSchedConfirmServices()">Ver en Mis Servicios</button></div>'
             + '<div style="text-align:center;margin-top:6px;"><button type="button" class="fd-conf-link" onclick="return fdSolicSchedConfirmAgain()">Agendar otra cita</button></div>';
 
-        body.innerHTML = html;
+        // Solo se repinta cuando algo cambio: el polling no debe tocar el
+        // DOM mientras el cliente esta leyendo la pantalla.
+        if (html !== fdSolicSchedLastHtml) {
+            fdSolicSchedLastHtml = html;
+            body.innerHTML = html;
+        }
+    }
+
+    // Aviso de estado de la cita (pendiente / presupuesto / cancelada).
+    function fdSolicSchedNotice(icon, bg, border, titleColor, textColor, title, text) {
+        return '<div style="display:flex;align-items:flex-start;gap:9px;margin-top:14px;background:' + bg + ';border:1px solid ' + border + ';border-radius:8px;padding:12px 14px;">'
+            + '<span style="font-size:15px;flex:none;">' + icon + '</span>'
+            + '<div><p style="font-size:12.5px;font-weight:700;color:' + titleColor + ';margin:0;">' + title + '</p>'
+            + '<p style="font-size:12px;color:' + textColor + ';margin:4px 0 0;">' + text + '</p></div>'
+            + '</div>';
     }
 
     // Muestra la confirmacion y oculta el catalogo/formulario de la cita.
@@ -2528,10 +2596,66 @@
         showForms();
 
         fdSolicSchedConfirmRender(order);
+
+        // La pantalla queda esperando la confirmacion del prestador: se
+        // refresca sola para que el presupuesto (y el pago de la sena)
+        // aparezcan sin que el cliente tenga que recargar la pagina.
+        fdSolicSchedOrderId = order.id;
+        fdSolicSchedPoll();
     };
+
+    // Consulta el estado de la cita y repinta la pantalla si cambio algo.
+    function fdSolicSchedRefresh() {
+        if (!fdSolicSchedOrderId) return;
+
+        fetch(FD_SOLIC_URLS.tracking + '/' + fdSolicSchedOrderId, { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                var order = data && data.data ? data.data.order : null;
+                if (!order) return;
+
+                fdSolicSchedConfirmRender(order);
+
+                // La cita ya no espera nada del prestador: no hace falta
+                // seguir preguntando.
+                if (order.status === 'CANCELLED' || order.status === 'COMPLETED') {
+                    fdSolicSchedPollStop();
+                }
+            })
+            .catch(function () { /* sin red: reintenta en el proximo ciclo */ });
+    }
+
+    // Refresca la confirmacion de la cita y programa el siguiente ciclo.
+    function fdSolicSchedPoll() {
+        if (fdSolicSchedPollTimer) {
+            clearTimeout(fdSolicSchedPollTimer);
+            fdSolicSchedPollTimer = null;
+        }
+
+        if (!fdSolicSchedOrderId) return;
+
+        // Con el presupuesto a la vista el cliente lo tiene que ver rapido.
+        var interval = fdSolicSchedLastHtml.indexOf('El prestador envió su presupuesto') >= 0 ? 5000 : 10000;
+
+        fdSolicSchedPollTimer = setTimeout(function () {
+            if (!fdSolicSchedOrderId) return;
+
+            fdSolicSchedRefresh();
+            fdSolicSchedPoll();
+        }, interval);
+    }
+
+    function fdSolicSchedPollStop() {
+        if (fdSolicSchedPollTimer) {
+            clearTimeout(fdSolicSchedPollTimer);
+            fdSolicSchedPollTimer = null;
+        }
+        fdSolicSchedOrderId = null;
+    }
 
     window.fdSolicSchedConfirmServices = function () {
         fdSolicSchedConfirmOrder = null;
+        fdSolicSchedPollStop();
         var confirmEl = document.getElementById('fd-solic-scheduled-confirm');
         if (confirmEl) confirmEl.style.display = 'none';
         if (typeof showDashSection === 'function') showDashSection('mis-servicios');
@@ -2540,6 +2664,7 @@
 
     window.fdSolicSchedConfirmAgain = function () {
         fdSolicSchedConfirmOrder = null;
+        fdSolicSchedPollStop();
         var confirmEl = document.getElementById('fd-solic-scheduled-confirm');
         if (confirmEl) confirmEl.style.display = 'none';
         if (typeof fdSolicBack === 'function') fdSolicBack();
