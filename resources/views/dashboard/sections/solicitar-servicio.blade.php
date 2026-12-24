@@ -322,10 +322,11 @@
         </div>
 
         <div style="margin-top:16px;">
-            <button type="submit" id="fd-solic-scheduled-submit" title="Reservar cita y pagar seña" aria-label="Reservar cita y pagar seña" style="width:100%;background:#D24C19;color:#fff;border:none;padding:16px 20px;border-radius:8px;font-size:15px;font-weight:800;letter-spacing:.4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 4px 14px rgba(210,76,25,.28);transition:background .12s;">
+            <button type="submit" id="fd-solic-scheduled-submit" title="Reservar cita" aria-label="Reservar cita" style="width:100%;background:#D24C19;color:#fff;border:none;padding:16px 20px;border-radius:8px;font-size:15px;font-weight:800;letter-spacing:.4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 4px 14px rgba(210,76,25,.28);transition:background .12s;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
-                Reservar cita y pagar seña
+                Reservar cita
             </button>
+            <p style="font-size:12px;color:#6b7280;margin:9px 0 0;text-align:center;">La seña la pagás cuando el prestador confirme el turno y te pase el presupuesto.</p>
         </div>
     </form>
 

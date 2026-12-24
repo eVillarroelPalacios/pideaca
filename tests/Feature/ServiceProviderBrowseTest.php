@@ -1138,7 +1138,11 @@ class ServiceProviderBrowseTest extends TestCase
             ->assertStatus(200)
             // CTA principal de envio.
             ->assertSee('id="fd-solic-scheduled-submit"', false)
-            ->assertSee('Reservar cita y pagar seña', false)
+            ->assertSee('Reservar cita', false)
+            // La seña se paga cuando el prestador confirma el turno: el boton
+            // no puede prometer un cobro que todavia no existe.
+            ->assertDontSee('Reservar cita y pagar seña', false)
+            ->assertSee('La seña la pagás cuando el prestador confirme el turno', false)
             // Vista de confirmacion posterior al envio.
             ->assertSee('id="fd-solic-scheduled-confirm"', false)
             ->assertSee('id="fd-solic-scheduled-confirm-body"', false)

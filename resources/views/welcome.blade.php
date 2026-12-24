@@ -536,7 +536,7 @@
             <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; color: #0c2a4d; text-transform: uppercase; letter-spacing: 0.5px;">Tres modalidades para contratar</p>
             <ol style="margin: 0 0 14px 0; padding-left: 18px;">
               <li><strong>Urgencias 24/7:</strong> publicás el problema y un profesional responde a cualquier hora.</li>
-              <li><strong>Citas programadas:</strong> elegís día y horario, reservás con seña y dejás datos de acceso.</li>
+              <li><strong>Citas programadas:</strong> elegís día y horario, reservás tu turno y dejás los datos de acceso.</li>
               <li><strong>Presupuestos:</strong> describís el trabajo con fotos y recibís propuestas de varios profesionales.</li>
             </ol>
 
