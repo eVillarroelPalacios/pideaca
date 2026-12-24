@@ -495,12 +495,15 @@ class ServiceOrdersController extends Controller
             ], 409);
         }
 
-        $deposit = $serviceOrder->payment_mode === 'FULL'
-            ? (float) $quote->proposed_price
-            : round((float) $quote->proposed_price * (float) config('bookings.deposit_percent', 50) / 100, 2);
+        // La sena del trabajo es el 10% del total (configurable en Dinero):
+        // es la garantia de que el profesional venga y de que la comision
+        // quede cubierta.
+        $percent = (float) \App\Support\DepositSettings::percent();
+        $total = round((float) $quote->proposed_price, 2);
+        $deposit = round($total * $percent / 100, 2);
 
         try {
-            DB::transaction(function () use ($serviceOrder, $quote, $deposit) {
+            DB::transaction(function () use ($serviceOrder, $quote, $deposit, $total) {
                 $serviceOrder->quotes()
                     ->whereKeyNot($quote->id)
                     ->where('status', ServiceQuote::STATUS_PENDING)
@@ -511,15 +514,16 @@ class ServiceOrdersController extends Controller
 
                 $serviceOrder->status = ServiceOrder::STATUS_ACCEPTED;
                 $serviceOrder->merchant_id = $quote->provider_id;
-                $serviceOrder->total_amount = $quote->proposed_price;
+                // El precio de la propuesta es el costo del trabajo: asi el
+                // calculo de la sena, del escrow y de la comision usan la
+                // misma formula que en urgencia y cita programada.
+                $serviceOrder->additional_cost = $total;
+                $serviceOrder->total_amount = $total;
                 $serviceOrder->deposit_amount = $deposit;
+                $serviceOrder->escrow_status = ServiceOrder::ESCROW_HOLDING;
                 $serviceOrder->accepted_at = now();
                 $serviceOrder->save();
             });
-
-            Log::info('Móvil: orden #'.$serviceOrder->id.' confirmada por $'
-                .number_format((float) $serviceOrder->deposit_amount, 2, ',', '.')
-                .' (gateway manual).');
         } catch (Throwable $e) {
             Log::error('Móvil: no se pudo aceptar la propuesta de la orden #'.$serviceOrder->id.': '.$e->getMessage());
 
@@ -527,6 +531,54 @@ class ServiceOrdersController extends Controller
                 'success' => false,
                 'message' => 'No se pudo aceptar la propuesta. Intentá nuevamente.',
             ], 500);
+        }
+
+        // La sena se cobra por Mercado Pago: el trabajo arranca recien
+        // cuando el pago esta verificado (mismo camino que el estimado en
+        // el lugar de la urgencia y la cita programada).
+        if (! $this->escrow->depositPaid($serviceOrder)) {
+            try {
+                $payment = $this->checkout->startDepositCheckout(
+                    $serviceOrder,
+                    route('checkout.mp.return-movil'),
+                    route('checkout.mp.webhook'),
+                    PaymentOrigin::mobile(PaymentOrigin::SCREEN_REQUEST_DETAIL, (string) $serviceOrder->id)
+                );
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->validator->errors()->first(),
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => $percent,
+                ], 409);
+            } catch (Throwable $e) {
+                Log::error('Móvil: no se pudo iniciar el cobro de la sena de la orden #'.$serviceOrder->id.': '.$e->getMessage());
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No pudimos iniciar el pago de la seña. Intentá de nuevo.',
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => $percent,
+                ], 409);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Para continuar tenés que pagar la seña del '
+                    .number_format($deposit, 2, ',', '.').' ('
+                    .$percent.'% de '
+                    .number_format($total, 2, ',', '.').').',
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'init_point' => $payment['init_point'],
+                'charge_id' => $payment['charge']->id,
+                'deposit_amount' => $deposit,
+                'total_amount' => $total,
+                'deposit_percent' => $percent,
+            ], 409);
         }
 
         return response()->json([

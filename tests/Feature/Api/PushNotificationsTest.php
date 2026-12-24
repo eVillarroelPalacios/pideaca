@@ -173,7 +173,8 @@ class PushNotificationsTest extends TestCase
             ->postJson('/api/mobile/v1/service-orders/'.$order->id.'/accept-quote', [
                 'quote' => $proposal->id,
             ])
-            ->assertOk();
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED');
 
         $this->assertDatabaseHas('user_notifications', [
             'user_id' => $owner->id,

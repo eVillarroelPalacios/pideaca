@@ -268,7 +268,24 @@ class CheckoutService
             return;
         }
 
-        if ($order->status !== ServiceOrder::STATUS_QUOTED) {
+        $isProposalQuote = $order->order_type === ServiceOrder::TYPE_QUOTE
+            && $order->status === ServiceOrder::STATUS_ACCEPTED;
+
+        if (! $isProposalQuote && $order->status !== ServiceOrder::STATUS_QUOTED) {
+            return;
+        }
+
+        if ($isProposalQuote) {
+            // Presupuesto por propuesta: el cliente ya acepto y pago la sena;
+            // el estado se mantiene ACCEPTED hasta que el prestador salga a
+            // hacer el trabajo.
+            $order->escrow_status = ServiceOrder::ESCROW_HOLDING;
+            $order->deposit_amount = $this->depositAmountFor($order);
+            $order->save();
+
+            Log::info('Seña pagada: presupuesto de la orden #'.$order->id
+                .' confirmado (seña $'.number_format((float) $order->deposit_amount, 2, ',', '.').').');
+
             return;
         }
 

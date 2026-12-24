@@ -10,18 +10,28 @@ use App\Models\ServiceQuote;
 use App\Models\ServiceType;
 use App\Models\SubGroup;
 use App\Models\UserNotification;
+use App\Services\CheckoutService;
 use App\Services\PayoutAccountService;
 use App\Services\PushNotifier;
+use App\Services\ServiceEscrowService;
+use App\Support\DepositSettings;
+use App\Support\PaymentOrigin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ServiceBookingController extends Controller
 {
     use InteractsWithServiceOrders;
+
+    public function __construct(
+        private readonly ServiceEscrowService $escrow,
+        private readonly CheckoutService $checkout
+    ) {}
 
     // ------------------------------------------------ catalogo de servicios
 
@@ -522,9 +532,12 @@ class ServiceBookingController extends Controller
             ], 409);
         }
 
-        $deposit = $serviceOrder->payment_mode === 'FULL'
-            ? (float) $quote->proposed_price
-            : round((float) $quote->proposed_price * (float) config('bookings.deposit_percent', 50) / 100, 2);
+        // La sena del trabajo es el 10% del total (configurable en Dinero):
+        // es la garantia de que el profesional venga y de que la comision
+        // quede cubierta.
+        $percent = (float) DepositSettings::percent();
+        $total = round((float) $quote->proposed_price, 2);
+        $deposit = round($total * $percent / 100, 2);
 
         try {
             if (! $serviceOrder->canTransitionTo(ServiceOrder::STATUS_ACCEPTED)) {
@@ -534,7 +547,7 @@ class ServiceBookingController extends Controller
                 ], 409);
             }
 
-            DB::transaction(function () use ($serviceOrder, $quote, $deposit) {
+            DB::transaction(function () use ($serviceOrder, $quote, $deposit, $total) {
                 $serviceOrder->quotes()
                     ->whereKeyNot($quote->id)
                     ->where('status', ServiceQuote::STATUS_PENDING)
@@ -545,13 +558,16 @@ class ServiceBookingController extends Controller
 
                 $serviceOrder->status = ServiceOrder::STATUS_ACCEPTED;
                 $serviceOrder->merchant_id = $quote->provider_id;
-                $serviceOrder->total_amount = $quote->proposed_price;
+                // El precio de la propuesta es el costo del trabajo: asi el
+                // calculo de la sena, del escrow y de la comision usan la
+                // misma formula que en urgencia y cita programada.
+                $serviceOrder->additional_cost = $total;
+                $serviceOrder->total_amount = $total;
                 $serviceOrder->deposit_amount = $deposit;
+                $serviceOrder->escrow_status = ServiceOrder::ESCROW_HOLDING;
                 $serviceOrder->accepted_at = now();
                 $serviceOrder->save();
             });
-
-            $this->processBookingPayment($serviceOrder);
         } catch (Throwable $e) {
             Log::error('Presupuesto: no se pudo aceptar la propuesta de la orden #'.$serviceOrder->id.': '.$e->getMessage());
 
@@ -559,6 +575,54 @@ class ServiceBookingController extends Controller
                 'success' => false,
                 'message' => 'No se pudo aceptar la propuesta. Intenta nuevamente.',
             ], 500);
+        }
+
+        // La sena se cobra por Mercado Pago: el trabajo arranca recien
+        // cuando el pago esta verificado (mismo camino que el estimado en
+        // el lugar de la urgencia y la cita programada).
+        if (! $this->escrow->depositPaid($serviceOrder)) {
+            try {
+                $payment = $this->checkout->startDepositCheckout(
+                    $serviceOrder,
+                    route('checkout.mp.return'),
+                    route('checkout.mp.webhook'),
+                    PaymentOrigin::web(PaymentOrigin::SCREEN_MIS_SERVICIOS, (string) $serviceOrder->id)
+                );
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'message' => $e->validator->errors()->first(),
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => $percent,
+                ], 409);
+            } catch (Throwable $e) {
+                Log::error('Presupuesto: no se pudo iniciar el cobro de la sena de la orden #'.$serviceOrder->id.': '.$e->getMessage());
+
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'message' => 'No pudimos iniciar el pago de la seña. Intentá de nuevo.',
+                    'deposit_amount' => $deposit,
+                    'total_amount' => $total,
+                    'deposit_percent' => $percent,
+                ], 409);
+            }
+
+            return response()->json([
+                'success' => false,
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'message' => 'Para continuar tenés que pagar la seña del '
+                    .number_format($deposit, 2, ',', '.').' ('
+                    .$percent.'% de '
+                    .number_format($total, 2, ',', '.').').',
+                'init_point' => $payment['init_point'],
+                'charge_id' => $payment['charge']->id,
+                'deposit_amount' => $deposit,
+                'total_amount' => $total,
+                'deposit_percent' => $percent,
+            ], 409);
         }
 
         return response()->json([

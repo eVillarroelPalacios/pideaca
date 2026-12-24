@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Charge;
+use App\Models\FeeRule;
 use App\Models\Group;
 use App\Models\Provider;
 use App\Models\ServiceOrder;
@@ -11,8 +13,11 @@ use App\Models\SubGroup;
 use App\Models\TypeUser;
 use App\Models\User;
 use App\Models\UserStatus;
+use App\Support\PaymentOrigin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ServiceOrdersTest extends TestCase
@@ -326,6 +331,8 @@ class ServiceOrdersTest extends TestCase
 
     public function test_accept_quote_confirms_the_order_with_the_chosen_proposal(): void
     {
+        $this->prepararCheckoutMp();
+
         $client = $this->makeClient();
         $this->makeServiceGroup();
         $chosen = $this->makeProvider('Plomero Juan');
@@ -339,21 +346,48 @@ class ServiceOrdersTest extends TestCase
             ->postJson('/api/mobile/v1/service-orders/'.$order->id.'/accept-quote', [
                 'quote' => $proposal->id,
             ])
-            ->assertOk()
-            ->assertJson(['success' => true]);
+            ->assertStatus(409)
+            ->assertJson([
+                'success' => false,
+                'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                'init_point' => 'https://mp/init',
+                'deposit_amount' => 1500,
+                'total_amount' => 15000,
+            ]);
 
-        $this->assertSame('ACCEPTED', $response->json('data.order.status'));
-        $this->assertSame($chosen->id, $response->json('data.order.merchant_id'));
-        $this->assertSame('ACCEPTED', $response->json('data.quote.status'));
-        $this->assertSame($proposal->id, $response->json('data.quote.id'));
-
+        $this->assertSame('ACCEPTED', $order->fresh()->status);
+        $this->assertSame($chosen->id, $order->fresh()->merchant_id);
+        $this->assertSame('15000.00', $order->fresh()->additional_cost);
+        $this->assertSame('15000.00', $order->fresh()->total_amount);
+        $this->assertSame('1500.00', $order->fresh()->deposit_amount);
         $this->assertSame('ACCEPTED', $proposal->fresh()->status);
         $this->assertSame('REJECTED', $second->fresh()->status);
-        $this->assertSame($chosen->id, $order->fresh()->merchant_id);
+
+        $this->assertDatabaseHas('charges', [
+            'order_type' => 'service_order',
+            'order_id' => $order->id,
+            'amount' => '1500.00',
+            'origin_app' => 'movil',
+            'origin_screen' => PaymentOrigin::SCREEN_REQUEST_DETAIL,
+        ]);
+
+        // Con la seña verificada la orden queda habilitada para el trabajo.
+        Charge::where('order_type', 'service_order')
+            ->where('order_id', $order->id)
+            ->update(['status' => Charge::STATUS_VERIFIED]);
+
+        $this->actingAs($client, 'sanctum')
+            ->getJson('/api/mobile/v1/service-orders/'.$order->id)
+            ->assertOk()
+            ->assertJsonPath('data.order.status', 'ACCEPTED')
+            ->assertJsonPath('data.order.deposit_amount', '1500.00')
+            ->assertJsonPath('data.order.deposit_paid', true);
     }
 
     public function test_accept_quote_uses_the_latest_proposal_by_default(): void
     {
+        $this->prepararCheckoutMp();
+
         $client = $this->makeClient();
         $this->makeServiceGroup();
         $first = $this->makeProvider('Plomero Juan');
@@ -365,9 +399,13 @@ class ServiceOrdersTest extends TestCase
 
         $this->actingAs($client, 'sanctum')
             ->postJson('/api/mobile/v1/service-orders/'.$order->id.'/accept-quote')
-            ->assertOk()
-            ->assertJsonPath('data.quote.id', $newest->id)
-            ->assertJsonPath('data.order.merchant_id', $latest->id);
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED')
+            ->assertJsonPath('deposit_amount', 1800);
+
+        $this->assertSame('ACCEPTED', $newest->fresh()->status);
+        $this->assertSame($latest->id, $order->fresh()->merchant_id);
+        $this->assertSame('18000.00', $order->fresh()->total_amount);
     }
 
     public function test_accept_quote_rejects_invalid_states(): void
@@ -556,6 +594,26 @@ class ServiceOrdersTest extends TestCase
         }
 
         return $provider;
+    }
+
+    /**
+     * Configura Mercado Pago y la regla de comision para iniciar el checkout
+     * de la seña desde la API móvil.
+     */
+    private function prepararCheckoutMp(): void
+    {
+        Config::set('services.mercadopago.access_token', 'TEST-ACCESS-TOKEN');
+        Config::set('services.mercadopago.app_id', 'TEST-APP');
+        Config::set('services.mercadopago.client_secret', 'TEST-SECRET');
+
+        FeeRule::firstOrCreate(
+            ['module' => 'hogar', 'country' => 'AR', 'currency' => 'ARS'],
+            ['percent' => 1, 'fixed_fee' => 0, 'min_fee' => 0, 'active' => true]
+        );
+
+        Http::fake([
+            '*/checkout/preferences' => Http::response(['id' => 'PREF-MOVIL', 'init_point' => 'https://mp/init'], 201),
+        ]);
     }
 
     private function makeOrder(User $client, string $type, string $status = ServiceOrder::STATUS_REQUESTED): ServiceOrder

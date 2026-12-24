@@ -182,12 +182,39 @@ class ServiceOrderCompletionGateTest extends TestCase
         $this->assertSame(ServiceOrder::STATUS_ACCEPTED, $order->fresh()->status);
     }
 
-    public function test_presupuesto_con_propuesta_aceptada_puede_finalizarse(): void
+    public function test_presupuesto_con_propuesta_aceptada_sin_sena_no_puede_finalizarse(): void
     {
         $order = $this->orden([
             'order_type' => ServiceOrder::TYPE_QUOTE,
             'status' => ServiceOrder::STATUS_ACCEPTED,
         ]);
+
+        ServiceQuote::create([
+            'service_order_id' => $order->id,
+            'provider_id' => $this->provider->id,
+            'proposed_price' => 1500,
+            'status' => ServiceQuote::STATUS_ACCEPTED,
+            'attachments_json' => [],
+        ]);
+
+        $this->actingAs($this->providerUser)
+            ->post('/api/v1/provider/service-orders/'.$order->id.'/complete', [
+                'photo' => UploadedFile::fake()->image('propuesta-sin-sena.jpg'),
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED')
+            ->assertJsonPath('deposit_amount', 150);
+
+        $this->assertSame(ServiceOrder::STATUS_ACCEPTED, $order->fresh()->status);
+    }
+
+    public function test_presupuesto_con_propuesta_aceptada_y_sena_verificada_puede_finalizarse(): void
+    {
+        $order = $this->orden([
+            'order_type' => ServiceOrder::TYPE_QUOTE,
+            'status' => ServiceOrder::STATUS_ACCEPTED,
+        ]);
+        $this->senaVerificada($order);
 
         ServiceQuote::create([
             'service_order_id' => $order->id,

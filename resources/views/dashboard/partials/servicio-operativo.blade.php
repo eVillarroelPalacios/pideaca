@@ -508,12 +508,13 @@
 
     // -- compuerta de finalizacion (alineada al backend ServiceOrderGate) --
 
+    // Los tres flujos (Urgencia, Cita y Presupuesto) cobran la seña por MP.
     function isQuoteFlow(o) {
-        return o && (o.order_type === 'EMERGENCY' || o.order_type === 'SCHEDULED');
+        return o && (o.order_type === 'EMERGENCY' || o.order_type === 'SCHEDULED' || o.order_type === 'QUOTE');
     }
 
     function faltaPresupuesto(o) {
-        if (!isQuoteFlow(o)) return false;
+        if (!isQuoteFlow(o) || o.order_type === 'QUOTE') return false;
         if (['ACCEPTED', 'PROVIDER_DISPATCHED', 'QUOTED'].indexOf(o.status) < 0) return false;
         return !(parseFloat(o.additional_cost || 0) > 0);
     }
@@ -543,6 +544,11 @@
             });
             if (!accepted) {
                 return { code: 'PENDING_QUOTE', message: 'El cliente todavía no aprobó la propuesta de presupuesto.' };
+            }
+        }
+        if (o.order_type === 'QUOTE') {
+            if (!depositPaid(o)) {
+                return { code: 'DEPOSIT_PAYMENT_REQUIRED', message: 'El cliente todavía no pagó la seña.' };
             }
             return null;
         }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Charge;
+use App\Models\FeeRule;
 use App\Models\Group;
 use App\Models\Module;
 use App\Models\Page;
@@ -13,9 +14,12 @@ use App\Models\SubGroup;
 use App\Models\TypeUser;
 use App\Models\User;
 use App\Models\UserStatus;
+use App\Support\PaymentOrigin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ServiceBookingFlowTest extends TestCase
@@ -487,30 +491,31 @@ class ServiceBookingFlowTest extends TestCase
 
     // ----------------------------------------------------- aceptacion 1-click
 
-    public function test_cliente_acepta_propuesta_y_ordena_el_total(): void
+    public function test_cliente_acepta_propuesta_y_paga_la_sena_del_10_por_mercado_pago(): void
     {
+        $this->prepararCheckoutMp();
+
         [$orden] = $this->solicitudPresupuesto([
             'status' => ServiceOrder::STATUS_QUOTED,
         ], ['proposed_price' => 85000, 'provider_id' => $this->provider->id]);
 
         $respuesta = $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/accept-quote', [])
-            ->assertStatus(200)
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.order.status', 'ACCEPTED')
-            ->assertJsonPath('data.order.escrow_status', 'HOLDING')
-            ->assertJsonPath('data.order.merchant.id', $this->provider->id)
-            ->assertJsonPath('data.order.total_amount', '85000.00')
-            ->assertJsonPath('data.order.deposit_amount', '42500.00')
-            ->assertJsonPath('data.quote.status', 'ACCEPTED')
-            ->assertJsonPath('data.quote.proposed_price', '85000.00');
+            ->assertStatus(409)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED')
+            ->assertJsonPath('init_point', 'https://mp/init')
+            ->assertJsonPath('deposit_amount', 8500)
+            ->assertJsonPath('total_amount', 85000)
+            ->assertJsonPath('deposit_percent', 10);
 
         $this->assertDatabaseHas('service_orders', [
             'id' => $orden->id,
             'status' => 'ACCEPTED',
             'merchant_id' => $this->provider->id,
+            'additional_cost' => '85000.00',
             'total_amount' => '85000.00',
-            'deposit_amount' => '42500.00',
+            'deposit_amount' => '8500.00',
             'escrow_status' => 'HOLDING',
         ]);
 
@@ -519,6 +524,37 @@ class ServiceBookingFlowTest extends TestCase
             'status' => 'ACCEPTED',
         ]);
 
+        $this->assertDatabaseHas('charges', [
+            'order_type' => 'service_order',
+            'order_id' => $orden->id,
+            'amount' => '8500.00',
+            'origin_app' => 'web',
+            'origin_screen' => PaymentOrigin::SCREEN_MIS_SERVICIOS,
+        ]);
+
+        // Sin seña verificada el presupuesto sigue confirmado pero no cerrado.
+        $this->actingAs($this->providerUser)
+            ->post('/api/v1/provider/service-orders/'.$orden->id.'/complete', [
+                'photo' => UploadedFile::fake()->image('sin-sena.jpg'),
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED');
+
+        // Una vez verificada la seña, la orden queda habilitada para el trabajo.
+        $this->senaVerificada($orden, 8500);
+
+        $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$orden->id)
+            ->assertStatus(200)
+            ->assertJsonPath('data.order.status', 'ACCEPTED')
+            ->assertJsonPath('data.order.escrow_status', 'HOLDING')
+            ->assertJsonPath('data.order.merchant.id', $this->provider->id)
+            ->assertJsonPath('data.order.total_amount', '85000.00')
+            ->assertJsonPath('data.order.deposit_amount', '8500.00')
+            ->assertJsonPath('data.order.deposit_paid', true)
+            ->assertJsonPath('data.order.quote.status', 'ACCEPTED')
+            ->assertJsonPath('data.order.quote.proposed_price', '85000.00');
+
         // La orden ya no esta QUOTED: repetir la aceptacion falla.
         $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/accept-quote', [])
@@ -526,11 +562,12 @@ class ServiceBookingFlowTest extends TestCase
             ->assertJsonPath('status', 'ACCEPTED');
     }
 
-    public function test_aceptar_con_pago_total_cobra_todo_y_rechaza_las_demas_propuestas(): void
+    public function test_aceptar_cobra_sena_del_10_y_rechaza_las_demas_propuestas(): void
     {
+        $this->prepararCheckoutMp();
+
         [$orden] = $this->solicitudPresupuesto([
             'status' => ServiceOrder::STATUS_QUOTED,
-            'payment_mode' => 'FULL',
         ], ['proposed_price' => 60000, 'provider_id' => $this->otherProvider->id]);
 
         ServiceQuote::create([
@@ -545,10 +582,17 @@ class ServiceBookingFlowTest extends TestCase
             ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/accept-quote', [
                 'quote' => $orden->quotes()->where('provider_id', $this->otherProvider->id)->first()->id,
             ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.order.merchant.id', $this->otherProvider->id)
-            ->assertJsonPath('data.order.total_amount', '60000.00')
-            ->assertJsonPath('data.order.deposit_amount', '60000.00');
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED')
+            ->assertJsonPath('init_point', 'https://mp/init')
+            ->assertJsonPath('deposit_amount', 6000);
+
+        $this->assertDatabaseHas('service_orders', [
+            'id' => $orden->id,
+            'merchant_id' => $this->otherProvider->id,
+            'total_amount' => '60000.00',
+            'deposit_amount' => '6000.00',
+        ]);
 
         // La propuesta que no gano queda rechazada.
         $this->assertDatabaseHas('service_quotes', [
@@ -580,6 +624,8 @@ class ServiceBookingFlowTest extends TestCase
 
     public function test_flujo_completo_de_presupuesto(): void
     {
+        $this->prepararCheckoutMp();
+
         $creada = $this->pedirPresupuesto();
         $creada->assertStatus(201);
         $ordenId = $creada->json('data.order.id');
@@ -592,21 +638,90 @@ class ServiceBookingFlowTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.order.status', 'QUOTED');
 
+        // Aceptar abre el checkout de la seña (10% del presupuesto).
         $this->actingAs($this->customer)
             ->postJson('/api/v1/customer/service-orders/'.$ordenId.'/accept-quote', [])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED')
+            ->assertJsonPath('init_point', 'https://mp/init')
+            ->assertJsonPath('deposit_amount', 7500);
+
+        // MP verifica el pago: la orden queda lista para que el prestador salga.
+        $this->senaVerificada(ServiceOrder::find($ordenId), 7500);
+
+        $this->actingAs($this->customer)
+            ->getJson('/api/v1/customer/service-orders/'.$ordenId)
             ->assertStatus(200)
             ->assertJsonPath('data.order.status', 'ACCEPTED')
             ->assertJsonPath('data.order.total_amount', '75000.00')
+            ->assertJsonPath('data.order.deposit_amount', '7500.00')
+            ->assertJsonPath('data.order.deposit_paid', true)
             ->assertJsonPath('data.order.merchant.id', $this->provider->id)
-            ->assertJsonPath('data.quote.status', 'ACCEPTED');
+            ->assertJsonPath('data.order.quote.status', 'ACCEPTED');
 
         $this->assertDatabaseHas('service_orders', [
             'id' => $ordenId,
             'status' => 'ACCEPTED',
             'escrow_status' => 'HOLDING',
+            'additional_cost' => '75000.00',
             'total_amount' => '75000.00',
+            'deposit_amount' => '7500.00',
             'merchant_id' => $this->provider->id,
         ]);
+    }
+
+    public function test_webhook_de_la_sena_de_presupuesto_asienta_la_seña_sin_cambiar_el_estado(): void
+    {
+        $this->prepararCheckoutMp();
+
+        [$orden] = $this->solicitudPresupuesto([
+            'status' => ServiceOrder::STATUS_QUOTED,
+        ], ['proposed_price' => 50000, 'provider_id' => $this->provider->id]);
+
+        $checkout = $this->actingAs($this->customer)
+            ->postJson('/api/v1/customer/service-orders/'.$orden->id.'/accept-quote', [])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'DEPOSIT_PAYMENT_REQUIRED');
+
+        $chargeId = (int) $checkout->json('charge_id');
+        $this->assertGreaterThan(0, $chargeId);
+
+        Http::fake([
+            '*/v1/payments/PAY-QUOTE' => Http::response([
+                'id' => 'PAY-QUOTE',
+                'status' => 'approved',
+                'external_reference' => 'charge:'.$chargeId,
+            ], 200),
+        ]);
+
+        $requestId = 'req-'.uniqid();
+        $ts = (string) time();
+        $manifest = "id:PAY-QUOTE;request-id:{$requestId};ts:{$ts};";
+        $sig = hash_hmac('sha256', $manifest, 'WH-SECRET');
+
+        $this->postJson('/webhooks/mercadopago', ['type' => 'payment', 'data' => ['id' => 'PAY-QUOTE']], [
+            'x-signature' => "ts={$ts},v1={$sig}",
+            'x-request-id' => $requestId,
+        ])
+            ->assertOk()
+            ->assertJsonPath('status', 'verified');
+
+        $this->assertSame('verified', Charge::find($chargeId)->status);
+        $this->assertDatabaseHas('service_orders', [
+            'id' => $orden->id,
+            'status' => 'ACCEPTED',
+            'escrow_status' => 'HOLDING',
+            'total_amount' => '50000.00',
+            'deposit_amount' => '5000.00',
+        ]);
+
+        // Con la seña verificada el profesional ya puede finalizar.
+        $this->actingAs($this->providerUser)
+            ->post('/api/v1/provider/service-orders/'.$orden->id.'/complete', [
+                'photo' => UploadedFile::fake()->image('presupuesto-listo.jpg'),
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.order.status', 'COMPLETED');
     }
 
     public function test_flujo_completo_de_cita_programada(): void
@@ -711,10 +826,41 @@ class ServiceBookingFlowTest extends TestCase
     }
 
     /**
+     * Configura Mercado Pago y la regla de comision para poder iniciar el
+     * checkout de la seña en los tests del flujo de presupuestos.
+     */
+    private function prepararCheckoutMp(): void
+    {
+        Config::set('services.mercadopago.access_token', 'TEST-ACCESS-TOKEN');
+        Config::set('services.mercadopago.app_id', 'TEST-APP');
+        Config::set('services.mercadopago.client_secret', 'TEST-SECRET');
+        Config::set('services.mercadopago.webhook_secret', 'WH-SECRET');
+
+        FeeRule::firstOrCreate(
+            ['module' => 'hogar', 'country' => 'AR', 'currency' => 'ARS'],
+            ['percent' => 1, 'fixed_fee' => 0, 'min_fee' => 0, 'active' => true]
+        );
+
+        Http::fake([
+            '*/checkout/preferences' => Http::response(['id' => 'PREF-QUOTE', 'init_point' => 'https://mp/init'], 201),
+        ]);
+    }
+
+    /**
      * Seña pagada y verificada por Mercado Pago (compuerta para continuar).
      */
     private function senaVerificada(?ServiceOrder $orden, float $amount): Charge
     {
+        $charge = Charge::where('order_type', 'service_order')
+            ->where('order_id', $orden->id)
+            ->first();
+
+        if ($charge) {
+            $charge->update(['status' => Charge::STATUS_VERIFIED, 'amount' => $amount]);
+
+            return $charge->fresh();
+        }
+
         return Charge::create([
             'module' => 'hogar',
             'order_type' => 'service_order',

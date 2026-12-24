@@ -30,9 +30,7 @@ class ServiceOrderGate
         }
 
         // Presupuesto por propuesta: el trabajo se asigna recien cuando el
-        // cliente acepta una propuesta, asi que exigimos que exista una
-        // cotizacion ACCEPTED. No se agrega aqui el cobro de la sena porque
-        // este flujo hoy no pasa por Mercado Pago.
+        // cliente acepta una propuesta y paga la sena por Mercado Pago.
         if ($order->order_type === ServiceOrder::TYPE_QUOTE) {
             $accepted = $order->quotes()
                 ->where('status', ServiceQuote::STATUS_ACCEPTED)
@@ -42,6 +40,18 @@ class ServiceOrderGate
                 return [
                     'code' => 'PENDING_QUOTE',
                     'message' => 'El cliente todavia no aprobo la propuesta de presupuesto.',
+                ];
+            }
+
+            $escrow = $escrow ?: app(ServiceEscrowService::class);
+
+            if (! $escrow->depositPaid($order)) {
+                $deposit = $escrow->depositFor($order);
+
+                return [
+                    'code' => 'DEPOSIT_PAYMENT_REQUIRED',
+                    'message' => 'El cliente tiene que pagar la seña antes de que puedas cerrar el trabajo.',
+                    'deposit_amount' => $deposit,
                 ];
             }
 

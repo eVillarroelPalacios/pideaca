@@ -190,7 +190,21 @@
             && parseFloat(o.additional_cost || 0) > 0 && o.escrow_status === 'HOLDING';
 
         if (propuestaPendiente) {
-            list.push({ act: 'accept-quote', label: 'Aceptar propuesta', title: 'Aceptar propuesta', bg: '#047857', fg: '#fff', border: 'none' });
+            // Al aceptar se cobra la sena por Mercado Pago: el boton muestra
+            // el monto para que el cliente sepa lo que va a pagar.
+            var precioPropuesta = parseFloat(o.quote.proposed_price || 0);
+            var pctPropuesta = parseFloat(o.deposit_percent || 10);
+            var seniaPropuesta = Math.round(precioPropuesta * pctPropuesta / 100 * 100) / 100;
+            list.push({
+                act: 'accept-quote',
+                label: seniaPropuesta > 0 ? 'Aceptar y pagar seña ' + money(seniaPropuesta) : 'Aceptar propuesta',
+                title: seniaPropuesta > 0
+                    ? 'Aceptar la propuesta y pagar la seña de ' + money(seniaPropuesta) + ' (' + pctPropuesta + '%) por Mercado Pago'
+                    : 'Aceptar propuesta',
+                bg: '#047857',
+                fg: '#fff',
+                border: 'none'
+            });
             list.push({ act: 'reject-quote', label: 'Rechazar propuesta', title: 'Rechazar propuesta', bg: '#fff', fg: '#b91c1c', border: '1px solid #fca5a5' });
         }
         if (estimadoPendiente) {
@@ -421,6 +435,11 @@
             html += '<div style="border-top:1px solid #f1f5f9;margin-top:10px;padding-top:10px;font-size:12px;color:#94a3b8;">Sin cargos registrados todavía.</div>';
         }
 
+        if (parseFloat(o.deposit_amount || 0) > 0) {
+            html += '<div style="font-size:12px;color:#b45309;margin-top:5px;">Seña retenida en garantía: '
+                + esc(money(o.deposit_amount)) + ' (' + esc(o.deposit_percent || 10) + '%)</div>';
+        }
+
         if (o.completion_photo_url) {
             html += '<div style="margin-top:8px;"><a href="' + esc(o.completion_photo_url) + '" target="_blank" rel="noopener" style="font-size:12px;color:#1d4ed8;font-weight:600;">Ver foto comprobante</a></div>';
         }
@@ -506,6 +525,7 @@
 
     var CONFIRMA = {
         'cancel': '¿Seguro que querés cancelar esta solicitud? Se devuelven los fondos retenidos.',
+        'accept-quote': '¿Aceptar la propuesta y pagar la seña por Mercado Pago? El trabajo arranca cuando el pago se verifique.',
         'reject-quote': '¿Rechazar esta propuesta? El profesional podrá enviar otra.',
         'approve-estimate': '¿Aprobar este costo adicional? El trabajo continúa.',
         'release': '¿Confirmar que el trabajo está conforme? Se libera el pago al prestador.'
