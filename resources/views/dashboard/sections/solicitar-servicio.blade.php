@@ -296,6 +296,7 @@
             {{-- Datos de acceso: direccion estructurada del domicilio --}}
             <div style="grid-column:1/-1;">
                 <p style="font-size:11px;font-weight:700;color:#94a3b8;margin:2px 0 8px;text-transform:uppercase;letter-spacing:.5px;">Datos de acceso</p>
+                <p id="fd-solic-address-hint" style="display:none;font-size:12px;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:4px;padding:7px 10px;margin:0 0 10px;">Rellenamos con la dirección de tu perfil. Cambiala si el servicio es en otro lugar.</p>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
                     <div style="grid-column:1/-1;">
                         <label for="fd-solic-address-street" style="display:block;font-size:11px;font-weight:600;color:#6b7280;margin-bottom:4px;">Calle y número</label>
@@ -1188,6 +1189,9 @@
         if (fdSolicService === 'scheduled') {
             fdSolicScheduledReset(found);
             fdSolicRenderDeposit();
+            // Los datos de acceso vienen de la direccion del perfil: el
+            // cliente no tiene que volver a escribirlos en cada cita.
+            fdSolicPrefillScheduledAddress();
         }
 
         if (fdSolicService === 'emergency') {
@@ -2841,6 +2845,50 @@
 
         return false;
     };
+
+    /**
+     * Precarga los datos de acceso de la cita programada con la direccion
+     * principal del perfil del cliente (los mismos datos que ya se usan para
+     * resolver la provincia). Nunca pisa lo que el cliente ya escribio.
+     */
+    function fdSolicPrefillScheduledAddress() {
+        if (typeof fdProfileAddressLoad !== 'function') return;
+
+        fdProfileAddressLoad().then(function (address) {
+            if (!address) return;
+
+            var street = [address.street, address.number]
+                .map(function (part) { return (part == null ? '' : String(part)).trim(); })
+                .filter(Boolean)
+                .join(' ');
+            var unit = (address.floor_apartment || '').trim();
+            // El perfil no guarda barrio: la zona mas fina que tiene es la
+            // provincia, y es la que le sirve al prestador para ubicarse.
+            var zone = ((address.province && address.province.name) || '').trim();
+            var notes = (address.notes || '').trim();
+
+            fdSolicFillIfEmpty('fd-solic-address-street', street);
+            fdSolicFillIfEmpty('fd-solic-address-unit', unit);
+            fdSolicFillIfEmpty('fd-solic-address-neighborhood', zone);
+            fdSolicFillIfEmpty('fd-solic-notes', notes);
+
+            var hint = document.getElementById('fd-solic-address-hint');
+            if (hint && street) hint.style.display = 'block';
+        }).catch(function () {
+            // Sin direccion guardada el cliente la escribe a mano.
+        });
+    }
+
+    // Escribe un valor solo si el campo esta vacio: lo que ya escribio el
+    // cliente tiene mas prioridad que lo que tiene en el perfil.
+    function fdSolicFillIfEmpty(inputId, value) {
+        if (!value) return;
+
+        var input = document.getElementById(inputId);
+        if (!input || input.value.trim()) return;
+
+        input.value = value;
+    }
 
     // Precarga la direccion principal del perfil si todavia no escribio nada.
     function fdSolicPrefillAddress() {
