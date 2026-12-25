@@ -29,6 +29,7 @@
                 <a href="{{ url('/') }}" style="color:#64748b;font-size:13px;">¿No se abre la app? Entrá al sitio web</a>
             </p>
         @else
+            <p id="pideaca-web-hint" style="font-size:13px;color:#64748b;">Podés volver a la pestaña donde estabas y confirmar tu pedido.</p>
             <p>
                 <a href="{{ $returnPath }}"
                    style="display:inline-block;background:#D24C19;color:#fff;font-size:14px;font-weight:700;text-decoration:none;border-radius:6px;padding:12px 22px;">Volver a PideAca</a>
@@ -45,16 +46,49 @@
             return;
         }
 
-        // El movil vuelve a la app por deep link; la web, a la seccion de
-        // origen. En ambos casos el boton queda por si el auto-redi no corre.
+        if (esMovil) {
+            // El movil vuelve a la app por deep link; el boton queda por si el
+            // auto-redi no corre o la app no esta instalada.
+            setTimeout(function () {
+                try {
+                    window.location.replace(destino);
+                } catch (e) {
+                    // Sin deep link instalado el boton "Abrir PideAca" sigue
+                    // siendo la salida manual.
+                }
+            }, 1200);
+            return;
+        }
+
+        @if (! $isMobile)
+        // Web: si el pago se abrio en una pestana nueva, cerramos esta y
+        // devolvemos el foco a la pestana original (que ya hace polling del
+        // estado). Asi no quedan dos pestanas del panel abiertas.
+        try {
+            var origen = window.opener;
+            if (origen && !origen.closed) {
+                origen.focus();
+                self.close();
+                // Si el navegador bloqueo el cierre, seguimos al fallback.
+                setTimeout(function () {
+                    if (!self.closed) {
+                        window.location.replace(destino);
+                    }
+                }, 400);
+                return;
+            }
+        } catch (e) {
+            // Si no se puede acceder al opener, usamos el fallback.
+        }
+        @endif
+
+        // Fallback: sin pestana original (misma pestana, popup bloqueado o
+        // acceso directo), redirigimos a la seccion de origen.
         setTimeout(function () {
             try {
                 window.location.replace(destino);
-            } catch (e) {
-                // Sin deep link instalado el boton "Abrir PideAca" sigue
-                // siendo la salida manual.
-            }
-        }, esMovil ? 1200 : 2200);
+            } catch (e) {}
+        }, 2200);
     })();
     </script>
 </body>

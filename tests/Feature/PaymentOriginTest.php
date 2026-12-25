@@ -261,6 +261,41 @@ class PaymentOriginTest extends TestCase
             ->assertSee('Pago acreditado', false);
     }
 
+    public function test_el_retorno_web_cierra_la_pestana_de_pago_y_vuelve_a_la_original(): void
+    {
+        $response = $this->get('/checkout/return?status=success&app=web&screen='.PaymentOrigin::SCREEN_COMERCIOS)
+            ->assertOk()
+            ->assertSee('Pago acreditado', false);
+
+        // Si hay una pestana original (window.opener), se cierra esta y se le
+        // devuelve el foco; si no, hay redirect de fallback a la seccion origen.
+        $response->assertSee('window.opener', false);
+        $response->assertSee('self.close()', false);
+        $response->assertSee('window.location.replace(destino)', false);
+        $response->assertDontSee('pideaca:///', false);
+    }
+
+    public function test_el_retorno_movil_no_cierra_la_pestana_y_conserva_el_deep_link(): void
+    {
+        $charge = $this->makeCharge([
+            'app' => PaymentOrigin::APP_MOBILE,
+            'screen' => PaymentOrigin::SCREEN_REQUEST_DETAIL,
+            'ref' => '8',
+            'return_path' => 'pideaca:///request/8',
+        ]);
+
+        $response = $this->get('/movil/pago?status=success&charge_id='.$charge->id)
+            ->assertOk()
+            ->assertSee('pideaca:///request/8', false)
+            ->assertSee('Abrir PideAca', false);
+
+        // El cierre de pestana es solo para la web; el movil mantiene su
+        // redireccion por deep link (deep link + auto-redirect a 1200 ms).
+        $response->assertDontSee('origen.focus()', false);
+        $response->assertDontSee('cerramos esta', false);
+        $response->assertSee('window.location.replace(destino)', false);
+    }
+
     public function test_una_pantalla_desconocida_cae_en_el_destino_generico(): void
     {
         $origen = PaymentOrigin::resolve(PaymentOrigin::APP_WEB, 'pantalla-inventada', '7');

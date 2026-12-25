@@ -55,15 +55,17 @@ class MarketOrderObserver
             Order::STATUS_ON_THE_WAY => $this->notifier->notify(
                 $customer,
                 UserNotification::TYPE_ORDER_DISPATCHED,
-                '¡Tu pedido va en camino!',
-                'Te avisamos cuando llegue.',
+                $order->isTakeaway() ? '¡Tu pedido está listo para retirar!' : '¡Tu pedido va en camino!',
+                $order->isTakeaway() ? 'Pasá a retirarlo cuando quieras.' : 'Te avisamos cuando llegue.',
                 $this->payload($order)
             ),
             Order::STATUS_DELIVERED => $this->notifier->notify(
                 $customer,
                 UserNotification::TYPE_ORDER_COMPLETED,
-                'Pedido entregado',
-                'Contanos cómo te fue calificando al comercio.',
+                $order->isTakeaway() ? 'Pedido retirado' : 'Pedido entregado',
+                $order->isTakeaway()
+                    ? 'Gracias por tu compra. Contanos cómo te fue calificando al comercio.'
+                    : 'Contanos cómo te fue calificando al comercio.',
                 $this->payload($order)
             ),
             Order::STATUS_CANCELLED => $this->onCancelled($order, $customer, $previousStatus),

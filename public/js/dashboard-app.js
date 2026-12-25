@@ -944,9 +944,18 @@
             color + ';background:' + bg + ';white-space:nowrap;">' + escapeHtml(text) + '</span>';
     }
 
-    function fdStatusBadge(status) {
+    function fdStatusBadge(status, deliveryType) {
         var s = FD_ORDER_STATUS[status] || [status || '-', '#334155', '#f1f5f9'];
-        return fdBadge(s[0], s[1], s[2]);
+        var label = s[0];
+
+        // Retiro en local: el estado interno "on_the_way" significa "listo para
+        // retirar" y "delivered" significa "retirado" (sin repartidor ni envío).
+        if (deliveryType === 'takeaway') {
+            if (status === 'on_the_way') label = 'Listo para retirar';
+            if (status === 'delivered') label = 'Retirado';
+        }
+
+        return fdBadge(label, s[1], s[2]);
     }
 
     function fdPaymentBadge(payments) {
@@ -1144,7 +1153,11 @@
             + '</style></head><body>'
             + '<div class="head"><h1>' + escapeHtml(biz || 'PideAca') + '</h1>'
             + '<div class="muted">Pedido ' + escapeHtml(o.order_number) + ' &middot; ' + fdDateTime(o.created_at) + '</div>'
-            + '<div class="muted">Estado: ' + escapeHtml((FD_ORDER_STATUS[o.status] || [o.status || '-'])[0]) + '</div></div>'
+            + '<div class="muted">Estado: ' + escapeHtml((function () {
+                if (o.delivery_type === 'takeaway' && o.status === 'on_the_way') return 'Listo para retirar';
+                if (o.delivery_type === 'takeaway' && o.status === 'delivered') return 'Retirado';
+                return (FD_ORDER_STATUS[o.status] || [o.status || '-'])[0];
+            })()) + '</div></div>'
             + '<div class="sec"><b>Cliente</b>' + escapeHtml(client.name || 'Cliente')
             + (client.email ? '<div class="muted">' + escapeHtml(client.email) + '</div>' : '')
             + (client.phone ? '<div class="muted">' + escapeHtml(client.phone) + '</div>' : '')
@@ -1219,9 +1232,13 @@
             // Refresca contadores (KPI/chips) y listado en silencio, sin spinner.
             loadProviderOrders(true);
 
+            var _toastOrder = res.data.order || {};
+            var _toastLabel = (FD_ORDER_STATUS[res.data.status] || [res.data.status])[0];
+            if (_toastOrder.delivery_type === 'takeaway' && res.data.status === 'on_the_way') _toastLabel = 'Listo para retirar';
+            if (_toastOrder.delivery_type === 'takeaway' && res.data.status === 'delivered') _toastLabel = 'Retirado';
             fdToast(etaOnly
                 ? 'Tiempo estimado actualizado.'
-                : 'Pedido actualizado: ' + (FD_ORDER_STATUS[res.data.status] || [res.data.status])[0] + '.', false);
+                : 'Pedido actualizado: ' + _toastLabel + '.', false);
         })
         .catch(function () {
             fdToast('No se pudo conectar con el servidor.', true);
@@ -4006,7 +4023,7 @@
             + '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
             + '</button>'
             + '<span class="fd-onum">' + escapeHtml(o.order_number) + '</span>'
-            + fdStatusBadge(o.status)
+            + fdStatusBadge(o.status, o.delivery_type)
             + '</div>'
             + '<div style="flex:1;"></div>'
             + fdOrderActions(o)
@@ -5989,7 +6006,7 @@
                     window.location.href = r.data.init_point;
                     return;
                 }
-                fdShopShowMsg('Completá el pago en Mercado Pago y volvé a esta pestaña.', false);
+                fdShopShowMsg('Completá el pago en Mercado Pago. Al terminar, esta pestaña va a detectar la acreditación.', false);
                 fdShopPollPayment(FD_SHOP.payOrderId);
             } else {
                 if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
@@ -6595,7 +6612,7 @@
             + '<div style="min-width:0;">'
             + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
             + '<span class="fd-shop-name">' + escapeHtml(shop.business_name || 'Comercio') + '</span>'
-            + fdStatusBadge(o.status)
+            + fdStatusBadge(o.status, o.delivery_type)
             + '</div>'
             + '<div style="display:flex;align-items:center;gap:7px;margin-top:3px;flex-wrap:wrap;">'
             + '<span class="fd-onum">' + escapeHtml(o.order_number) + '</span>'
@@ -6964,7 +6981,7 @@
             + '</div>'
             + '</div>'
             + '<div style="margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-            + fdStatusBadge(o.status)
+            + fdStatusBadge(o.status, o.delivery_type)
             + (o.status === 'delivered' ? '<span style="font-size:14px;font-weight:800;color:#0f172a;">' + fdMoney(o.total) + '</span>' : '')
             + '</div>'
             + '</div>';
