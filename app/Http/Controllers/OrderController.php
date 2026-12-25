@@ -243,6 +243,8 @@ class OrderController extends Controller
             'status' => ['required', 'string', 'in:'.implode(',', Order::STATUSES)],
             'delivery_type' => ['nullable', 'string', 'in:merchant,platform,takeaway'],
             'driver_id' => ['nullable', 'integer', 'exists:users,id'],
+            // PIN que el cliente muestra al comercio para cerrar el pedido.
+            'delivery_pin' => ['nullable', 'string'],
             // Tiempo estimado hasta la entrega (preparación + viaje del
             // repartidor). Solo el comercio lo fija al confirmar o lo ajusta.
             'estimated_minutes' => ['nullable', 'integer', 'min:5', 'max:300'],
@@ -277,6 +279,17 @@ class OrderController extends Controller
             }
         }
 
+        // Cierre con PIN: el comercio registra el PIN que le muestra el
+        // cliente (en mostrador o al retirar) para garantizar la entrega.
+        if ($isProvider && $data['status'] === Order::STATUS_DELIVERED) {
+            $pinError = app(\App\Services\DeliveryPinValidator::class)
+                ->validate($order, $data['delivery_pin'] ?? null);
+
+            if ($pinError !== null) {
+                return response()->json($pinError, 422);
+            }
+        }
+
         $wasPending = $order->status === Order::STATUS_PENDING;
 
         // Puerta de pago: un pedido con Mercado Pago solo avanza con
@@ -300,6 +313,10 @@ class OrderController extends Controller
             }
 
             $updateData = ['status' => $data['status']];
+            if ($data['status'] === Order::STATUS_DELIVERED) {
+                $updateData['delivery_status'] = 'delivered';
+                $updateData['delivery_pin_attempts'] = 0;
+            }
             if (isset($data['delivery_type'])) {
                 $updateData['delivery_type'] = $data['delivery_type'];
             }

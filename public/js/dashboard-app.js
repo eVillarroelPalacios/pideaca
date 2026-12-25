@@ -1035,7 +1035,23 @@
             + '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>'
             + '</button>';
 
+        // Fila de PIN para cerrar el pedido: el comercio registra el codigo
+        // que el cliente ve en Mis Pedidos (retiro en mostrador o entrega).
+        if (flow && flow[0] === 'delivered') {
+            html += '<div id="fd-pin-row-' + Number(o.id) + '" style="display:none;width:100%;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-top:4px;background:#fffbeb;border:1px dashed #fdba74;border-radius:6px;">'
+                + '<span style="font-size:12px;font-weight:600;color:#92400e;">Pedile al cliente el PIN de entrega e ingresalo acá para cerrar el pedido.</span>'
+                + '<input id="fd-pin-input-' + Number(o.id) + '" type="password" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="PIN de entrega" aria-label="PIN de entrega" style="width:120px;border:1px solid #fdba74;border-radius:4px;padding:6px 8px;font-size:14px;font-weight:700;letter-spacing:2px;color:#0c2a4d;">'
+                + '<button type="button" class="fd-btn fd-btn-primary" onclick="fdUpdateOrderStatus(' + Number(o.id) + ', \'delivered\', this)">Confirmar cierre</button>'
+                + '<button type="button" class="fd-btn" onclick="fdCancelOrderPin(' + Number(o.id) + ')">Cancelar</button>'
+                + '</div>';
+        }
+
         return html + '</div>';
+    }
+
+    function fdCancelOrderPin(orderId) {
+        var row = document.getElementById('fd-pin-row-' + Number(orderId));
+        if (row) row.style.display = 'none';
     }
 
     // Contrae o expande el detalle de un pedido y recuerda la preferencia
@@ -1182,6 +1198,25 @@
     }
 
     function fdUpdateOrderStatus(orderId, status, btn) {
+        // Cerrar el pedido exige registrar el PIN que muestra el cliente.
+        // El primer clic abre la fila; el segundo (Confirmar cierre) envia el PIN.
+        var pinRow = status === 'delivered'
+            ? document.getElementById('fd-pin-row-' + Number(orderId))
+            : null;
+        if (pinRow) {
+            var pinInput = document.getElementById('fd-pin-input-' + Number(orderId));
+            if (pinRow.style.display !== 'flex') {
+                pinRow.style.display = 'flex';
+                if (pinInput) { pinInput.value = ''; pinInput.focus(); }
+                return;
+            }
+            if (!pinInput || !String(pinInput.value || '').trim()) {
+                fdToast('Ingresá el PIN de entrega para cerrar el pedido.', true);
+                if (pinInput) pinInput.focus();
+                return;
+            }
+        }
+
         if (btn) {
             btn.disabled = true;
             btn.style.opacity = '0.6';
@@ -1194,6 +1229,9 @@
 
         // Minutos prometidos al confirmar (input inline junto al botón).
         var body = { status: status };
+        if (pinRow) {
+            body.delivery_pin = String(pinInput.value).trim();
+        }
         var minInput = document.getElementById('fd-eta-min-' + Number(orderId));
         if (status === 'confirmed' && minInput) {
             var m = parseInt(minInput.value, 10);
@@ -1209,6 +1247,12 @@
         .then(function (res) {
             if (!res.ok) {
                 fdToast((res.data && res.data.message) || 'No se pudo actualizar el pedido.', true);
+                if (btn && pinRow) {
+                    btn.disabled = false;
+                    btn.style.opacity = '';
+                    btn.title = 'Confirmar cierre';
+                    btn.setAttribute('aria-label', 'Confirmar cierre');
+                }
                 loadProviderOrders();
                 return;
             }
@@ -1242,6 +1286,12 @@
         })
         .catch(function () {
             fdToast('No se pudo conectar con el servidor.', true);
+            if (btn && pinRow) {
+                btn.disabled = false;
+                btn.style.opacity = '';
+                btn.title = 'Confirmar cierre';
+                btn.setAttribute('aria-label', 'Confirmar cierre');
+            }
             loadProviderOrders();
         });
     }
@@ -6780,7 +6830,11 @@
             + '<span style="font-size:26px;font-weight:800;letter-spacing:6px;color:#0c2a4d;">' + escapeHtml(pin) + '</span>'
             + '<button type="button" class="fd-btn fd-btn-outline" onclick="fdMyOrderRegenPin(' + Number(o.id) + ')">Generar nuevo</button>'
             + '</div>'
-            + '<div style="font-size:12px;color:#92400e;margin-top:6px;">Mostrale este PIN al repartidor para que pueda marcar la entrega. Si lo olvidaste, generá uno nuevo.</div>'
+            + '<div style="font-size:12px;color:#92400e;margin-top:6px;">'
+            + (o.delivery_type === 'takeaway'
+                ? 'Mostrale este PIN al comercio para que cierre el pedido cuando lo retires.'
+                : 'Mostrale este PIN al repartidor o al comercio para que cierren el pedido cuando lo recibas.')
+            + ' Si lo olvidaste, generá uno nuevo.</div>'
             + (o.has_open_dispute
                 ? '<div style="font-size:12px;font-weight:700;color:#047857;margin-top:6px;">Ya recibimos tu reclamo: un administrador lo está revisando.</div>'
                 : '<div style="margin-top:8px;"><button type="button" class="fd-btn" onclick="fdMyOrderDispute(' + Number(o.id) + ')">Reportar problema</button></div>')

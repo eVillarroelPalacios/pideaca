@@ -139,6 +139,8 @@ class ProviderDispatchController extends Controller
             'status' => ['required', 'string', 'in:'.implode(',', Order::STATUSES)],
             'delivery_type' => ['nullable', 'string', 'in:merchant,platform,takeaway'],
             'driver_id' => ['nullable', 'integer', 'exists:users,id'],
+            // PIN que el cliente muestra al comercio para cerrar el pedido.
+            'delivery_pin' => ['nullable', 'string'],
             // Tiempo estimado hasta la entrega (preparación + viaje del
             // repartidor). Solo el comercio lo fija al confirmar o lo ajusta.
             'estimated_minutes' => ['nullable', 'integer', 'min:5', 'max:300'],
@@ -157,6 +159,17 @@ class ProviderDispatchController extends Controller
                     'message' => 'El pedido no puede pasar de "'.$order->status.'" a "'.$data['status'].'".',
                     'errors' => ['status' => ['El estado indicado no es valido para este pedido.']],
                 ], 422);
+            }
+        }
+
+        // Cierre con PIN: el comercio registra el PIN que le muestra el
+        // cliente (en mostrador o al retirar) para garantizar la entrega.
+        if ($data['status'] === Order::STATUS_DELIVERED) {
+            $pinError = app(\App\Services\DeliveryPinValidator::class)
+                ->validate($order, $data['delivery_pin'] ?? null);
+
+            if ($pinError !== null) {
+                return response()->json($pinError, 422);
             }
         }
 
@@ -181,6 +194,11 @@ class ProviderDispatchController extends Controller
             }
 
             $updateData = ['status' => $data['status']];
+
+            if ($data['status'] === Order::STATUS_DELIVERED) {
+                $updateData['delivery_status'] = 'delivered';
+                $updateData['delivery_pin_attempts'] = 0;
+            }
 
             if (isset($data['delivery_type'])) {
                 $updateData['delivery_type'] = $data['delivery_type'];
@@ -380,6 +398,10 @@ class ProviderDispatchController extends Controller
         );
 
         $arr = $order->toArray();
+        // El PIN solo lo ve el comprador: el comercio pide el PIN en
+        // mostrador pero nunca lo recibe por API (solo flag).
+        $arr['has_delivery_pin'] = ! empty($order->delivery_pin);
+        unset($arr['delivery_pin']);
         $arr['customer_rated'] = (bool) $customerRating;
         $arr['customer_rating'] = $customerRating ? [
             'stars' => $customerRating->stars,

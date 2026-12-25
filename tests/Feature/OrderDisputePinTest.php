@@ -264,4 +264,93 @@ class OrderDisputePinTest extends TestCase
         $this->assertMatchesRegularExpression('/^\d{4}$/', (string) $response->json('delivery_pin'));
         $this->assertSame(0, (int) $order->fresh()->delivery_pin_attempts);
     }
+
+    public function test_el_comercio_cierra_en_la_web_solo_con_el_pin_correcto(): void
+    {
+        $order = $this->makeOrder([
+            'delivery_pin' => '4821',
+            'status' => Order::STATUS_ON_THE_WAY,
+        ]);
+
+        $this->actingAs($this->owner)->patchJson(
+            '/api/orders/'.$order->id.'/status',
+            ['status' => Order::STATUS_DELIVERED]
+        )->assertStatus(422)->assertJson(['success' => false]);
+
+        $this->assertSame(Order::STATUS_ON_THE_WAY, $order->fresh()->status);
+
+        $this->actingAs($this->owner)->patchJson(
+            '/api/orders/'.$order->id.'/status',
+            ['status' => Order::STATUS_DELIVERED, 'delivery_pin' => '0000']
+        )->assertStatus(422)->assertJson(['success' => false]);
+
+        $this->assertSame(1, (int) $order->fresh()->delivery_pin_attempts);
+
+        $this->actingAs($this->owner)->patchJson(
+            '/api/orders/'.$order->id.'/status',
+            ['status' => Order::STATUS_DELIVERED, 'delivery_pin' => '4821']
+        )->assertOk()->assertJsonPath('status', Order::STATUS_DELIVERED);
+
+        $fresh = $order->fresh();
+        $this->assertSame(Order::STATUS_DELIVERED, $fresh->status);
+        $this->assertSame('delivered', $fresh->delivery_status);
+        $this->assertSame(0, (int) $fresh->delivery_pin_attempts);
+    }
+
+    public function test_el_comercio_cierra_en_la_app_movil_solo_con_el_pin_correcto(): void
+    {
+        $order = $this->makeOrder([
+            'delivery_pin' => '4821',
+            'status' => Order::STATUS_ON_THE_WAY,
+            'delivery_type' => Order::DELIVERY_TYPE_TAKEAWAY,
+        ]);
+
+        $url = '/api/mobile/v1/provider/dispatch/orders/'.$order->id.'/status';
+
+        $this->actingAs($this->owner)->patchJson(
+            $url,
+            ['status' => Order::STATUS_DELIVERED]
+        )->assertStatus(422)->assertJson(['success' => false]);
+
+        $this->actingAs($this->owner)->patchJson(
+            $url,
+            ['status' => Order::STATUS_DELIVERED, 'delivery_pin' => '9999']
+        )->assertStatus(422)->assertJson(['success' => false]);
+
+        $this->assertSame(1, (int) $order->fresh()->delivery_pin_attempts);
+
+        $response = $this->actingAs($this->owner)->patchJson(
+            $url,
+            ['status' => Order::STATUS_DELIVERED, 'delivery_pin' => '4821']
+        )->assertOk()->assertJsonPath('status', Order::STATUS_DELIVERED);
+
+        $this->assertArrayNotHasKey('delivery_pin', $response->json('order'));
+        $this->assertTrue((bool) $response->json('order.has_delivery_pin'));
+
+        $fresh = $order->fresh();
+        $this->assertSame('delivered', $fresh->delivery_status);
+        $this->assertSame(0, (int) $fresh->delivery_pin_attempts);
+    }
+
+    public function test_cancelacion_del_cliente_y_pedidos_sin_pin_no_requieren_pin(): void
+    {
+        $order = $this->makeOrder(['delivery_pin' => '4821']);
+
+        $this->actingAs($this->client)->patchJson(
+            '/api/orders/'.$order->id.'/status',
+            ['status' => Order::STATUS_CANCELLED]
+        )->assertOk()->assertJsonPath('status', Order::STATUS_CANCELLED);
+
+        // Pedidos anteriores al PIN no tienen codigo: no se bloquea su cierre.
+        $legacy = $this->makeOrder([
+            'status' => Order::STATUS_ON_THE_WAY,
+            'order_number' => 'PIDE-TEST-'.uniqid(),
+        ]);
+        $legacy->forceFill(['delivery_pin' => ''])->saveQuietly();
+
+        $this->actingAs($this->owner)->patchJson(
+            '/api/orders/'.$legacy->id.'/status',
+            ['status' => Order::STATUS_DELIVERED]
+        )->assertOk()->assertJsonPath('status', Order::STATUS_DELIVERED);
+    }
 }

@@ -539,7 +539,12 @@ class FastDeliveryTest extends TestCase
         $this->actingAs($this->providerUser);
 
         foreach ($flow as $status) {
-            $this->patchJson("/api/orders/{$order->id}/status", ['status' => $status])
+            $body = ['status' => $status];
+            if ($status === Order::STATUS_DELIVERED) {
+                $body['delivery_pin'] = $order->delivery_pin;
+            }
+
+            $this->patchJson("/api/orders/{$order->id}/status", $body)
                 ->assertOk()
                 ->assertJsonPath('success', true)
                 ->assertJsonPath('status', $status)
