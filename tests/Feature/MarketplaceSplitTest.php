@@ -64,7 +64,7 @@ class MarketplaceSplitTest extends TestCase
         $this->assertSame(0, MpSellerAccount::count());
     }
 
-    public function test_checkout_usa_token_del_vendedor_y_fee_como_application_fee(): void
+    public function test_checkout_siempre_recauda_en_pideaca_aunque_el_vendedor_este_conectado(): void
     {
         Config::set('services.mercadopago.access_token', 'APP-TOKEN');
         Config::set('services.mercadopago.app_id', 'TEST-APP');
@@ -91,15 +91,15 @@ class MarketplaceSplitTest extends TestCase
             ]);
 
         $response->assertOk();
-        $this->assertTrue((bool) $response->json('split'));
+        $this->assertFalse((bool) $response->json('split'));
 
         Http::assertSent(function ($request) {
             return str_ends_with($request->url(), '/checkout/preferences')
-                && $request->header('Authorization')[0] === 'Bearer SELLER-TOKEN'
-                && abs(((float) $request->data()['application_fee']) - 100.0) < 0.01;
+                && $request->header('Authorization')[0] === 'Bearer APP-TOKEN'
+                && ! array_key_exists('application_fee', $request->data());
         });
 
-        $this->assertTrue((bool) Charge::where('order_type', 'order')->where('order_id', $order->id)->value('split_marketplace'));
+        $this->assertFalse((bool) Charge::where('order_type', 'order')->where('order_id', $order->id)->value('split_marketplace'));
     }
 
     public function test_checkout_sin_vendedor_conectado_recauda_pideaca(): void
@@ -131,7 +131,7 @@ class MarketplaceSplitTest extends TestCase
         });
     }
 
-    public function test_webhook_con_split_crea_liquidacion_pagada_sola(): void
+    public function test_webhook_sin_split_acredita_el_pago_sin_crear_liquidacion(): void
     {
         Config::set('services.mercadopago.access_token', 'APP-TOKEN');
         Config::set('services.mercadopago.webhook_secret', 'WH-SECRET');
@@ -152,7 +152,7 @@ class MarketplaceSplitTest extends TestCase
             '*/checkout/preferences' => Http::response(['id' => 'PREF-5', 'init_point' => 'https://mp/init'], 201),
         ]);
 
-        // Inicia el checkout para generar el charge con split.
+        // Inicia el checkout: el dinero se recauda en PideAca (sin split).
         $start = $this->actingAs($client, 'sanctum')
             ->postJson('/api/mobile/v1/checkout/mercadopago/start', [
                 'order_type' => 'order', 'order_id' => $order->id,
@@ -179,10 +179,10 @@ class MarketplaceSplitTest extends TestCase
         ]);
         $resp->assertOk()->assertJsonPath('status', 'verified');
 
-        $settlement = Settlement::where('user_id', $seller->id)->where('status', 'paid')->first();
-        $this->assertNotNull($settlement);
-        $this->assertSame('MP:PAY-1', $settlement->payout_reference);
         $this->assertSame('verified', Charge::find($chargeId)->status);
+        // Sin split no se liquida automaticamente: PideAca conserva el cobro
+        // y el pago al comercio se hace manual desde Finanzas.
+        $this->assertSame(0, Settlement::count());
     }
 
     public function test_seller_status_y_disconnect(): void

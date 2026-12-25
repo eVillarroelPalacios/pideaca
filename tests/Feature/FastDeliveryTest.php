@@ -135,7 +135,7 @@ class FastDeliveryTest extends TestCase
         return array_merge([
             'provider_id' => $this->provider->id,
             'address_id' => $this->address->id,
-            'payment_method' => 'transfer',
+            'payment_method' => 'mercadopago',
             'items' => [
                 [
                     'product_id' => $this->muzzarella->id,
@@ -450,6 +450,22 @@ class FastDeliveryTest extends TestCase
             ->postJson('/api/orders', $this->payload(['items' => []]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('items');
+    }
+
+    public function test_order_only_allows_mercado_pago(): void
+    {
+        foreach (['efectivo', 'transfer'] as $method) {
+            $this->actingAs($this->customer)
+                ->postJson('/api/orders', $this->payload(['payment_method' => $method]))
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('payment_method');
+        }
+
+        $this->actingAs($this->customer)
+            ->postJson('/api/orders', $this->payload(['payment_method' => 'mercado_pago']))
+            ->assertCreated();
+
+        $this->assertSame('mercadopago', Order::sole()->payment_method);
     }
 
     public function test_failed_order_does_not_leave_partial_rows(): void

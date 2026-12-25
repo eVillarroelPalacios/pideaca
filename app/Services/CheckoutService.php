@@ -15,16 +15,15 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Checkout Mercado Pago (Fase 3, cuenta única recaudadora + split).
+ * Checkout Mercado Pago (cuenta única recaudadora de PideAca).
  *
  * Flujo: se crea/actualiza el charge del pedido con medio 'mercadopago',
  * se genera la preferencia de Checkout Pro y el webhook confirma el pago.
  * Todo es idempotente por charge y por payment id de MP.
  *
- * Split automático (Marketplace): si el vendedor conectó su cuenta, la
- * preferencia se crea con su token y application_fee = comisión vigente;
- * el dinero va directo al vendedor y la liquidación se marca pagada sola.
- * Sin cuenta conectada se recauda en PideAca y liquida manual (fallback).
+ * Todo el dinero entra a la cuenta de PideAca (sin split, ni aunque el
+ * comercio tenga cuenta MP conectada); la liquidación al comercio se
+ * gestiona manualmente desde Finanzas.
  */
 class CheckoutService
 {
@@ -90,19 +89,12 @@ class CheckoutService
                 );
             }
 
-            // Split automático: si el vendedor conectó su MP, la comisión
-            // vigente viaja como application_fee. Si la comisión cubre el
-            // total (mínimo alto en ticket chico) no hay split posible.
-            $sellerId = $this->sellerUserId($orderType, $orderId);
-            $sellerToken = $sellerId ? $this->sellerToken($sellerId) : null;
-            $fee = (float) $charge->fee;
-            $amount = (float) $charge->amount;
-            $split = $sellerToken !== null && $fee > 0 && $fee < $amount;
-            $splitFee = $split ? $fee : null;
-
-            if (! $split) {
-                $sellerToken = null;
-            }
+            // El cobro siempre se recauda en la cuenta de PideAca: sin split
+            // ni application_fee aunque el comercio conectó su cuenta MP.
+            // El pago al comercio se liquida manual desde Finanzas.
+            $sellerToken = null;
+            $split = false;
+            $splitFee = null;
 
             $originQuery = $this->originQuery($origin);
 

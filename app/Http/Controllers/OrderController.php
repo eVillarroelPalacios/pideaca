@@ -466,7 +466,8 @@ class OrderController extends Controller
             'delivery_type' => ['nullable', 'string', 'in:'.Order::DELIVERY_TYPE_DELIVERY.','.Order::DELIVERY_TYPE_TAKEAWAY],
             'address_id' => ['nullable', 'integer', 'exists:addresses,id'],
             'delivery_address_text' => ['nullable', 'string', 'max:500'],
-            'payment_method' => ['required', 'string', 'max:50'],
+            // El Mercado solo cobra por Mercado Pago (recaudacion en PideAca).
+            'payment_method' => ['required', 'string', 'in:mercadopago,mercado_pago'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1', 'max:'.config('fastdelivery.max_items_per_order')],
             'items.*.product_id' => ['required', 'integer'],
@@ -477,6 +478,7 @@ class OrderController extends Controller
         ]);
 
         $deliveryType = $data['delivery_type'] ?? Order::DELIVERY_TYPE_DELIVERY;
+        $data['payment_method'] = 'mercadopago';
 
         $provider = Provider::where('id', $data['provider_id'])->where('is_active', true)->first();
 

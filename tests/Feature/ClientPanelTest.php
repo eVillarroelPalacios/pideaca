@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Address;
 use App\Models\Category;
+use App\Models\Charge;
 use App\Models\Country;
 use App\Models\Favorite;
 use App\Models\Group;
@@ -640,7 +641,7 @@ class ClientPanelTest extends TestCase
         $order = $this->actingAs($this->client)->postJson('/api/orders', [
             'provider_id' => $this->provider->id,
             'address_id' => $this->clientAddress->id,
-            'payment_method' => 'efectivo',
+            'payment_method' => 'mercadopago',
             'notes' => 'Sin cebolla.',
             'items' => [
                 [
@@ -799,6 +800,23 @@ class ClientPanelTest extends TestCase
         $this->assertStringContainsString('Sin stock en este momento.', $js);
     }
 
+    public function test_shop_checkout_only_offers_mercado_pago(): void
+    {
+        $js = $this->dashboardJs();
+
+        $this->assertStringContainsString('<option value="mercadopago" selected>Mercado Pago</option>', $js);
+        $this->assertStringContainsString("paymentMethod: 'mercadopago'", $js);
+        // Sin ramas de efectivo/transferencia en el checkout (las menciones
+        // en el historial, p. ej. o.payment_method === 'efectivo', quedan).
+        $this->assertStringNotContainsString("if (method === 'efectivo')", $js);
+        $this->assertStringNotContainsString("if (method === 'transfer'", $js);
+        $this->assertStringNotContainsString('<option value="efectivo"', $js);
+        $this->assertStringNotContainsString('<option value="transferencia"', $js);
+        $this->assertStringContainsString('¿Confirmás procesar el pago de ', $js);
+        // El pedido se crea al procesar el pago; confirmar no lo duplica.
+        $this->assertStringContainsString('if (!FD_SHOP.paymentReady || !FD_SHOP.payOrderId)', $js);
+    }
+
     public function test_history_tab_shows_three_orders_per_page(): void
     {
         $html = $this->actingAs($this->client)->get('/')->assertOk()->getContent();
@@ -920,11 +938,19 @@ class ClientPanelTest extends TestCase
         $this->actingAs($this->client)->postJson('/api/orders', [
             'provider_id' => $this->provider->id,
             'address_id' => $this->clientAddress->id,
-            'payment_method' => 'efectivo',
+            'payment_method' => 'mercadopago',
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
         ])->assertCreated();
 
         $order = Order::firstOrFail();
+
+        // El pedido es MP: sin cobro verificado el comercio no puede
+        // avanzarlo (puerta de pago); se acredita como haría el webhook.
+        Charge::create([
+            'module' => 'mercado', 'order_type' => 'order', 'order_id' => $order->id,
+            'amount' => $order->total, 'currency' => 'ARS', 'method' => 'mercadopago',
+            'status' => Charge::STATUS_VERIFIED,
+        ]);
 
         // El comercio recorre el flujo; cada salto responde con la orden ya
         // actualizada (es lo que la tarjeta repinta al instante).

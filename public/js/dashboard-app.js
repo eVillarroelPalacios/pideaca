@@ -4235,7 +4235,9 @@
 
     // ============ FAST DELIVERY: COMERCIOS Y MIS PEDIDOS DEL CLIENTE ============
 
-    var FD_SHOP = { providerId: null, providerName: '', catalog: null, cart: [], addresses: null, settings: {}, busy: false, categoryFilter: '', deliveryType: 'delivery', addressId: '', pickupAddress: '', useAltAddress: false, altAddressText: '', paymentMethod: 'efectivo', paymentReady: false, paying: false, payError: null, payPolling: false, payOrderId: null, payOrderNumber: '', payTotal: 0, payTimer: null, transferInfo: null };
+    var FD_SHOP = { providerId: null, providerName: '', catalog: null, cart: [], addresses: null, settings: {}, busy: false, categoryFilter: '', deliveryType: 'delivery', addressId: '', pickupAddress: '', useAltAddress: false, altAddressText: '', paymentMethod: 'mercadopago', paymentReady: false, paying: false, payError: null, payPolling: false, payOrderId: null, payOrderNumber: '', payTotal: 0, payTimer: null };
+    // Etiquetas para el historial: el checkout del Mercado solo ofrece
+    // Mercado Pago (el dinero se recauda en la cuenta de PideAca).
     var FD_PAYMENT_METHOD_LABELS = { 'efectivo': 'Efectivo', 'transfer': 'Transferencia', 'transferencia': 'Transferencia', 'transferencia_bancaria': 'Transferencia bancaria', 'mercado_pago': 'Mercado Pago', 'mercadopago': 'Mercado Pago' };
     var fdShopsTimer = null;
     var fdShopsTabActive = 'favorites';
@@ -4949,7 +4951,6 @@
         FD_SHOP.payPolling = false;
         FD_SHOP.payOrderId = null;
         FD_SHOP.payOrderNumber = '';
-        FD_SHOP.transferInfo = null;
         FD_SHOP.useAltAddress = false;
         FD_SHOP.altAddressText = '';
         fdShopRepeatQueue = null;
@@ -5467,16 +5468,9 @@
     }
 
     /**
-     * Metodo de pago desde la billetera configurada (si hay cuentas
-     * activas se usa la predeterminada y no se pregunta mas).
+     * La billetera configurada es solo informativa: el cobro del Mercado
+     * siempre se hace por Mercado Pago a la cuenta de PideAca.
      */
-    function fdShopWalletMethod(account) {
-        var code = String((account && account.wallet_type_code) || '').toLowerCase();
-        if (code.indexOf('efectivo') !== -1 || code === 'cash') return 'efectivo';
-        if (code.indexOf('mercadopago') !== -1 || code === 'mp') return 'mercadopago';
-        return 'transferencia';
-    }
-
     function fdShopLoadWalletAccount() {
         fetch(window.APP_BASE + '/profile/payout-accounts', {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
@@ -5493,7 +5487,6 @@
 
             if (chosen) {
                 FD_SHOP.walletAccount = chosen;
-                FD_SHOP.paymentMethod = fdShopWalletMethod(chosen);
                 fdShopRenderPay();
             }
         })
@@ -5707,7 +5700,7 @@
         return FD_SHOP.useAltAddress ? String(FD_SHOP.altAddressText || '').trim() : '';
     }
 
-    /* Crear el pedido (se usa en "Proceder" para MP o en "Confirmar" para el resto). */
+    /* Crea el pedido al procesar el pago con Mercado Pago. */
     function fdShopCreateOrder() {
         var isTakeaway = FD_SHOP.deliveryType === 'takeaway';
         var addressSel = document.getElementById('fd-shop-address');
@@ -5773,7 +5766,7 @@
             FD_SHOP.paymentMethod = sel.value;
             return sel.value;
         }
-        return FD_SHOP.paymentMethod || 'efectivo';
+        return FD_SHOP.paymentMethod || 'mercadopago';
     }
 
     function fdShopRefreshConfirm() {
@@ -5808,15 +5801,12 @@
         });
         var fee = FD_SHOP.deliveryType === 'takeaway' ? 0 : Number(FD_SHOP.settings.delivery_fee || 0);
         var total = subtotal + fee;
-        var method = fdShopPaymentMethod();
-        var current = FD_SHOP.paymentMethod || method || 'efectivo';
-        // Sin billetera no hay metodo heredado: se ofrece Mercado Pago
-        // primero (no exige cuenta configurada, se paga en su pasarela).
-        if (!FD_SHOP.walletAccount && !FD_SHOP.paymentMethod) { current = 'mercadopago'; }
+        // Unico medio habilitado: el dinero entra a la cuenta de PideAca.
+        var current = 'mercadopago';
         FD_SHOP.paymentMethod = current;
 
-        // La billetera guardada es solo referencia: el medio siempre se
-        // elige en el combo. Mercado Pago no exige cuenta configurada.
+        // La billetera guardada es solo referencia: Mercado Pago no exige
+        // cuenta configurada y siempre se recauda en PideAca.
         var walletHtml = '';
         if (FD_SHOP.walletAccount) {
             var wa = FD_SHOP.walletAccount;
@@ -5828,20 +5818,14 @@
                 + '<div style="font-size:11px;font-weight:600;color:#374151;">Pagás con</div>'
                 + '<div style="font-size:13px;font-weight:700;color:#0f172a;">' + escapeHtml(waLabel) + '</div></div>';
         }
-        var paymentOptions = Object.keys(FD_PAYMENT_METHOD_LABELS).map(function (key) {
-            if (key === 'mercado_pago') return '';
-            return '<option value="' + key + '"' + (key === current ? ' selected' : '') + '>'
-                + escapeHtml(FD_PAYMENT_METHOD_LABELS[key]) + '</option>';
-        }).join('');
         walletHtml += '<label style="font-size:11px;font-weight:600;color:#374151;display:block;margin-bottom:4px;">Forma de pago</label>'
-            + '<select id="fd-shop-payment" onchange="fdShopPaymentChanged()" style="width:100%;padding:7px 9px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;outline:none;">'
-            + paymentOptions
-            + '</select>'
-            + '<div id="fd-shop-transfer-info" style="display:none;margin-top:8px;font-size:12px;line-height:1.6;color:#0c2a4d;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:9px 12px;"></div>';
+            + '<select id="fd-shop-payment" style="width:100%;padding:7px 9px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff;outline:none;">'
+            + '<option value="mercadopago" selected>Mercado Pago</option>'
+            + '</select>';
 
         var html = '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;">'
             + '<div style="font-size:11px;font-weight:800;color:#0c2a4d;letter-spacing:.4px;margin-bottom:8px;">PAGO</div>'
-            + walletHtml;
+            + walletHtml
             + '<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;color:#0c2a4d;margin:10px 0;">'
             + '<span>Total a pagar:</span><span>' + fdMoney(total) + '</span></div>';
 
@@ -5861,10 +5845,6 @@
 
         if (FD_SHOP.payPolling) {
             html += '<div style="text-align:center;margin-top:8px;font-size:12px;color:#374151;">Esperando la acreditación en Mercado Pago…<br><button type="button" onclick="fdShopVerifyPayment()" style="margin-top:6px;background:#fff;color:#0c2a4d;border:1px solid #d1d5db;border-radius:4px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;">Verificar ahora</button></div>';
-        }
-
-        if (FD_SHOP.transferInfo) {
-            html += '<div style="margin-top:8px;font-size:12px;line-height:1.6;color:#0c2a4d;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:9px 12px;">' + FD_SHOP.transferInfo + '</div>';
         }
 
         html += '</div>';
@@ -5917,9 +5897,9 @@
     }
 
     /**
-     * Paso 1 del checkout ("Proceder al pago"). Efectivo: habilita directo.
-     * Transferencia: muestra los datos y habilita. Mercado Pago: crea el
-     * pedido, abre la pasarela en pestaña nueva y espera la acreditación.
+     * Paso 1 del checkout ("Proceder al pago"): siempre Mercado Pago, que
+     * recauda en la cuenta de PideAca. Crea el pedido, abre la pasarela en
+     * pestaña nueva y espera la acreditación.
      */
     function fdShopProceed() {
         if (FD_SHOP.paying || FD_SHOP.busy) return;
@@ -5931,7 +5911,6 @@
         var isTakeaway = FD_SHOP.deliveryType === 'takeaway';
         var addressSel = document.getElementById('fd-shop-address');
         var altText = fdShopAltTextValue();
-        var method = fdShopPaymentMethod();
 
         if (!isTakeaway && !addressSel && !altText && !(FD_SHOP.addresses && FD_SHOP.addresses.length)) {
             fdShopShowMsg('Seleccioná la dirección de entrega.', true);
@@ -5954,128 +5933,74 @@
         });
         var feeConfirm = FD_SHOP.deliveryType === 'takeaway' ? 0 : Number(FD_SHOP.settings.delivery_fee || 0);
         var totalConfirm = subtotalConfirm + feeConfirm;
-        var methodLabel = (typeof FD_PAYMENT_METHOD_LABELS !== 'undefined' && FD_PAYMENT_METHOD_LABELS[method]) || method;
 
-        if (!confirm('¿Confirmás procesar el pago de ' + fdMoney(totalConfirm) + ' con ' + methodLabel + '?')) {
+        if (!confirm('¿Confirmás procesar el pago de ' + fdMoney(totalConfirm) + ' con Mercado Pago?')) {
             return;
         }
 
-        if (method === 'efectivo') {
-            FD_SHOP.paymentReady = true;
-            fdShopShowMsg('Pagás en efectivo al recibir. Ya podés confirmar tu pedido.', false);
-            fdShopRefreshConfirm();
-            fdShopRenderPay();
-            return;
-        }
-
-        if (method === 'transfer' || method === 'transferencia' || method === 'transferencia_bancaria') {
-            FD_SHOP.paying = true;
-            fdShopRenderPay();
-            fdShopShowTransferInfo(function () {
-                FD_SHOP.paying = false;
-                FD_SHOP.paymentReady = true;
-                fdShopShowMsg('Hacé la transferencia con los datos mostrados y confirmá tu pedido.', false);
-                fdShopRefreshConfirm();
-                fdShopRenderPay();
-            });
-            return;
-        }
-
-        if (method === 'mercadopago' || method === 'mercado_pago') {
-            FD_SHOP.paying = true;
-            fdShopRenderPay();
-
-            // Se abre en el gesto del clic (sino el bloqueador de popups lo
-            // frena); cuando llegue el init_point se navega esa misma pestaña.
-            var mpWin = null;
-            try { mpWin = window.open('about:blank', '_blank'); } catch (e) { mpWin = null; }
-
-            fdShopCreateOrder().then(function (res) {
-                if (!res.ok) {
-                    if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
-                    var message = (res.data && res.data.message) || 'No se pudo registrar el pedido.';
-                    if (res.data && res.data.errors) {
-                        var firstKey = Object.keys(res.data.errors)[0];
-                        message = res.data.errors[firstKey][0];
-                    }
-                    FD_SHOP.paying = false;
-                    FD_SHOP.payError = message;
-                    fdShopRenderPay();
-                    fdShopShowMsg(message, true);
-                    return null;
-                }
-                return res.data;
-            }).then(function (data) {
-                if (!data) return;
-                var order = data.order || {};
-                FD_SHOP.payOrderId = order.id;
-                FD_SHOP.payOrderNumber = order.order_number || '';
-
-                return fetch(window.APP_BASE + '/checkout/mercadopago/start', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-                    },
-                    // Pantalla de origen: al terminar el pago se vuelve a la
-                    // tienda del panel, no al inicio.
-                    body: JSON.stringify({ order_type: 'order', order_id: order.id, screen: 'comercios' })
-                }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
-            }).then(function (r) {
-                if (!r) return;
-                FD_SHOP.paying = false;
-
-                if (r.ok && r.data && r.data.init_point) {
-                    FD_SHOP.transferInfo = null;
-                    if (mpWin && !mpWin.closed) {
-                        mpWin.location.href = r.data.init_point;
-                    } else {
-                        window.location.href = r.data.init_point;
-                        return;
-                    }
-                    fdShopShowMsg('Completá el pago en Mercado Pago y volvé a esta pestaña.', false);
-                    fdShopPollPayment(FD_SHOP.payOrderId);
-                } else {
-                    if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
-                    FD_SHOP.payError = (r.data && r.data.message) || 'No pudimos iniciar el pago con Mercado Pago.';
-                    fdShopRenderPay();
-                }
-            }).catch(function () {
-                if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
-                FD_SHOP.paying = false;
-                FD_SHOP.payError = 'No pudimos conectar con Mercado Pago.';
-                fdShopRenderPay();
-            });
-
-            return;
-        }
-
-        FD_SHOP.payError = 'Elegí un medio de pago válido.';
+        FD_SHOP.paying = true;
         fdShopRenderPay();
-    }
 
-    function fdShopShowTransferInfo(done) {
-        fdShopMatrix(function (res) {
-            var m = (res && res.data) || {};
-            var cbu = m.matrix_AR_CBU || m['matrix_AR_CBU'];
-            var alias = m.matrix_AR_ALIAS || m['matrix_AR_ALIAS'];
-            var holder = m.matrix_AR_HOLDER || m['matrix_AR_HOLDER'] || 'PideAca';
-            var box = document.getElementById('fd-shop-transfer-info');
-            var html = (cbu || alias)
-                ? 'Transferí a <b>' + escapeHtml(holder) + '</b> · CBU <b>' + escapeHtml(cbu || '—') + '</b>'
-                    + (alias ? ' · Alias <b>' + escapeHtml(alias) + '</b>' : '')
-                    + '.<br>Usá como referencia tu nombre y el total del pedido.'
-                : 'Te avisaremos por este medio los datos para transferir.';
+        // Se abre en el gesto del clic (sino el bloqueador de popups lo
+        // frena); cuando llegue el init_point se navega esa misma pestaña.
+        var mpWin = null;
+        try { mpWin = window.open('about:blank', '_blank'); } catch (e) { mpWin = null; }
 
-            if (box) {
-                box.innerHTML = html;
-                box.style.display = 'block';
+        fdShopCreateOrder().then(function (res) {
+            if (!res.ok) {
+                if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
+                var message = (res.data && res.data.message) || 'No se pudo registrar el pedido.';
+                if (res.data && res.data.errors) {
+                    var firstKey = Object.keys(res.data.errors)[0];
+                    message = res.data.errors[firstKey][0];
+                }
+                FD_SHOP.paying = false;
+                FD_SHOP.payError = message;
+                fdShopRenderPay();
+                fdShopShowMsg(message, true);
+                return null;
             }
+            return res.data;
+        }).then(function (data) {
+            if (!data) return;
+            var order = data.order || {};
+            FD_SHOP.payOrderId = order.id;
+            FD_SHOP.payOrderNumber = order.order_number || '';
 
-            FD_SHOP.transferInfo = html;
+            return fetch(window.APP_BASE + '/checkout/mercadopago/start', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                },
+                // Pantalla de origen: al terminar el pago se vuelve a la
+                // tienda del panel, no al inicio.
+                body: JSON.stringify({ order_type: 'order', order_id: order.id, screen: 'comercios' })
+            }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
+        }).then(function (r) {
+            if (!r) return;
+            FD_SHOP.paying = false;
+
+            if (r.ok && r.data && r.data.init_point) {
+                if (mpWin && !mpWin.closed) {
+                    mpWin.location.href = r.data.init_point;
+                } else {
+                    window.location.href = r.data.init_point;
+                    return;
+                }
+                fdShopShowMsg('Completá el pago en Mercado Pago y volvé a esta pestaña.', false);
+                fdShopPollPayment(FD_SHOP.payOrderId);
+            } else {
+                if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
+                FD_SHOP.payError = (r.data && r.data.message) || 'No pudimos iniciar el pago con Mercado Pago.';
+                fdShopRenderPay();
+            }
+        }).catch(function () {
+            if (mpWin && !mpWin.closed) { try { mpWin.close(); } catch (e2) {} }
+            FD_SHOP.paying = false;
+            FD_SHOP.payError = 'No pudimos conectar con Mercado Pago.';
             fdShopRenderPay();
-            if (done) done();
         });
     }
 
@@ -6107,37 +6032,8 @@
         .catch(function () { done(null); });
     }
 
-    function fdShopPaymentChanged() {
-        var sel = document.getElementById('fd-shop-payment');
-        if (sel && sel.value) FD_SHOP.paymentMethod = sel.value;
-        var box = document.getElementById('fd-shop-transfer-info');
-        fdShopResetPayment();
-        if (!sel || !box) return;
-        if (sel.value !== 'transferencia' && sel.value !== 'transferencia_bancaria') {
-            box.style.display = 'none';
-            box.innerHTML = '';
-            return;
-        }
-        box.style.display = 'block';
-        box.innerHTML = 'Cargando datos para transferir…';
-        fdShopMatrix(function (res) {
-            var m = (res && res.data) || {};
-            var cbu = m.matrix_AR_CBU || m['matrix_AR_CBU'];
-            var alias = m.matrix_AR_ALIAS || m['matrix_AR_ALIAS'];
-            var holder = m.matrix_AR_HOLDER || m['matrix_AR_HOLDER'];
-            if (!cbu && !alias) {
-                box.innerHTML = 'Elegí transferencia y te mostraremos los datos al confirmar el pedido.';
-                return;
-            }
-            box.innerHTML = 'Transferí a <b>' + escapeHtml(holder || 'PideAca')
-                + '</b> · CBU <b>' + escapeHtml(cbu || '—') + '</b>'
-                + (alias ? ' · Alias <b>' + escapeHtml(alias) + '</b>' : '')
-                + '.<br>Usá como referencia el <b>número de pedido</b> que te mostramos al confirmar.';
-        });
-    }
-
-    /* Pantalla de exito compartida por el flujo normal y el de MP. */
-    function fdShopShowSuccess(orderNumber, paidByTransfer) {
+    /* Pantalla de exito del pedido pagado por Mercado Pago. */
+    function fdShopShowSuccess(orderNumber) {
         FD_SHOP.cart = [];
         fdShopRenderDelivery();
         fdShopPaintBadge();
@@ -6147,7 +6043,6 @@
             + '<div style="font-size:12px;color:#64748b;">'
             + (orderNumber ? 'Número <b>' + escapeHtml(orderNumber) + '</b>. ' : '')
             + 'El comercio va a confirmar tu pedido y lo vas a ver en Mis Pedidos.</div>'
-            + (paidByTransfer ? '<div id="fd-order-transfer-box" style="margin-top:10px;font-size:12px;line-height:1.6;color:#0c2a4d;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:9px 12px;text-align:left;">Cargando datos para transferir…</div>' : '')
             + '<button type="button" onclick="fdShopGo(\'mis-pedidos\');" title="Ver mis pedidos" aria-label="Ver mis pedidos" style="margin-top:10px;background:#0c2a4d;color:#fff;border:none;width:32px;height:32px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">'
             + '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>'
             + '</button>'
@@ -6157,6 +6052,11 @@
         if (cartEl) cartEl.scrollTop = 0;
     }
 
+    /**
+     * Paso 2 ("Confirmar y enviar pedido"): el pedido ya se creó al
+     * procesar el pago con Mercado Pago, acá solo se re-verifica la
+     * acreditación antes de cerrar la compra (sin crear un pedido duplicado).
+     */
     function fdShopSubmit() {
         if (FD_SHOP.busy || FD_SHOP.paying) return;
 
@@ -6167,11 +6067,10 @@
 
         var isTakeaway = FD_SHOP.deliveryType === 'takeaway';
         var altText = fdShopAltTextValue();
-        var addressId = null;
 
         if (!isTakeaway && !altText) {
             var addressSel = document.getElementById('fd-shop-address');
-            addressId = addressSel ? parseInt(addressSel.value, 10) : NaN;
+            var addressId = addressSel ? parseInt(addressSel.value, 10) : NaN;
 
             if (isNaN(addressId)) {
                 fdShopShowMsg('Seleccioná la dirección de entrega o escribí una alternativa.', true);
@@ -6181,151 +6080,39 @@
             FD_SHOP.addressId = String(addressId);
         }
 
-        if (!FD_SHOP.paymentReady) {
+        if (!FD_SHOP.paymentReady || !FD_SHOP.payOrderId) {
             fdShopShowMsg('Primero debés procesar el pago para poder confirmar tu pedido.', true);
             return;
         }
 
-        var notesEl = document.getElementById('fd-shop-notes');
-        var paymentEl = document.getElementById('fd-shop-payment');
-        var submitBtn = document.getElementById('fd-shop-submit');
-
-        var payload = {
-            provider_id: FD_SHOP.providerId,
-            delivery_type: FD_SHOP.deliveryType,
-            address_id: addressId,
-            delivery_address_text: altText !== '' ? altText : null,
-            payment_method: paymentEl ? paymentEl.value : 'efectivo',
-            notes: notesEl ? notesEl.value.trim() : '',
-            items: FD_SHOP.cart.map(function (line) {
-                return {
-                    product_id: line.product_id,
-                    variant_id: line.variant_id,
-                    quantity: line.quantity,
-                    options: line.options
-                };
-            })
-        };
-
         FD_SHOP.busy = true;
-        FD_SHOP.lastPaymentMethod = payload.payment_method;
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.title = 'Enviando...';
-            submitBtn.style.opacity = '0.65';
-        }
+        fdShopRefreshConfirm();
 
-        fetch(window.APP_BASE+"/api/orders", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
-            },
-            body: JSON.stringify(payload)
-        })
-        .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-        .then(function (res) {
+        fdShopPaymentStatus(FD_SHOP.payOrderId).then(function (res) {
             FD_SHOP.busy = false;
 
-            if (!res.ok) {
-                var message = (res.data && res.data.message) || 'No se pudo registrar el pedido.';
-                if (res.data && res.data.errors) {
-                    var firstKey = Object.keys(res.data.errors)[0];
-                    message = res.data.errors[firstKey][0];
-                }
-                // Repinta el carrito: conserva dirección/nota/pago y devuelve
-                // el botón con el total por si el usuario reintenta.
-                fdRenderShopCart();
+            if (!(res.ok && res.data && res.data.charge && res.data.charge.paid)) {
+                fdShopShowMsg('El pago todavía no está acreditado. Verificá el pago e intentá de nuevo.', true);
                 fdShopRefreshConfirm();
-                fdShopShowMsg(message, true);
                 return;
             }
 
-            var paymentMethod = (paymentEl && paymentEl.value) ? paymentEl.value : fdShopPaymentMethod();
-
-            // Mercado Pago: el pedido ya se creó en "Proceder al pago"; acá
-            // solo se re-verifica la acreditación antes de cerrar la compra.
-            if (paymentMethod === 'mercadopago' || paymentMethod === 'mercado_pago') {
-                if (!FD_SHOP.payOrderId) {
-                    fdShopShowMsg('Primero debés procesar el pago para poder confirmar tu pedido.', true);
-                    return;
-                }
-
-                FD_SHOP.busy = true;
-                fdShopRefreshConfirm();
-
-                fdShopPaymentStatus(FD_SHOP.payOrderId).then(function (res) {
-                    FD_SHOP.busy = false;
-
-                    if (!(res.ok && res.data && res.data.charge && res.data.charge.paid)) {
-                        fdShopShowMsg('El pago todavía no está acreditado. Verificá el pago e intentá de nuevo.', true);
-                        fdShopRefreshConfirm();
-                        return;
-                    }
-
-                    if (FD_SHOP.payTimer) { clearInterval(FD_SHOP.payTimer); FD_SHOP.payTimer = null; }
-                    FD_SHOP.payPolling = false;
-                    var orderNumber = FD_SHOP.payOrderNumber || '';
-                    FD_SHOP.payOrderId = null;
-                    FD_SHOP.payOrderNumber = '';
-                    FD_SHOP.useAltAddress = false;
-                    FD_SHOP.altAddressText = '';
-                    FD_SHOP.paymentReady = false;
-                    fdShopShowSuccess(orderNumber, false);
-                    fdShopRefreshConfirm();
-                    fdShopRenderPay();
-                    loadMyOrders();
-                }).catch(function () {
-                    FD_SHOP.busy = false;
-                    fdShopShowMsg('No pudimos verificar el pago. Intentá de nuevo.', true);
-                    fdShopRefreshConfirm();
-                });
-
-                return;
-            }
-
-            var orderNumber = (res.data.order && res.data.order.order_number) || '';
-            var paidByTransfer = paymentMethod === 'transferencia' || paymentMethod === 'transferencia_bancaria';
-
+            if (FD_SHOP.payTimer) { clearInterval(FD_SHOP.payTimer); FD_SHOP.payTimer = null; }
+            FD_SHOP.payPolling = false;
+            var orderNumber = FD_SHOP.payOrderNumber || '';
+            FD_SHOP.payOrderId = null;
+            FD_SHOP.payOrderNumber = '';
             FD_SHOP.useAltAddress = false;
             FD_SHOP.altAddressText = '';
             FD_SHOP.paymentReady = false;
-            FD_SHOP.paying = false;
-            FD_SHOP.payError = null;
-            FD_SHOP.payPolling = false;
-            FD_SHOP.payOrderId = null;
-            FD_SHOP.payOrderNumber = '';
-            fdShopShowSuccess(orderNumber, paidByTransfer);
+            fdShopShowSuccess(orderNumber);
             fdShopRefreshConfirm();
             fdShopRenderPay();
-
-            if (paidByTransfer) {
-                fdShopMatrix(function (res) {
-                    var box = document.getElementById('fd-order-transfer-box');
-                    if (!box) return;
-                    var m = (res && res.data) || {};
-                    var cbu = m.matrix_AR_CBU || m['matrix_AR_CBU'];
-                    var alias = m.matrix_AR_ALIAS || m['matrix_AR_ALIAS'];
-                    var holder = m.matrix_AR_HOLDER || m['matrix_AR_HOLDER'];
-                    if (!cbu && !alias) {
-                        box.innerHTML = 'Te avisaremos por este medio los datos para transferir.';
-                        return;
-                    }
-                    box.innerHTML = 'Transferí a <b>' + escapeHtml(holder || 'PideAca')
-                        + '</b> · CBU <b>' + escapeHtml(cbu || '—') + '</b>'
-                        + (alias ? ' · Alias <b>' + escapeHtml(alias) + '</b>' : '')
-                        + '.<br>Usá como referencia el <b>número de pedido ' + escapeHtml(orderNumber || '') + '</b>. Tu pedido queda en preparación al conciliarse el pago.';
-                });
-            }
-
             loadMyOrders();
-        })
-        .catch(function () {
+        }).catch(function () {
             FD_SHOP.busy = false;
-            fdRenderShopCart();
+            fdShopShowMsg('No pudimos verificar el pago. Intentá de nuevo.', true);
             fdShopRefreshConfirm();
-            fdShopShowMsg('No se pudo conectar con el servidor.', true);
         });
     }
 

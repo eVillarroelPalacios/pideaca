@@ -280,7 +280,7 @@ class InventoryOrderFlowTest extends TestCase
         return $this->actingAs($this->client)->postJson('/api/orders', [
             'provider_id' => $this->provider->id,
             'address_id' => $this->address->id,
-            'payment_method' => 'efectivo',
+            'payment_method' => 'mercadopago',
             'items' => [
                 ['product_id' => $this->product->id, 'quantity' => 1],
             ],
