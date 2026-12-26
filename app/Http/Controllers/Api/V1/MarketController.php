@@ -559,7 +559,13 @@ class MarketController extends Controller
 
                     $payload = $order->toArray();
                     $payload['pickup_address'] = $order->provider?->user?->primaryAddress?->formatted;
-                    // El comprador ve su PIN (ya viene en toArray) y si hay reclamo abierto.
+                    // El comprador ve su PIN mientras el pedido sigue en curso;
+                    // una vez cerrado o cancelado ya no se expone.
+                    if ($order->status === Order::STATUS_DELIVERED
+                        || $order->status === Order::STATUS_CANCELLED
+                        || $order->delivery_status === 'delivered') {
+                        unset($payload['delivery_pin']);
+                    }
                     $payload['has_open_dispute'] = (bool) $order->disputes->first(fn ($d) => $d->status === \App\Models\OrderDispute::STATUS_OPEN);
                     $payload['customer_rated'] = (bool) $customerRating;
                     $payload['customer_rating'] = $customerRating ? [

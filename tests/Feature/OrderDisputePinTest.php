@@ -138,6 +138,39 @@ class OrderDisputePinTest extends TestCase
         $this->assertFalse((bool) $mine['has_open_dispute']);
     }
 
+    public function test_el_cliente_no_recibe_el_pin_de_un_pedido_terminado(): void
+    {
+        $active = $this->makeOrder(['delivery_pin' => '4821']);
+        $delivered = $this->makeOrder([
+            'delivery_pin' => '4821',
+            'order_number' => 'PIDE-TEST-'.uniqid(),
+            'status' => Order::STATUS_DELIVERED,
+            'delivery_status' => 'delivered',
+        ]);
+        $cancelled = $this->makeOrder([
+            'delivery_pin' => '4821',
+            'order_number' => 'PIDE-TEST-'.uniqid(),
+            'status' => Order::STATUS_CANCELLED,
+        ]);
+        $closedDelivery = $this->makeOrder([
+            'delivery_pin' => '4821',
+            'order_number' => 'PIDE-TEST-'.uniqid(),
+            'delivery_status' => 'delivered',
+        ]);
+
+        foreach (['/api/orders/mine', '/api/mobile/v1/market/orders'] as $url) {
+            $orders = collect($this->actingAs($this->client)->getJson($url)->assertOk()->json('orders'));
+
+            $this->assertSame('4821', $orders->firstWhere('id', $active->id)['delivery_pin']);
+            foreach ([$delivered, $cancelled, $closedDelivery] as $closed) {
+                $item = $orders->firstWhere('id', $closed->id);
+                $this->assertNotNull($item);
+                $this->assertArrayNotHasKey('delivery_pin', $item);
+                $this->assertArrayHasKey('has_open_dispute', $item);
+            }
+        }
+    }
+
     public function test_cliente_reporta_y_admin_resuelve_liberando(): void
     {
         $admin = $this->makeAdmin();
