@@ -22,6 +22,8 @@ class PaymentOrigin
 
     public const SCREEN_COMERCIOS = 'comercios';
 
+    public const SCREEN_TIENDA = 'tienda';
+
     // Ventanas de la app movil (deep links).
     public const SCREEN_REQUEST_DETAIL = 'request-detail';
 
@@ -35,16 +37,18 @@ class PaymentOrigin
      *
      * Cada pantalla declara su ruta base y como se le agrega la referencia
      * (el id de la orden o del comercio):
-     *   query -> la referencia va como parametro de la URL (opcional)
+     *   query -> la referencia va como parametro de la URL (opcional);
+     *            'param' permite elegir el nombre (por defecto 'order')
      *   path  -> la referencia va como segmento de la ruta (obligatoria)
      *   none  -> la pantalla no usa referencia
      *
-     * @var array<string, array<string, array{base: string, mode: string}>>
+     * @var array<string, array<string, array{base: string, mode: string, param?: string}>>
      */
     private const SCREENS = [
         self::APP_WEB => [
             self::SCREEN_MIS_SERVICIOS => ['base' => '/?section=mis-servicios', 'mode' => 'query'],
             self::SCREEN_COMERCIOS => ['base' => '/?section=comercios', 'mode' => 'none'],
+            self::SCREEN_TIENDA => ['base' => '/?section=comercios', 'mode' => 'query', 'param' => 'shop'],
         ],
         self::APP_MOBILE => [
             self::SCREEN_REQUEST_DETAIL => ['base' => self::APP_SCHEME.':///request', 'mode' => 'path'],
@@ -111,7 +115,8 @@ class PaymentOrigin
 
             $path = $base.'/'.rawurlencode($ref);
         } elseif ($mode === 'query' && $ref !== null) {
-            $path = $base.'&order='.rawurlencode($ref);
+            $param = $known[$screen]['param'] ?? 'order';
+            $path = $base.'&'.$param.'='.rawurlencode($ref);
         } else {
             $path = $base;
         }

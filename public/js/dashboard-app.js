@@ -5004,6 +5004,15 @@
             });
     }
 
+    // Al volver de Mercado Pago despues de pagar desde una tienda, la URL
+    // llega con ?section=comercios&shop=<id>: reabrimos esa tienda en vez de
+    // dejar al cliente en el listado de comercios.
+    function fdOpenShopFromReturn() {
+        var shopId = Number(new URLSearchParams(window.location.search).get('shop'));
+        if (!isFinite(shopId) || shopId <= 0 || Math.floor(shopId) !== shopId) return;
+        if (typeof openFdShop === 'function') openFdShop(shopId);
+    }
+
     function closeFdShop() {
         var overlay = document.getElementById('fd-shop-overlay');
         if (overlay) overlay.style.display = 'none';
@@ -6043,9 +6052,14 @@
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
                 },
-                // Pantalla de origen: al terminar el pago se vuelve a la
-                // tienda del panel, no al inicio.
-                body: JSON.stringify({ order_type: 'order', order_id: order.id, screen: 'comercios' })
+                // Pantalla de origen: al terminar el pago se vuelve a esta
+                // tienda exacta, no al listado ni al inicio.
+                body: JSON.stringify({
+                    order_type: 'order',
+                    order_id: order.id,
+                    screen: 'tienda',
+                    ref: FD_SHOP.providerId
+                })
             }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
         }).then(function (r) {
             if (!r) return;
@@ -18175,8 +18189,13 @@
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             },
-            // Pantalla de origen: al terminar el pago se vuelve a la tienda.
-            body: JSON.stringify({ order_type: 'order', order_id: orderId, screen: 'comercios' })
+            // Pantalla de origen: al terminar el pago se vuelve a esta tienda.
+            body: JSON.stringify({
+                order_type: 'order',
+                order_id: orderId,
+                screen: 'tienda',
+                ref: FD_SHOP.providerId
+            })
         })
         .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
         .then(function (r) {

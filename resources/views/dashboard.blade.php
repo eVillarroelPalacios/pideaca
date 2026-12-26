@@ -1330,6 +1330,10 @@ window.__FD_DELIVERY_FEE = {{ (float) config('fastdelivery.delivery_fee') }};
             showDashSection('perfil');
         }
 
+        // Vuelta de Mercado Pago desde una tienda: ?shop=<id> reabre esa
+        // tienda exacta en vez de dejar al cliente en el listado de comercios.
+        if (typeof fdOpenShopFromReturn === 'function') fdOpenShopFromReturn();
+
         // El secundario hereda la dirección del principal y no pasa por
         // el bloqueo de dirección obligatoria: accede a sus rutas asignadas.
         @if($user->isAccountPrincipal() && !$user->isAdmin())

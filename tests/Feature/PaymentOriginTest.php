@@ -212,6 +212,67 @@ class PaymentOriginTest extends TestCase
         });
     }
 
+    public function test_el_pago_desde_una_tienda_vuelve_a_ese_comercio(): void
+    {
+        FeeRule::create([
+            'module' => 'mercado', 'country' => 'AR', 'currency' => 'ARS',
+            'percent' => 1, 'fixed_fee' => 0, 'min_fee' => 0, 'active' => true,
+        ]);
+
+        [$client, $order] = $this->makeMarketOrder(10000);
+
+        Http::fake([
+            '*/checkout/preferences' => Http::response(['id' => 'PREF-TIENDA', 'init_point' => 'https://mp/init'], 201),
+        ]);
+
+        $this->actingAs($client)
+            ->postJson('/checkout/mercadopago/start', [
+                'order_type' => 'order',
+                'order_id' => $order->id,
+                'screen' => PaymentOrigin::SCREEN_TIENDA,
+                'ref' => (string) $this->provider->id,
+            ])
+            ->assertOk();
+
+        $esperado = '/?section=comercios&shop='.$this->provider->id;
+
+        $charge = Charge::where('order_type', 'order')->where('order_id', $order->id)->first();
+
+        $this->assertNotNull($charge);
+        $this->assertSame(PaymentOrigin::APP_WEB, $charge->origin_app);
+        $this->assertSame(PaymentOrigin::SCREEN_TIENDA, $charge->origin_screen);
+        $this->assertSame((string) $this->provider->id, $charge->origin_ref);
+        $this->assertSame($esperado, $charge->return_path);
+
+        Http::assertSent(function ($request) {
+            $back = $request->data()['back_urls']['success'] ?? '';
+
+            return str_contains($back, '/checkout/return')
+                && str_contains($back, 'app=web')
+                && str_contains($back, 'screen='.PaymentOrigin::SCREEN_TIENDA)
+                && str_contains($back, 'ref='.$this->provider->id);
+        });
+
+        $this->get('/checkout/return?status=success&charge_id='.$charge->id)
+            ->assertOk()
+            // Blade escapa "&" en el HTML ("&amp;") y @json ("\u0026").
+            ->assertSee('/?section=comercios&amp;shop='.$this->provider->id, false)
+            ->assertSee('\u0026shop='.$this->provider->id, false);
+    }
+
+    public function test_el_origen_tienda_limpia_la_referencia_y_cae_al_listado_sin_id(): void
+    {
+        $origen = PaymentOrigin::resolve(PaymentOrigin::APP_WEB, PaymentOrigin::SCREEN_TIENDA, 'https://sitio-malicioso.com/?x=1');
+
+        $this->assertStringStartsWith('/?section=comercios&shop=', $origen['return_path']);
+        $this->assertStringNotContainsString('sitio-malicioso.com/', $origen['return_path']);
+        $this->assertTrue(PaymentOrigin::isSafePath($origen['return_path']));
+
+        $sinRef = PaymentOrigin::resolve(PaymentOrigin::APP_WEB, PaymentOrigin::SCREEN_TIENDA, null);
+
+        $this->assertSame('/?section=comercios', $sinRef['return_path']);
+    }
+
     public function test_el_retorno_muestra_el_estado_real_del_cobro(): void
     {
         $charge = $this->makeCharge(
