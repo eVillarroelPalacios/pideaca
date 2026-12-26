@@ -169,6 +169,43 @@ class OrderDisputePinTest extends TestCase
                 $this->assertArrayHasKey('has_open_dispute', $item);
             }
         }
+
+        // Tampoco puede regenerarse el PIN de un pedido con entrega cerrada.
+        $this->actingAs($this->client)->postJson(
+            '/api/orders/'.$closedDelivery->id.'/delivery-pin/regenerate'
+        )->assertStatus(422)->assertJson(['success' => false]);
+    }
+
+    public function test_cerrar_con_pin_hace_desaparecer_el_pin_del_cliente(): void
+    {
+        $order = $this->makeOrder([
+            'delivery_pin' => '4821',
+            'status' => Order::STATUS_ON_THE_WAY,
+        ]);
+
+        $urls = ['/api/orders/mine', '/api/mobile/v1/market/orders'];
+        foreach ($urls as $url) {
+            $before = collect($this->actingAs($this->client)->getJson($url)->assertOk()->json('orders'))
+                ->firstWhere('id', $order->id);
+            $this->assertSame('4821', $before['delivery_pin']);
+        }
+
+        $this->actingAs($this->owner)->patchJson(
+            '/api/orders/'.$order->id.'/status',
+            ['status' => Order::STATUS_DELIVERED, 'delivery_pin' => '4821']
+        )->assertOk()->assertJsonPath('status', Order::STATUS_DELIVERED);
+
+        foreach ($urls as $url) {
+            $after = collect($this->actingAs($this->client)->getJson($url)->assertOk()->json('orders'))
+                ->firstWhere('id', $order->id);
+            $this->assertNotNull($after);
+            $this->assertSame(Order::STATUS_DELIVERED, $after['status']);
+            $this->assertArrayNotHasKey('delivery_pin', $after);
+        }
+
+        $this->actingAs($this->client)->postJson(
+            '/api/orders/'.$order->id.'/delivery-pin/regenerate'
+        )->assertStatus(422)->assertJson(['success' => false]);
     }
 
     public function test_cliente_reporta_y_admin_resuelve_liberando(): void

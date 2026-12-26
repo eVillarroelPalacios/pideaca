@@ -1392,7 +1392,9 @@
         Object.keys(options.headers || {}).forEach(function (k) { headers[k] = options.headers[k]; });
         if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
 
-        return fetch(url, Object.assign({}, options, { headers: headers })).then(function (r) {
+        // Los pedidos y estados en vivo nunca deben servirse desde la cache
+        // del navegador: tras cerrar un pedido el cliente debe verlo al instante.
+        return fetch(url, Object.assign({}, options, { headers: headers, cache: 'no-store' })).then(function (r) {
             return r.text().then(function (text) {
                 var data = {};
                 try {
@@ -6821,7 +6823,7 @@
     // PIN de entrega (solo lo ve el comprador) + "Reportar problema".
     // Aditivo: si la API no trae PIN, no se pinta nada.
     function fdMyOrderPinDisputeHtml(o) {
-        if (!o || o.status === 'cancelled' || o.status === 'delivered' || o.delivery_status === 'delivered') return '';
+        if (!o || FD_MYORDERS_ACTIVE.indexOf(o.status) === -1 || o.delivery_status === 'delivered') return '';
         var pin = String(o.delivery_pin || '').trim();
         if (!pin) return '';
         var html = '<div style="margin-top:12px;padding:12px;border:1px dashed #fdba74;border-radius:8px;background:#fffbeb;">'
@@ -7276,6 +7278,9 @@
         if (!FD_POLL_SECTIONS[key]) return;
 
         fdPollKey = key;
+        // Al volver a Mis Pedidos se refresca de inmediato: si el comercio ya
+        // cerro el pedido, no se muestra la ficha vieja durante 8 segundos.
+        if (key === 'mis-pedidos' && typeof loadMyOrders === 'function') loadMyOrders(true);
         fdPollTimer = setInterval(function () {
             if (document.hidden) return;
             var section = document.getElementById('dash-' + fdPollKey);

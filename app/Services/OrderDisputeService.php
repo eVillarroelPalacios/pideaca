@@ -73,7 +73,8 @@ class OrderDisputeService
             throw ValidationException::withMessages(['order' => 'Solo el comprador puede ver el PIN.']);
         }
 
-        if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)) {
+        if (in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_CANCELLED], true)
+            || $order->delivery_status === 'delivered') {
             throw ValidationException::withMessages(['order' => 'Este pedido ya se cerró.']);
         }
 
