@@ -761,10 +761,13 @@ class OrderController extends Controller
                 // Actualizar rating consolidado y conteo del provider
                 $providerUserId = $order->provider->user_id;
                 $allRatings = OrderRating::where('ratee_id', $providerUserId);
-                $promedio = $allRatings->avg('stars');
                 $count = $allRatings->count();
 
-                $order->provider->rating = round((float) $promedio, 2);
+                // Sin calificaciones contra el comercio, el promedio es null:
+                // guardarlo como 0.00 lo sacaria de la portada (rating >= 4.0).
+                $order->provider->rating = $count > 0
+                    ? round((float) $allRatings->avg('stars'), 2)
+                    : null;
                 $order->provider->rating_count = (int) $count;
                 $order->provider->save();
 

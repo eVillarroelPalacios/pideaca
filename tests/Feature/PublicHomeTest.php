@@ -151,6 +151,32 @@ class PublicHomeTest extends TestCase
         $this->assertSame(1, substr_count($footer, 'class="footer-group-icon"'));
     }
 
+    public function test_home_muestra_comercios_sin_calificaciones_aun_y_oculta_calificaciones_bajas(): void
+    {
+        // Un rating 0.00 (sin calificaciones reales) no debe sacar al comercio
+        // de la portada; la tarjeta lo muestra como "Sin calificaciones".
+        $sinCalificaciones = $this->createAdvertisedProvider('Pizzería Sin Calificaciones', [
+            'rating' => 0.00,
+            'rating_count' => 0,
+        ]);
+
+        $bienCalificado = $this->createAdvertisedProvider('Pizzería Bien Calificada', [
+            'rating' => 4.80,
+            'rating_count' => 4,
+        ]);
+
+        $malCalificado = $this->createAdvertisedProvider('Pizzería Mal Calificada', [
+            'rating' => 2.50,
+            'rating_count' => 2,
+        ]);
+
+        $this->get('/')->assertOk()
+            ->assertSee($sinCalificaciones->business_name)
+            ->assertSee('Sin calificaciones')
+            ->assertSee($bienCalificado->business_name)
+            ->assertDontSee($malCalificado->business_name);
+    }
+
     public function test_home_muestra_iniciales_en_circulo_cuando_no_hay_imagen_de_publicidad(): void
     {
         // Id alto para que no exista el archivo provider_<id>.<ext> y la tarjeta

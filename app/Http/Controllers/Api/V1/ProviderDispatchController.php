@@ -321,12 +321,14 @@ class ProviderDispatchController extends Controller
                     'comment' => $data['comment'] ?? null,
                 ]);
 
-                // Mismo recalculo consolidado que la web.
+                // Mismo recalculo consolidado que la web: sin calificaciones
+                // contra el comercio se guarda null, nunca 0.00.
                 $allRatings = OrderRating::where('ratee_id', $provider->user_id);
-                $promedio = $allRatings->avg('stars');
                 $count = $allRatings->count();
 
-                $provider->rating = round((float) $promedio, 2);
+                $provider->rating = $count > 0
+                    ? round((float) $allRatings->avg('stars'), 2)
+                    : null;
                 $provider->rating_count = (int) $count;
                 $provider->save();
 

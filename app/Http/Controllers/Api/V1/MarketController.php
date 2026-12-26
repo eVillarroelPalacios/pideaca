@@ -779,9 +779,13 @@ class MarketController extends Controller
                 // Promedio consolidado del comercio (igual que la web).
                 $providerUserId = $order->provider->user_id;
                 $allRatings = OrderRating::where('ratee_id', $providerUserId);
+                $count = $allRatings->count();
 
-                $order->provider->rating = round((float) $allRatings->avg('stars'), 2);
-                $order->provider->rating_count = (int) $allRatings->count();
+                // Si nadie califico al comercio, sin calificaciones (null), no 0.00.
+                $order->provider->rating = $count > 0
+                    ? round((float) $allRatings->avg('stars'), 2)
+                    : null;
+                $order->provider->rating_count = (int) $count;
                 $order->provider->save();
 
                 return $rating;

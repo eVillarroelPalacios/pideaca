@@ -4842,7 +4842,7 @@
             + '<div style="font-size:14px;font-weight:700;color:#0c2a4d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(p.business_name) + '</div>'
             + '<div style="font-size:11px;color:#94a3b8;">' + escapeHtml(meta) + (p.zone && p.rubro ? ' · ' + escapeHtml(p.zone) : '') + '</div>'
             + '</div>'
-            + (p.rating ? '<div style="margin-left:auto;font-size:12px;font-weight:700;color:#b45309;white-space:nowrap;">★ ' + escapeHtml(Number(p.rating).toFixed(1)) + '</div>' : '')
+            + (p.rating && Number(p.rating) > 0 ? '<div style="margin-left:auto;font-size:12px;font-weight:700;color:#b45309;white-space:nowrap;">★ ' + escapeHtml(Number(p.rating).toFixed(1)) + '</div>' : '')
             + '</div>';
 
         // Distancia real y aviso de otra provincia (cuando el cliente tiene

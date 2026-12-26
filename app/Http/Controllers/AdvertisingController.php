@@ -41,8 +41,10 @@ class AdvertisingController extends Controller
         ])
             ->where('is_active', true)
             ->where(function ($query) {
-                // Politica de visibilidad: umbral minimo de reputacion >= 4.0 o sin calificaciones aun (rating null o 0)
+                // Politica de visibilidad: umbral minimo de reputacion >= 4.0 o
+                // sin calificaciones aun (rating null o 0, que equivale a vacio).
                 $query->whereNull('rating')
+                    ->orWhere('rating', '<=', 0)
                     ->orWhere('rating', '>=', 4.0);
             })
             ->whereHas('user', function ($query) {
