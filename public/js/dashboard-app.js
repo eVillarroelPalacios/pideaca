@@ -6821,7 +6821,7 @@
     // PIN de entrega (solo lo ve el comprador) + "Reportar problema".
     // Aditivo: si la API no trae PIN, no se pinta nada.
     function fdMyOrderPinDisputeHtml(o) {
-        if (!o || o.status === 'cancelled' || o.status === 'delivered') return '';
+        if (!o || o.status === 'cancelled' || o.status === 'delivered' || o.delivery_status === 'delivered') return '';
         var pin = String(o.delivery_pin || '').trim();
         if (!pin) return '';
         var html = '<div style="margin-top:12px;padding:12px;border:1px dashed #fdba74;border-radius:8px;background:#fffbeb;">'
