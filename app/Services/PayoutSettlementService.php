@@ -1,0 +1,592 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Charge;
+use App\Models\LedgerEntry;
+use App\Models\Order;
+use App\Models\PayoutAccount;
+use App\Models\ServiceOrder;
+use App\Models\Settlement;
+use App\Models\SettlementItem;
+use App\Models\User;
+use App\Support\FeeCalculator;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Liquidaciones a prestadores por cobros Mercado Pago recaudados por PideAca.
+ *
+ * Agrupa cobros MP verificados de pedidos finalizados que aún no fueron
+ * liquidados, recalcula la comisión vigente y ejecuta/registro la transferencia.
+ */
+class PayoutSettlementService
+{
+    public function __construct(
+        private readonly BillingService $billing,
+        private readonly MercadoPagoGateway $gateway
+    ) {
+    }
+
+    /**
+     * Resumen de KPIs + filas agrupadas por prestador.
+     *
+     * @param array{q?:string,sector?:string,status?:string,period?:string,days?:int} $filters
+     */
+    public function summary(array $filters = []): array
+    {
+        $rows = $this->buildRows($filters);
+
+        // KPIs sobre pendientes de pago (lo que falta liquidar), sin filtro de estado
+        // para que las tarjetas siempre muestren el panorama real; el filtro de estado
+        // solo afecta la tabla.
+        $pendingRows = $this->buildRows(array_merge($filters, ['status' => 'pending']));
+
+        $totalGross = (float) $pendingRows->sum('gross');
+        $totalFee = (float) $pendingRows->sum('fee');
+        $totalNet = (float) $pendingRows->sum('net');
+        $countTx = (int) $pendingRows->sum('tx_count');
+
+        $hogar = $pendingRows->where('sector', 'hogar');
+        $comercio = $pendingRows->where('sector', 'comercio');
+
+        $kpis = [
+            'total_gross' => round($totalGross, 2),
+            'total_gross_count' => $countTx,
+            'total_fee' => round($totalFee, 2),
+            'total_net_pending' => round($totalNet, 2),
+            'hogar_providers' => $hogar->pluck('provider_id')->unique()->count(),
+            'hogar_gross' => round((float) $hogar->sum('gross'), 2),
+            'hogar_count' => (int) $hogar->sum('tx_count'),
+            'comercio_providers' => $comercio->pluck('provider_id')->unique()->count(),
+            'comercio_gross' => round((float) $comercio->sum('gross'), 2),
+            'comercio_count' => (int) $comercio->sum('tx_count'),
+            'currency' => 'ARS',
+        ];
+
+        return [
+            'kpis' => $kpis,
+            'rows' => $rows->values()->all(),
+        ];
+    }
+
+    /**
+     * Exporta CSV del detalle (una fila por operación incluida).
+     */
+    public function export(array $filters = []): string
+    {
+        $rows = $this->buildRows($filters);
+        $out = fopen('php://temp', 'r+');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, [
+            'Prestador', 'Sector', 'Servicios/Pedidos', 'ID Operación MP', 'Fecha',
+            'Cliente', 'Total Recaudado', 'Comisión PideAca', 'Neto a Transferir',
+            'CBU/CVU', 'Alias', 'Estado',
+        ]);
+
+        foreach ($rows as $row) {
+            foreach ($row['items'] as $item) {
+                fputcsv($out, [
+                    $row['provider_name'],
+                    $row['sector_label'],
+                    $row['items_label'],
+                    $item['mp_id'],
+                    $item['date'],
+                    $item['client'],
+                    number_format((float) $item['gross'], 2, '.', ''),
+                    number_format((float) $item['fee'], 2, '.', ''),
+                    number_format((float) $item['net'], 2, '.', ''),
+                    $row['cbu'],
+                    $row['alias'],
+                    $row['status_label'],
+                ]);
+            }
+        }
+
+        rewind($out);
+        $csv = stream_get_contents($out);
+        fclose($out);
+
+        return (string) $csv;
+    }
+
+    /**
+     * Crea liquidaciones y dispara payout MP por cada prestador seleccionado.
+     *
+     * @param  array<int>  $providerIds
+     * @return array{settlements:array,errors:array}
+     */
+    public function settleMany(array $providerIds, array $filters, ?User $actor = null): array
+    {
+        $providerIds = array_values(array_unique(array_map('intval', $providerIds)));
+        $rows = $this->buildRows(array_merge($filters, ['status' => 'pending']))
+            ->whereIn('provider_id', $providerIds)
+            ->values();
+
+        if ($rows->isEmpty()) {
+            throw ValidationException::withMessages([
+                'providers' => 'No hay cobros pendientes de liquidar para los prestadores seleccionados.',
+            ]);
+        }
+
+        $settlements = [];
+        $errors = [];
+
+        foreach ($rows as $row) {
+            try {
+                $settlements[] = $this->settleRow($row, $actor);
+            } catch (\Throwable $e) {
+                $errors[] = [
+                    'provider_id' => $row['provider_id'],
+                    'provider_name' => $row['provider_name'],
+                    'message' => $e instanceof ValidationException
+                        ? $e->validator->errors()->first()
+                        : $e->getMessage(),
+                ];
+            }
+        }
+
+        return ['settlements' => $settlements, 'errors' => $errors];
+    }
+
+    public function settleRow(array $row, ?User $actor = null): array
+    {
+        $beneficiary = User::findOrFail((int) $row['user_id']);
+        $chargeIds = array_map(fn ($i) => (int) $i['charge_id'], $row['items']);
+
+        $settlement = DB::transaction(function () use ($beneficiary, $row, $chargeIds, $actor) {
+            $charges = Charge::whereIn('id', $chargeIds)
+                ->where('status', Charge::STATUS_VERIFIED)
+                ->lockForUpdate()
+                ->get();
+
+            if ($charges->isEmpty()) {
+                throw ValidationException::withMessages(['charges' => 'No hay cobros verificados para liquidar.']);
+            }
+
+            $already = SettlementItem::where('reference_type', 'charge')
+                ->whereIn('reference_id', $charges->pluck('id')->all())
+                ->whereHas('settlement', fn ($q) => $q->where('status', '!=', Settlement::STATUS_CANCELLED))
+                ->exists();
+            if ($already) {
+                throw ValidationException::withMessages(['charges' => 'Alguno de esos cobros ya está en otra liquidación.']);
+            }
+
+            // Seguridad: pertenencia.
+            foreach ($charges as $charge) {
+                $ownerUserId = $this->billing->resolveOwnerUserId((string) $charge->order_type, (int) $charge->order_id);
+                if ($ownerUserId !== (int) $beneficiary->id) {
+                    throw ValidationException::withMessages(['charges' => 'El cobro #'.$charge->id.' no pertenece al beneficiario.']);
+                }
+            }
+
+            $gross = round((float) $row['gross'], 2);
+            $fee = round((float) $row['fee'], 2);
+            $net = round(max(0, $gross - $fee), 2);
+
+            $settlement = Settlement::create([
+                'user_id' => $beneficiary->id,
+                'currency' => $row['currency'] ?? 'ARS',
+                'gross' => $gross,
+                'fee' => $fee,
+                'net' => $net,
+                'status' => Settlement::STATUS_PENDING,
+                'created_by' => $actor?->id,
+                'notes' => 'Liquidación automática '.($row['sector_label'] ?? '').' - '.count($chargeIds).' operación(es).',
+            ]);
+
+            foreach ($charges as $c) {
+                // Monto del item = monto bruto del cargo.
+                $item = collect($row['items'])->firstWhere('charge_id', (int) $c->id);
+                SettlementItem::create([
+                    'settlement_id' => $settlement->id,
+                    'reference_type' => 'charge',
+                    'reference_id' => $c->id,
+                    'amount' => (float) ($item['gross'] ?? $c->amount),
+                ]);
+            }
+
+            return $settlement->fresh(['items', 'user:id,name,email']);
+        });
+
+        // Disparo de payout fuera de la transacción de creación.
+        $payoutResult = $this->dispatchPayout($settlement, $row);
+
+        return [
+            'settlement' => $settlement->fresh(['items', 'user:id,name,email']),
+            'payout' => $payoutResult,
+        ];
+    }
+
+    private function dispatchPayout(Settlement $settlement, array $row): array
+    {
+        $account = $this->resolvePayoutAccount((int) $settlement->user_id, (string) $settlement->currency);
+        if (! $account) {
+            $settlement->update(['status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'pending']);
+            return ['ok' => false, 'status' => 'pending', 'message' => 'Sin cuenta de cobro configurada. La liquidación quedó en proceso para transferencia manual.'];
+        }
+
+        $destination = $account->cbu ?: $account->alias_cbu ?: $account->iban ?: $account->account_ref;
+        if (! $destination) {
+            $settlement->update(['status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'pending']);
+            return ['ok' => false, 'status' => 'pending', 'message' => 'La cuenta de cobro no tiene CBU/CVU/alias. La liquidación quedó en proceso.'];
+        }
+
+        if (! $this->gateway->configured()) {
+            $settlement->update(['status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'pending']);
+            return ['ok' => false, 'status' => 'pending', 'message' => 'Mercado Pago no está configurado. La liquidación quedó en proceso.'];
+        }
+
+        $idempotency = 'settlement-'.$settlement->id;
+        $result = $this->gateway->createPayout([
+            'amount' => (float) $settlement->net,
+            'currency' => (string) $settlement->currency,
+            'description' => 'Liquidación PideAca #'.$settlement->id.' - '.($row['provider_name'] ?? 'Prestador'),
+            'holder' => (string) ($account->holder_name ?: $settlement->user?->name ?: 'Prestador'),
+            'cbu' => $account->cbu,
+            'alias' => $account->alias_cbu,
+            'document_type' => $account->document_type,
+            'document_number' => $account->document_number,
+            'bank_id' => $account->mp_bank_id,
+            'branch' => $account->branch,
+            'account_type' => $account->account_type,
+        ], $idempotency);
+
+        if ($result['ok']) {
+            $payoutStatus = (string) ($result['status'] ?? 'created');
+            $isApproved = in_array($payoutStatus, ['completed', 'approved', 'accredited'], true);
+            $settlement->update([
+                'status' => $isApproved ? Settlement::STATUS_PAID : Settlement::STATUS_PROCESSING,
+                'payout_id' => $result['id'],
+                'payout_status' => $payoutStatus,
+                'payout_at' => now(),
+                'paid_at' => $isApproved ? now() : null,
+                'payout_reference' => $result['id'],
+            ]);
+
+            if ($isApproved) {
+                LedgerEntry::create([
+                    'user_id' => $settlement->user_id,
+                    'type' => LedgerEntry::TYPE_PAYOUT,
+                    'currency' => $settlement->currency,
+                    'amount' => -$settlement->net,
+                    'reference_type' => 'settlement',
+                    'reference_id' => $settlement->id,
+                    'description' => 'Payout MP #'.$result['id'].' liquidación #'.$settlement->id,
+                ]);
+            }
+
+            return ['ok' => true, 'status' => $payoutStatus, 'payout_id' => $result['id'], 'message' => $isApproved ? 'Transferencia aprobada.' : 'Transferencia enviada a Mercado Pago (en proceso).'];
+        }
+
+        // 403 / rechazo: queda en proceso para gestión manual.
+        $settlement->update([
+            'status' => Settlement::STATUS_PROCESSING,
+            'payout_status' => 'rejected',
+            'payout_at' => now(),
+        ]);
+
+        $msg = is_array($result['raw']) ? ($result['raw']['message'] ?? $result['raw']['error'] ?? null) : null;
+        $msg = $msg ?: 'Mercado Pago rechazó la transferencia (HTTP '.$result['http_status'].'). La liquidación quedó en proceso para pago manual.';
+
+        return ['ok' => false, 'status' => 'rejected', 'http_status' => $result['http_status'], 'message' => $msg, 'raw' => $result['raw']];
+    }
+
+    public function syncPayout(Settlement $settlement): array
+    {
+        if (! $settlement->payout_id) {
+            return ['ok' => false, 'message' => 'La liquidación no tiene payout de Mercado Pago.'];
+        }
+
+        $mp = $this->gateway->getPayout($settlement->payout_id);
+        if (! $mp) {
+            return ['ok' => false, 'message' => 'No se pudo consultar el payout en Mercado Pago.'];
+        }
+
+        $status = (string) ($mp['status'] ?? '');
+        $transactions = $this->gateway->getPayoutTransactions($settlement->payout_id);
+        $txItems = is_array($transactions) ? ($transactions['transactions'] ?? []) : [];
+        $txStatuses = collect(is_array($txItems) ? $txItems : [])
+            ->map(fn ($tx) => [
+                'status' => (string) ($tx['status'] ?? ''),
+                'detail' => (string) ($tx['status_detail'] ?? ''),
+            ])->values()->all();
+
+        $isApproved = in_array($status, ['completed', 'approved', 'accredited'], true)
+            || collect($txStatuses)->contains(fn ($tx) => $tx['status'] === 'success' && $tx['detail'] === 'accredited');
+        $isRejected = in_array($status, ['rejected', 'canceled', 'error'], true)
+            && ! $isApproved
+            && (empty($txStatuses) || collect($txStatuses)->every(fn ($tx) => in_array($tx['status'], ['error', 'canceled', 'rejected'], true)));
+
+        $payoutStatus = $status ?: $settlement->payout_status;
+        if ($isRejected) {
+            $payoutStatus = 'rejected';
+        } elseif ($txStatuses && ! $isApproved) {
+            $payoutStatus = $txStatuses[0]['detail'] ?: $txStatuses[0]['status'];
+        }
+
+        $settlement->update([
+            'payout_status' => $payoutStatus,
+            'status' => $isApproved ? Settlement::STATUS_PAID : Settlement::STATUS_PROCESSING,
+            'paid_at' => $isApproved ? ($settlement->paid_at ?: now()) : $settlement->paid_at,
+        ]);
+
+        if ($isApproved) {
+            $exists = LedgerEntry::where('reference_type', 'settlement')
+                ->where('reference_id', $settlement->id)
+                ->where('type', LedgerEntry::TYPE_PAYOUT)
+                ->exists();
+            if (! $exists) {
+                LedgerEntry::create([
+                    'user_id' => $settlement->user_id,
+                    'type' => LedgerEntry::TYPE_PAYOUT,
+                    'currency' => $settlement->currency,
+                    'amount' => -$settlement->net,
+                    'reference_type' => 'settlement',
+                    'reference_id' => $settlement->id,
+                    'description' => 'Payout MP #'.$settlement->payout_id.' liquidación #'.$settlement->id,
+                ]);
+            }
+        }
+
+        return ['ok' => true, 'status' => $status, 'settlement' => $settlement->fresh(['items', 'user:id,name,email'])];
+    }
+
+    private function resolvePayoutAccount(int $userId, string $currency): ?PayoutAccount
+    {
+        return PayoutAccount::where('user_id', $userId)
+            ->where('is_active', true)
+            ->where(function ($q) use ($currency) {
+                $q->where('currency', $currency)->orWhereNull('currency');
+            })
+            ->orderByDesc('is_default')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * Construye filas agrupadas por prestador+sector.
+     */
+    public function buildRows(array $filters = []): Collection
+    {
+        $q = mb_strtolower(trim((string) ($filters['q'] ?? '')));
+        $sectorFilter = (string) ($filters['sector'] ?? 'all'); // all|hogar|comercio
+        $statusFilter = (string) ($filters['status'] ?? 'all'); // all|pending|processing|paid
+        $period = (string) ($filters['period'] ?? '30'); // 7|30|90|month|all
+
+        [$from, $to] = $this->periodRange($period);
+
+        $charges = Charge::query()
+            ->where('method', Charge::METHOD_MERCADOPAGO)
+            ->where('status', Charge::STATUS_VERIFIED)
+            ->where(function ($qq) {
+                $qq->whereNull('refunded_amount')->orWhere('refunded_amount', 0);
+            })
+            ->when($from, fn ($qq) => $qq->where('created_at', '>=', $from))
+            ->when($to, fn ($qq) => $qq->where('created_at', '<=', $to))
+            ->orderByDesc('id')
+            ->get();
+
+        if ($charges->isEmpty()) {
+            return collect();
+        }
+
+        $orderIds = $charges->where('order_type', 'order')->pluck('order_id')->map(fn ($v) => (int) $v)->unique()->values()->all();
+        $serviceOrderIds = $charges->where('order_type', 'service_order')->pluck('order_id')->map(fn ($v) => (int) $v)->unique()->values()->all();
+
+        $orders = Order::with(['provider:id,user_id,business_name,banner_image', 'user:id,name,email'])
+            ->whereIn('id', $orderIds ?: [0])
+            ->get()
+            ->keyBy('id');
+        $serviceOrders = ServiceOrder::with(['merchant:id,user_id,business_name,banner_image', 'customer:id,name,email'])
+            ->whereIn('id', $serviceOrderIds ?: [0])
+            ->get()
+            ->keyBy('id');
+
+        // Mapa de liquidaciones no canceladas por charge.
+        $settlementItems = SettlementItem::where('reference_type', 'charge')
+            ->whereIn('reference_id', $charges->pluck('id')->all())
+            ->whereHas('settlement', fn ($qq) => $qq->where('status', '!=', Settlement::STATUS_CANCELLED))
+            ->with('settlement:id,status,payout_status,payout_reference,payout_id')
+            ->get()
+            ->groupBy('reference_id');
+
+        $rows = [];
+
+        foreach ($charges as $charge) {
+            $isHogar = $charge->order_type === 'service_order';
+            $sector = $isHogar ? 'hogar' : 'comercio';
+            if ($sectorFilter !== 'all' && $sectorFilter !== $sector) {
+                continue;
+            }
+
+            $order = $isHogar ? null : $orders->get((int) $charge->order_id);
+            $so = $isHogar ? $serviceOrders->get((int) $charge->order_id) : null;
+
+            // Solo pedidos finalizados.
+            if (! $isHogar) {
+                if (! $order || (string) $order->status !== 'delivered') {
+                    continue;
+                }
+            } else {
+                if (! $so || (string) $so->status !== ServiceOrder::STATUS_COMPLETED) {
+                    continue;
+                }
+            }
+
+            $provider = $isHogar ? $so?->merchant : $order?->provider;
+            $providerId = (int) ($provider?->id ?? 0);
+            $userId = (int) ($provider?->user_id ?? 0);
+            if ($providerId <= 0 || $userId <= 0) {
+                continue;
+            }
+
+            $providerName = (string) ($provider?->business_name ?: ('Prestador #'.$providerId));
+            $clientName = $isHogar
+                ? (string) ($so?->customer?->name ?: $so?->customer?->email ?: 'Cliente')
+                : (string) ($order?->user?->name ?: $order?->user?->email ?: 'Cliente');
+            $label = $isHogar
+                ? ('Trabajo #'.($so?->id ?? $charge->order_id))
+                : ('Pedido '.($order?->order_number ?: '#'.$charge->order_id));
+
+            $settledItem = ($settlementItems->get($charge->id) ?? collect())->first();
+            $settlement = $settledItem?->settlement;
+            $settlementStatus = $this->normalizeSettlementStatus($settlement);
+
+            // Filtro por estado.
+            if (! $this->matchesStatusFilter($statusFilter, $settlementStatus)) {
+                continue;
+            }
+
+            // Búsqueda.
+            if ($q !== '') {
+                $hay = mb_strtolower($providerName.' '.$label.' '.$clientName.' '.($charge->transaction_reference ?? '').' #'.$charge->order_id);
+                if (! str_contains($hay, $q)) {
+                    continue;
+                }
+            }
+
+            $gross = (float) $charge->amount;
+            $commissionBase = $isHogar ? (float) ($so?->total_amount ?? $gross) : $gross;
+            if ($commissionBase <= 0) {
+                $commissionBase = $gross;
+            }
+            $quote = FeeCalculator::quote($charge->module ?: ($isHogar ? 'hogar' : 'mercado'), $commissionBase, 'AR', $charge->currency ?: 'ARS');
+            $fee = min((float) $quote['fee'], $gross); // nunca superar lo recaudado
+            $fee = round(max(0, $fee), 2);
+            $net = round(max(0, $gross - $fee), 2);
+
+            $key = $providerId.'|'.$sector;
+            if (! isset($rows[$key])) {
+                $account = $this->resolvePayoutAccount($userId, (string) ($charge->currency ?: 'ARS'));
+                $rows[$key] = [
+                    'key' => $key,
+                    'provider_id' => $providerId,
+                    'user_id' => $userId,
+                    'provider_name' => $providerName,
+                    'provider_avatar' => $provider?->banner_image ? (string) $provider->banner_image : null,
+                    'sector' => $sector,
+                    'sector_label' => $isHogar ? 'Hogar - Trabajos Finalizados' : 'Comercio - Pedidos Finalizados',
+                    'currency' => (string) ($charge->currency ?: 'ARS'),
+                    'gross' => 0.0,
+                    'fee' => 0.0,
+                    'net' => 0.0,
+                    'tx_count' => 0,
+                    'items_label' => '',
+                    'cbu' => $account?->cbu ?: ($account?->iban ?: ''),
+                    'alias' => $account?->alias_cbu ?: '',
+                    'holder' => $account?->holder_name ?: '',
+                    'bank' => $account?->bank ?: '',
+                    'has_payout_account' => (bool) $account,
+                    'status' => $settlementStatus,
+                    'status_label' => $this->statusLabel($settlementStatus),
+                    'settlement_id' => $settlement?->id,
+                    'payout_id' => $settlement?->payout_id,
+                    'payout_status' => $settlement?->payout_status,
+                    'items' => [],
+                ];
+            }
+
+            // Si una fila agrupa mixto (no debería por key), mantener el estado más "pendiente".
+            $rows[$key]['gross'] = round($rows[$key]['gross'] + $gross, 2);
+            $rows[$key]['fee'] = round($rows[$key]['fee'] + $fee, 2);
+            $rows[$key]['net'] = round($rows[$key]['net'] + $net, 2);
+            $rows[$key]['tx_count']++;
+            $rows[$key]['items'][] = [
+                'charge_id' => (int) $charge->id,
+                'mp_id' => (string) ($charge->transaction_reference ?? ''),
+                'date' => $charge->created_at ? Carbon::parse($charge->created_at)->format('Y-m-d H:i') : '',
+                'client' => $clientName,
+                'label' => $label,
+                'gross' => $gross,
+                'fee' => $fee,
+                'net' => $net,
+                'commission_base' => $commissionBase,
+            ];
+        }
+
+        foreach ($rows as &$row) {
+            $n = (int) $row['tx_count'];
+            $row['items_label'] = $row['sector'] === 'hogar'
+                ? ($n === 1 ? '1 Trabajo Finalizado' : $n.' Trabajos Finalizados')
+                : ($n === 1 ? '1 Pedido Con Éxito' : $n.' Pedidos Con Éxito');
+        }
+        unset($row);
+
+        return collect(array_values($rows))->sortBy([
+            ['status', 'asc'],
+            ['provider_name', 'asc'],
+        ])->values();
+    }
+
+    private function normalizeSettlementStatus(?Settlement $settlement): string
+    {
+        if (! $settlement) {
+            return 'pending_payment'; // Pendiente de transferencia / pago
+        }
+
+        return match ((string) $settlement->status) {
+            Settlement::STATUS_PAID => 'paid',
+            Settlement::STATUS_PROCESSING => 'processing',
+            Settlement::STATUS_PENDING => 'pending',
+            default => 'pending',
+        };
+    }
+
+    private function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'paid' => 'Liquidado',
+            'processing' => 'En Proceso',
+            'pending' => 'Pendiente',
+            'pending_payment' => 'Pendiente de Transferencia',
+            default => 'Pendiente',
+        };
+    }
+
+    private function matchesStatusFilter(string $filter, string $status): bool
+    {
+        return match ($filter) {
+            'pending' => $status === 'pending_payment',
+            'processing' => in_array($status, ['pending', 'processing'], true),
+            'paid' => $status === 'paid',
+            default => true,
+        };
+    }
+
+    private function periodRange(string $period): array
+    {
+        $now = now();
+
+        return match ($period) {
+            '7' => [$now->copy()->subDays(7)->startOfDay(), null],
+            '30' => [$now->copy()->subDays(30)->startOfDay(), null],
+            '90' => [$now->copy()->subDays(90)->startOfDay(), null],
+            'month' => [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()],
+            'all' => [null, null],
+            default => [$now->copy()->subDays(30)->startOfDay(), null],
+        };
+    }
+}

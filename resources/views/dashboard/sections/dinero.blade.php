@@ -98,18 +98,85 @@
     </div>
 
     <div class="dn-panel" data-dnpanel="liquidaciones" style="display:none;">
-        <h4 style="font-size:14px;color:#0f172a;margin:0 0 10px;">Liquidaciones</h4>
-        <div class="profile-field-grid">
-            <div><label class="field-label">ID usuario (beneficiario)</label><input type="number" id="dn-settle-user" class="field-input" /></div>
-            <div><label class="field-label">Moneda</label><input type="text" id="dn-settle-currency" class="field-input" value="ARS" maxlength="3" /></div>
-            <div><label class="field-label">IDs de cobros (coma)</label><input type="text" id="dn-settle-charges" class="field-input" placeholder="12,13" /></div>
-            <div><label class="field-label">Notas</label><input type="text" id="dn-settle-notes" class="field-input" /></div>
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+            <div>
+                <h4 style="font-size:16px;color:#0f172a;margin:0 0 4px;font-weight:800;">Liquidación de Pagos a Prestadores (Mercado Pago)</h4>
+                <p style="font-size:12px;color:#64748b;margin:0;">Pagos aprobados por Mercado Pago recaudados por PideAca, agrupados por prestador y listos para transferir. Hogar: trabajos finalizados · Comercio: pedidos con éxito.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="dn-liq-export-btn" style="background:#fff;border:1px solid #d1d5db;padding:8px 14px;border-radius:4px;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer;">Exportar reporte</button>
+                <button type="button" id="dn-liq-transfer-all" disabled style="background:#D24C19;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:12.5px;font-weight:700;cursor:pointer;opacity:.5;">Transferir seleccionados vía Mercado Pago</button>
+            </div>
         </div>
-        <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button type="button" onclick="dnCreateSettlement()" style="background:#D24C19;color:#fff;border:none;padding:8px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;">Crear liquidación</button></div>
-        <div style="overflow-x:auto;margin-top:12px;"><table style="width:100%;font-size:12.5px;border-collapse:collapse;">
-            <thead><tr style="background:#f8fafc;text-align:left;"><th style="padding:8px;border:1px solid #e2e8f0;">ID</th><th style="padding:8px;border:1px solid #e2e8f0;">Usuario</th><th style="padding:8px;border:1px solid #e2e8f0;">Bruto</th><th style="padding:8px;border:1px solid #e2e8f0;">Comisión</th><th style="padding:8px;border:1px solid #e2e8f0;">Neto</th><th style="padding:8px;border:1px solid #e2e8f0;">Estado</th><th style="padding:8px;border:1px solid #e2e8f0;">Acción</th></tr></thead>
-            <tbody id="dn-settlements-body"><tr><td colspan="7" style="padding:8px;border:1px solid #e2e8f0;color:#64748b;">Cargando…</td></tr></tbody>
-        </table></div>
+
+        <div id="dn-liq-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px;">
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Total Cobrado MP</div>
+                <div id="dn-liq-kpi-gross" style="font-size:19px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
+                <div id="dn-liq-kpi-gross-break" style="font-size:11px;color:#64748b;margin-top:2px;">0 transacciones</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Comisiones PideAca</div>
+                <div id="dn-liq-kpi-fee" style="font-size:19px;font-weight:800;color:#047857;margin-top:2px;">$0</div>
+                <div id="dn-liq-kpi-fee-break" style="font-size:11px;color:#64748b;margin-top:2px;">2% / mínimo $150 (vigente)</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Neto Pendiente de Pago</div>
+                <div id="dn-liq-kpi-net" style="font-size:19px;font-weight:800;color:#D24C19;margin-top:2px;">$0</div>
+                <div id="dn-liq-kpi-net-break" style="font-size:11px;color:#64748b;margin-top:2px;">Total Cobrado − Comisiones</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#c2410c;text-transform:uppercase;letter-spacing:.5px;">Prestadores Hogar</div>
+                <div id="dn-liq-kpi-hogar" style="font-size:19px;font-weight:800;color:#0f172a;margin-top:2px;">0</div>
+                <div id="dn-liq-kpi-hogar-break" style="font-size:11px;color:#64748b;margin-top:2px;">$0 · trabajos finalizados</div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;">
+                <div style="font-size:10.5px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:.5px;">Prestadores Comercio</div>
+                <div id="dn-liq-kpi-comercio" style="font-size:19px;font-weight:800;color:#0f172a;margin-top:2px;">0</div>
+                <div id="dn-liq-kpi-comercio-break" style="font-size:11px;color:#64748b;margin-top:2px;">$0 · pedidos con éxito</div>
+            </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+            <input type="text" id="dn-liq-q" class="field-input" placeholder="Buscar por prestador, ID o servicio…" style="flex:1 1 240px;" />
+            <select id="dn-liq-sector" class="field-input" style="flex:0 1 250px;">
+                <option value="all">Sector: Todos</option>
+                <option value="hogar">Hogar (Trabajos Finalizados)</option>
+                <option value="comercio">Comercio (Pedidos con Éxito)</option>
+            </select>
+            <select id="dn-liq-status" class="field-input" style="flex:0 1 190px;">
+                <option value="pending">Pendientes de Pago</option>
+                <option value="processing">En Proceso</option>
+                <option value="paid">Liquidado</option>
+                <option value="all">Todos</option>
+            </select>
+            <select id="dn-liq-period" class="field-input" style="flex:0 1 170px;">
+                <option value="7">Últimos 7 días</option>
+                <option value="30" selected>Últimos 30 días</option>
+                <option value="90">Últimos 90 días</option>
+                <option value="month">Este mes</option>
+                <option value="all">Todos</option>
+            </select>
+        </div>
+
+        <div id="dn-liq-loading" style="text-align:center;padding:14px;color:#94a3b8;font-size:12px;">Cargando liquidaciones…</div>
+        <div id="dn-liq-empty" style="display:none;text-align:center;padding:20px;color:#94a3b8;font-size:12px;border:1px dashed #e2e8f0;border-radius:8px;">Sin prestadores para este criterio.</div>
+        <div id="dn-liq-table-wrap" style="display:none;overflow-x:auto;">
+            <table style="width:100%;font-size:12.5px;border-collapse:collapse;min-width:1180px;">
+                <thead><tr style="background:#f8fafc;text-align:left;">
+                    <th style="padding:8px;border:1px solid #e2e8f0;width:34px;text-align:center;"><input type="checkbox" id="dn-liq-check-all" aria-label="Seleccionar todos" /></th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Prestador</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Servicios / Pedidos</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Total Recaudado (MP)</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Comisión PideAca</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Neto a Transferir</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">CBU / CVU y Alias</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Estado</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;">Acciones</th>
+                </tr></thead>
+                <tbody id="dn-liq-rows"></tbody>
+            </table>
+        </div>
     </div>
 
     <div class="dn-panel" data-dnpanel="cobros" style="display:none;">

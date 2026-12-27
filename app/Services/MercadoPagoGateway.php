@@ -183,6 +183,112 @@ class MercadoPagoGateway
     }
 
     /**
+     * Crea un payout (lote con una transferencia bancaria) hacia un CBU/CVU/alias.
+     * Formato oficial MLA: POST /v1/payouts con transactions[] type=account.
+     *
+     * @param  array{amount:float,currency:string,description:string,holder:string,cbu?:string,alias?:string,document_type?:string,document_number?:string,bank_id?:string,branch?:string,account_type?:string}  $data
+     * @return array{ok:bool,id:?string,status:?string,raw:array|string|null,http_status:int}
+     */
+    public function createPayout(array $data, string $idempotencyKey): array
+    {
+        $reference = substr(preg_replace('/[^A-Za-z0-9_-]/', '', $idempotencyKey) ?: 'payout', 0, 50);
+        $description = $this->cleanPayoutDescription($data['description'] ?? 'Liquidacion PideAca');
+
+        $account = array_filter([
+            // En MLA el CBU/CVU de 22 dígitos va en "number"; el alias en "alias".
+            'number' => ! empty($data['cbu']) ? preg_replace('/\D+/', '', (string) $data['cbu']) : null,
+            'alias' => empty($data['cbu']) && ! empty($data['alias']) ? (string) $data['alias'] : null,
+            'owner_type' => $data['document_type'] ?? null,
+            'owner_value' => $data['document_number'] ?? null,
+            'bank_id' => $data['bank_id'] ?? null,
+            'branch' => $data['branch'] ?? null,
+            'account_type' => $data['account_type'] ?? null,
+            'holder' => $data['holder'] ?? null,
+        ], fn ($v) => $v !== null && $v !== '');
+
+        $payload = [
+            'external_reference' => $reference,
+            'description' => $description,
+            'transactions' => [[
+                'external_reference' => $reference,
+                'type' => 'account',
+                'description' => $description,
+                'account' => $account,
+                'amount' => [
+                    'currency' => (string) ($data['currency'] ?? 'ARS'),
+                    'value' => number_format(round((float) $data['amount'], 2), 2, '.', ''),
+                ],
+            ]],
+        ];
+
+        $response = Http::withToken($this->token())
+            ->acceptJson()
+            ->withHeaders(['X-Idempotency-Key' => $idempotencyKey])
+            ->post($this->base().'/v1/payouts', $payload);
+
+        $json = $response->json();
+        $id = is_array($json) ? ($json['id'] ?? null) : null;
+        $status = is_array($json) ? ($json['status'] ?? null) : null;
+
+        return [
+            'ok' => $response->successful() && $id,
+            'id' => $id ? (string) $id : null,
+            'status' => $status ? (string) $status : null,
+            'raw' => $json ?? $response->body(),
+            'http_status' => $response->status(),
+        ];
+    }
+
+    /**
+     * MP exige descripción sin puntuación: solo letras, números, guiones,
+     * guiones bajos y espacios.
+     */
+    private function cleanPayoutDescription(string $text): string
+    {
+        $text = str_replace(
+            ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ'],
+            ['a', 'e', 'i', 'o', 'u', 'n', 'A', 'E', 'I', 'O', 'U', 'N'],
+            $text
+        );
+        $text = preg_replace('/[^A-Za-z0-9 _-]+/', ' ', $text) ?? '';
+        $text = preg_replace('/\s+/', ' ', trim($text)) ?? '';
+
+        return mb_substr($text ?: 'Liquidacion PideAca', 0, 255);
+    }
+
+    /**
+     * Consulta el estado de un payout por id.
+     */
+    public function getPayout(string|int $payoutId): ?array
+    {
+        $response = Http::withToken($this->token())
+            ->acceptJson()
+            ->get($this->base().'/v1/payouts/'.$payoutId);
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * Consulta las transacciones de un lote de payout.
+     */
+    public function getPayoutTransactions(string|int $payoutId): ?array
+    {
+        $response = Http::withToken($this->token())
+            ->acceptJson()
+            ->get($this->base().'/v1/payouts/'.$payoutId.'/transactions');
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        return $response->json();
+    }
+
+    /**
      * Verifica la firma HMAC del webhook de Mercado Pago.
      * x-signature: "ts=...,v1=..." ; x-request-id: <uuid>.
      * Mensaje: "id:<data.id>;request-id:<x-request-id>;ts:<ts>;".

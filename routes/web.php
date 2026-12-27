@@ -305,6 +305,11 @@ Route::prefix('admin/billing')->name('admin.billing.')->group(function () {
     Route::get('/wallet-types', [AdminBillingController::class, 'walletTypes'])->name('wallet-types.index');
     Route::post('/wallet-types', [AdminBillingController::class, 'storeWalletType'])->name('wallet-types.store');
     Route::put('/wallet-types/{walletType}', [AdminBillingController::class, 'updateWalletType'])->name('wallet-types.update');
+    // Liquidaciones a prestadores (cobros MP recaudados por PideAca).
+    Route::get('/payouts/summary', [App\Http\Controllers\AdminPayoutController::class, 'summary'])->name('payouts.summary');
+    Route::get('/payouts/export', [App\Http\Controllers\AdminPayoutController::class, 'export'])->name('payouts.export');
+    Route::post('/payouts/settle', [App\Http\Controllers\AdminPayoutController::class, 'settle'])->name('payouts.settle');
+    Route::post('/payouts/{settlement}/sync', [App\Http\Controllers\AdminPayoutController::class, 'sync'])->name('payouts.sync');
 });
 
 Route::middleware('page:paginas')->group(function () {

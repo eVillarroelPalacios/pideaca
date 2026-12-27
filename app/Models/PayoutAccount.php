@@ -9,8 +9,10 @@ class PayoutAccount extends Model
 {
     protected $fillable = [
         'user_id', 'wallet_type_id', 'currency', 'country', 'label',
-        'holder_name', 'cbu', 'alias_cbu', 'account_ref', 'iban',
-        'bank', 'is_default', 'is_active',
+        'holder_name', 'document_type', 'document_number',
+        'cbu', 'alias_cbu', 'account_ref', 'iban',
+        'bank', 'mp_bank_id', 'branch', 'account_type',
+        'is_default', 'is_active',
     ];
 
     protected $casts = [

@@ -20,16 +20,22 @@ conciliación, planes y facturas.
    plan y estado; **Dar de baja** cancela (no borra) y deja de facturar
    períodos nuevos. Un prestador con plan activo no aparece en el
    buscador: para cambiarlo de plan, dalo de baja y suscribilo al nuevo.
-3. El resto de las solapas (Matriz, Liquidaciones, Cobros, Efectivo,
-   Conciliación, Facturas) liquidan y concilian el dinero de
-   comercios, repartidores y suscripciones.
-4. Los comercios y repartidores ven su parte en **Billeteras por país**
-   y piden **Retiros** con comprobante; los prestadores del Hogar ven
-   su plan, deuda y facturas en **Mi Perfil → Mis Pagos**.
+3. **Liquidaciones**: agrupa los cobros aprobados por Mercado Pago
+   recaudados por PideAca (Hogar: trabajos finalizados; Comercio:
+   pedidos con éxito), recalcula la comisión vigente (2% / mínimo $150;
+   en Hogar sobre el presupuesto y topada a lo recaudado) y transfiere
+   el neto al CBU/CVU del prestador vía Mercado Pago. Si MP devuelve 403,
+   la liquidación queda **En Proceso** para pago manual con comprobante.
+4. El resto de las solapas (Matriz, Cobros, Efectivo, Conciliación,
+   Facturas) liquidan y concilian el dinero de comercios, repartidores
+   y suscripciones.
+5. Los prestadores ven su parte en **Billeteras por país** y piden
+   **Retiros** con comprobante; los del Hogar ven su plan, deuda y
+   facturas en **Mi Perfil → Mis Pagos**.
 
 ## Detrás de escena (referencia técnica)
 
 - Vista: `dashboard.sections.dinero` (+ `billeteras-pais` para usuarios).
-- API: `admin/billing/*` (fee-rules, company, settlements, ledger,
-  status, plans) con verificación de Admin en el controlador.
+- API: `admin/billing/*` (fee-rules, company, payouts, settlements,
+  ledger, status, plans) con verificación de Admin en el controlador.
 - Monedas y billeteras por país: `tipo-monedas`, `billeteras-pais`.

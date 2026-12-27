@@ -156,14 +156,26 @@ class BillingService
                 ]);
             }
 
+            // Solo liquidaciones no canceladas bloquean un cobro.
             $already = SettlementItem::where('reference_type', 'charge')
                 ->whereIn('reference_id', $charges->pluck('id')->all())
+                ->whereHas('settlement', fn ($q) => $q->where('status', '!=', Settlement::STATUS_CANCELLED))
                 ->exists();
 
             if ($already) {
                 throw ValidationException::withMessages([
                     'charges' => 'Alguno de esos cobros ya está en otra liquidación.',
                 ]);
+            }
+
+            // Seguridad: cada cobro debe pertenecer al beneficiario.
+            foreach ($charges as $charge) {
+                $ownerUserId = $this->resolveOwnerUserId((string) $charge->order_type, (int) $charge->order_id);
+                if ($ownerUserId !== (int) $beneficiary->id) {
+                    throw ValidationException::withMessages([
+                        'charges' => 'El cobro #'.$charge->id.' no pertenece al beneficiario seleccionado.',
+                    ]);
+                }
             }
 
             $gross = (float) $charges->sum('amount');
@@ -205,7 +217,7 @@ class BillingService
                 return $locked;
             }
 
-            if ($locked->status !== Settlement::STATUS_PENDING) {
+            if (! in_array($locked->status, [Settlement::STATUS_PENDING, Settlement::STATUS_PROCESSING], true)) {
                 throw ValidationException::withMessages([
                     'settlement' => 'Esa liquidación no está pendiente.',
                 ]);
@@ -215,16 +227,17 @@ class BillingService
                 'status' => Settlement::STATUS_PAID,
                 'payout_reference' => $reference,
                 'paid_at' => now(),
+                'payout_status' => 'approved',
             ]);
 
             LedgerEntry::create([
-                'user_id' => null,
+                'user_id' => $locked->user_id,
                 'type' => LedgerEntry::TYPE_PAYOUT,
                 'currency' => $locked->currency,
                 'amount' => -$locked->net,
                 'reference_type' => 'settlement',
                 'reference_id' => $locked->id,
-                'description' => 'Liquidación #' . $locked->id . ' usuario #' . $locked->user_id,
+                'description' => 'Liquidación #'.$locked->id.' usuario #'.$locked->user_id,
             ]);
 
             return $locked->fresh(['items']);
@@ -291,6 +304,33 @@ class BillingService
         }
 
         return false;
+    }
+
+    /**
+     * Resuelve el user_id beneficiario del cobro (dueño del prestador/comercio).
+     */
+    public function resolveOwnerUserId(string $orderType, int $orderId): ?int
+    {
+        try {
+            if ($orderType === 'service_order' && class_exists(\App\Models\ServiceOrder::class)) {
+                $o = \App\Models\ServiceOrder::with('merchant:id,user_id')->find($orderId);
+                if (! $o) return null;
+                // Prioridad: owner del comercio/prestador asignado.
+                $userId = $o->merchant?->user_id;
+                return $userId ? (int) $userId : ((int) $o->customer_id ?: null);
+            }
+
+            if (class_exists(\App\Models\Order::class)) {
+                $o = \App\Models\Order::with('provider:id,user_id')->find($orderId);
+                if (! $o) return null;
+                $userId = $o->provider?->user_id;
+                return $userId ? (int) $userId : null;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
     }
 
     private function resolveOwnerId(string $orderType, int $orderId): ?int

@@ -16972,6 +16972,264 @@
         dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Guardado.' : 'Error.'), !!(r.ok && r.data && r.data.success));
     }
 
+    // ---------- Liquidaciones a prestadores (Payouts MP) ----------
+    var dnLiqState = { q: '', sector: 'all', status: 'pending', period: '30', rows: [], selected: {}, expanded: {}, bound: false, timer: null };
+
+    function dnLiqFilters() {
+        return {
+            q: dnLiqState.q,
+            sector: dnLiqState.sector,
+            status: dnLiqState.status,
+            period: dnLiqState.period,
+        };
+    }
+
+    function dnLiqQuery() {
+        return new URLSearchParams(dnLiqFilters()).toString();
+    }
+
+    function dnLiqStatusPill(row) {
+        var style = 'background:#fffbeb;border:1px solid #fde68a;color:#92400e;';
+        if (row.status === 'processing' || row.status === 'pending') style = 'background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;';
+        if (row.status === 'paid') style = 'background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;';
+        return '<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:9999px;' + style + '">' + escapeHtml(row.status_label) + '</span>';
+    }
+
+    function dnLiqSectorPill(row) {
+        var hogar = row.sector === 'hogar';
+        var style = hogar
+            ? 'background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;'
+            : 'background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;';
+        return '<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:9999px;' + style + '">' + escapeHtml(row.sector_label) + '</span>';
+    }
+
+    function dnLiqAvatar(row) {
+        if (row.provider_avatar) {
+            var src = String(row.provider_avatar);
+            if (src.indexOf('http') !== 0 && src.indexOf('/') !== 0) src = '/storage/' + src;
+            return '<img src="' + escapeHtml(src) + '" alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex:0 0 32px;" />';
+        }
+        var initial = (row.provider_name || 'P').charAt(0).toUpperCase();
+        return '<span style="width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#FFF3EB;color:#D24C19;font-weight:800;font-size:13px;flex:0 0 32px;">' + escapeHtml(initial) + '</span>';
+    }
+
+    function dnLiqSelectedIds() {
+        return Object.keys(dnLiqState.selected).filter(function (k) { return dnLiqState.selected[k]; }).map(function (k) { return parseInt(k, 10); });
+    }
+
+    function dnLiqUpdateToolbar() {
+        var transferable = dnLiqState.rows.filter(function (r) { return r.status === 'pending_payment'; });
+        var selected = dnLiqSelectedIds();
+        var btn = document.getElementById('dn-liq-transfer-all');
+        if (btn) {
+            btn.disabled = selected.length === 0;
+            btn.style.opacity = selected.length ? '1' : '.5';
+            btn.textContent = selected.length
+                ? 'Transferir seleccionados (' + selected.length + ') vía Mercado Pago'
+                : 'Transferir seleccionados vía Mercado Pago';
+        }
+        var all = document.getElementById('dn-liq-check-all');
+        if (all) all.checked = transferable.length > 0 && transferable.every(function (r) { return !!dnLiqState.selected[r.provider_id]; });
+    }
+
+    function dnLiqBindFilters() {
+        if (dnLiqState.bound) return;
+        dnLiqState.bound = true;
+        [['dn-liq-sector', 'sector'], ['dn-liq-status', 'status'], ['dn-liq-period', 'period']].forEach(function (pair) {
+            var el = document.getElementById(pair[0]);
+            if (el) {
+                el.addEventListener('change', function () {
+                    dnLiqState[pair[1]] = el.value;
+                    dnLiqLoad();
+                });
+            }
+        });
+        var q = document.getElementById('dn-liq-q');
+        if (q) {
+            q.addEventListener('input', function () {
+                clearTimeout(dnLiqState.timer);
+                dnLiqState.timer = setTimeout(function () {
+                    dnLiqState.q = q.value.trim();
+                    dnLiqLoad();
+                }, 400);
+            });
+        }
+        var all = document.getElementById('dn-liq-check-all');
+        if (all) {
+            all.addEventListener('change', function () {
+                dnLiqState.rows.forEach(function (r) {
+                    if (r.status === 'pending_payment') dnLiqState.selected[r.provider_id] = all.checked;
+                });
+                dnLiqRenderTable();
+            });
+        }
+        var transfer = document.getElementById('dn-liq-transfer-all');
+        if (transfer) transfer.addEventListener('click', dnLiqTransferSelected);
+        var exp = document.getElementById('dn-liq-export-btn');
+        if (exp) exp.addEventListener('click', dnLiqExport);
+    }
+
+    async function dnLiqLoad() {
+        dnLiqBindFilters();
+        var loading = document.getElementById('dn-liq-loading');
+        var empty = document.getElementById('dn-liq-empty');
+        if (loading) loading.style.display = 'block';
+        if (empty) empty.style.display = 'none';
+
+        var r = await dnFetch('/admin/billing/payouts/summary?' + dnLiqQuery());
+        if (loading) loading.style.display = 'none';
+        if (!r.ok || !r.data || !r.data.success) {
+            if (empty) { empty.textContent = 'No pudimos cargar las liquidaciones.'; empty.style.display = 'block'; }
+            return;
+        }
+
+        var k = r.data.kpis || {};
+        var setText = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+        setText('dn-liq-kpi-gross', dnMpMoney(k.total_gross));
+        setText('dn-liq-kpi-gross-break', (k.total_gross_count || 0) + ' transacciones pendientes');
+        setText('dn-liq-kpi-fee', dnMpMoney(k.total_fee));
+        setText('dn-liq-kpi-fee-break', 'Según regla vigente (2% / mínimo $150)');
+        setText('dn-liq-kpi-net', dnMpMoney(k.total_net_pending));
+        setText('dn-liq-kpi-net-break', 'Total Cobrado − Comisiones');
+        setText('dn-liq-kpi-hogar', String(k.hogar_providers || 0));
+        setText('dn-liq-kpi-hogar-break', dnMpMoney(k.hogar_gross) + ' · ' + (k.hogar_count || 0) + ' trabajos');
+        setText('dn-liq-kpi-comercio', String(k.comercio_providers || 0));
+        setText('dn-liq-kpi-comercio-break', dnMpMoney(k.comercio_gross) + ' · ' + (k.comercio_count || 0) + ' pedidos');
+
+        dnLiqState.rows = r.data.rows || [];
+        dnLiqState.selected = {};
+        dnLiqRenderTable();
+    }
+
+    function dnLiqRenderTable() {
+        var tbody = document.getElementById('dn-liq-rows');
+        var wrap = document.getElementById('dn-liq-table-wrap');
+        var empty = document.getElementById('dn-liq-empty');
+        if (!tbody) return;
+
+        if (!dnLiqState.rows.length) {
+            tbody.innerHTML = '';
+            if (wrap) wrap.style.display = 'none';
+            if (empty) { empty.textContent = 'Sin prestadores para este criterio.'; empty.style.display = 'block'; }
+            dnLiqUpdateToolbar();
+            return;
+        }
+        if (empty) empty.style.display = 'none';
+        if (wrap) wrap.style.display = 'block';
+
+        var html = '';
+        dnLiqState.rows.forEach(function (row) {
+            var canTransfer = row.status === 'pending_payment';
+            var checked = dnLiqState.selected[row.provider_id] ? ' checked' : '';
+            var expanded = !!dnLiqState.expanded[row.provider_id];
+            var account = (row.cbu || row.alias)
+                ? ('<div style="font-weight:600;color:#0f172a;">' + escapeHtml(row.cbu || row.alias) + '</div>'
+                    + (row.alias && row.cbu ? '<div style="font-size:11px;color:#64748b;">Alias: ' + escapeHtml(row.alias) + '</div>' : '')
+                    + (row.holder ? '<div style="font-size:11px;color:#64748b;">' + escapeHtml(row.holder) + '</div>' : ''))
+                : '<span style="color:#b45309;font-size:11.5px;">Sin CBU/CVU cargada</span>';
+
+            html += '<tr style="border-bottom:1px solid #f1f5f9;">'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:center;">'
+                + (canTransfer ? '<input type="checkbox" class="dn-liq-check" data-provider="' + Number(row.provider_id) + '"' + checked + ' />' : '')
+                + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;"><div style="display:flex;align-items:center;gap:8px;">'
+                + dnLiqAvatar(row) + '<div><div style="font-weight:700;color:#0f172a;">' + escapeHtml(row.provider_name) + '</div>'
+                + '<div style="margin-top:3px;">' + dnLiqSectorPill(row) + '</div></div></div></td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;">' + escapeHtml(row.items_label) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;font-weight:700;white-space:nowrap;">' + dnMpMoney(row.gross) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;white-space:nowrap;">' + dnMpMoney(row.fee) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;font-weight:800;color:#D24C19;white-space:nowrap;">' + dnMpMoney(row.net) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;">' + account + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;">' + dnLiqStatusPill(row) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">'
+                + (canTransfer ? '<button type="button" class="dn-liq-transfer-one" data-provider="' + Number(row.provider_id) + '" style="background:#D24C19;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:5px;">Transferir vía MP</button>' : '')
+                + (row.status === 'processing' && row.settlement_id ? '<button type="button" class="dn-liq-manual-pay" data-settlement="' + Number(row.settlement_id) + '" style="background:#fff;border:1px solid #D24C19;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#D24C19;font-weight:600;margin-right:5px;">Pago manual</button>' : '')
+                + (row.payout_id && row.settlement_id ? '<button type="button" class="dn-liq-sync" data-settlement="' + Number(row.settlement_id) + '" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#334155;margin-right:5px;">Sync MP</button>' : '')
+                + '<button type="button" class="dn-liq-expand" data-provider="' + Number(row.provider_id) + '" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#334155;">' + (expanded ? 'Ocultar desglose' : 'Ver desglose (' + row.tx_count + ')') + '</button>'
+                + '</td></tr>';
+
+            if (expanded) {
+                var items = (row.items || []).map(function (it) {
+                    return '<tr style="background:#f8fafc;">'
+                        + '<td colspan="9" style="padding:0 12px 8px 46px;border:1px solid #e2e8f0;font-size:11.5px;color:#334155;">'
+                        + '<div style="display:flex;flex-wrap:wrap;gap:14px;padding-top:8px;border-top:1px dashed #e2e8f0;">'
+                        + '<span><strong>ID MP:</strong> ' + escapeHtml(it.mp_id || '—') + '</span>'
+                        + '<span><strong>Fecha:</strong> ' + escapeHtml(it.date || '—') + '</span>'
+                        + '<span><strong>Operación:</strong> ' + escapeHtml(it.label || '—') + '</span>'
+                        + '<span><strong>Cliente:</strong> ' + escapeHtml(it.client || '—') + '</span>'
+                        + '<span><strong>Bruto:</strong> ' + dnMpMoney(it.gross) + '</span>'
+                        + '<span><strong>Comisión:</strong> ' + dnMpMoney(it.fee) + '</span>'
+                        + '<span><strong>Neto:</strong> ' + dnMpMoney(it.net) + '</span>'
+                        + '</div></td></tr>';
+                }).join('');
+                html += items;
+            }
+        });
+
+        tbody.innerHTML = html;
+        tbody.querySelectorAll('.dn-liq-check').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                var id = parseInt(cb.getAttribute('data-provider'), 10);
+                dnLiqState.selected[id] = cb.checked;
+                dnLiqUpdateToolbar();
+            });
+        });
+        tbody.querySelectorAll('.dn-liq-expand').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = parseInt(btn.getAttribute('data-provider'), 10);
+                dnLiqState.expanded[id] = !dnLiqState.expanded[id];
+                dnLiqRenderTable();
+            });
+        });
+        tbody.querySelectorAll('.dn-liq-transfer-one').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = parseInt(btn.getAttribute('data-provider'), 10);
+                dnLiqTransfer([id]);
+            });
+        });
+        tbody.querySelectorAll('.dn-liq-manual-pay').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = parseInt(btn.getAttribute('data-settlement'), 10);
+                var ref = window.prompt('Comprobante de la transferencia manual al prestador:');
+                if (!ref) return;
+                dnPaySettlement(id, ref).then(function () { dnLiqLoad(); });
+            });
+        });
+        tbody.querySelectorAll('.dn-liq-sync').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+                var id = parseInt(btn.getAttribute('data-settlement'), 10);
+                var r = await dnFetch('/admin/billing/payouts/' + id + '/sync', { method: 'POST', headers: dnCsrf() });
+                dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Estado actualizado.' : 'Error al consultar MP.'), !!(r.ok && r.data && r.data.success));
+                dnLiqLoad();
+            });
+        });
+        dnLiqUpdateToolbar();
+    }
+
+    async function dnLiqTransfer(providerIds) {
+        if (!providerIds || !providerIds.length) return;
+        if (!window.confirm('¿Confirmás transferir vía Mercado Pago el neto a ' + providerIds.length + ' prestador(es) seleccionado(s)?')) return;
+        var body = Object.assign({ provider_ids: providerIds }, dnLiqFilters());
+        var r = await dnFetch('/admin/billing/payouts/settle', {
+            method: 'POST', headers: dnCsrf(), body: JSON.stringify(body)
+        });
+        var msg = (r.data && r.data.message) ? r.data.message : (r.ok ? 'Transferencia iniciada.' : 'Error al transferir.');
+        if (r.data && Array.isArray(r.data.errors) && r.data.errors.length) {
+            msg += ' Detalle: ' + r.data.errors.map(function (e) { return e.provider_name + ': ' + e.message; }).join(' | ');
+        }
+        dnMsg(msg, !!(r.ok && r.data && r.data.success));
+        dnLiqLoad();
+    }
+
+    function dnLiqTransferSelected() {
+        dnLiqTransfer(dnLiqSelectedIds());
+    }
+
+    function dnLiqExport() {
+        window.location.href = window.APP_BASE + '/admin/billing/payouts/export?' + dnLiqQuery();
+    }
+    window.dnLiqLoad = dnLiqLoad;
+
     async function dnLoadSettlements() {
         var r = await dnFetch('/admin/billing/settlements?status=pending');
         var body = document.getElementById('dn-settlements-body');
@@ -17045,7 +17303,8 @@
     var dnMpTimer = null;
 
     function dnMpMoney(v) {
-        return '$' + Number(v || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+        var n = Number(v || 0);
+        return '$' + n.toLocaleString('es-AR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
     }
 
     function dnMpDateTime(iso) {
@@ -17721,6 +17980,7 @@
         dnLoadCharges();
         dnMpLoad();
         dnLoadSettlements();
+        dnLiqLoad();
         dnLoadPlans();
         dnLoadInvoices();
         dnLoadSubscriptions();
@@ -17756,7 +18016,9 @@
     document.addEventListener('click', function (event) {
         var btn = event.target && event.target.closest ? event.target.closest('[data-dntab]') : null;
         if (!btn || !document.getElementById('dash-dinero')) return;
-        dnSwitchTab(btn.getAttribute('data-dntab'));
+        var tab = btn.getAttribute('data-dntab');
+        dnSwitchTab(tab);
+        if (tab === 'liquidaciones') dnLiqLoad();
         dnToggleSidebar(false);
     });
 
