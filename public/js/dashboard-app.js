@@ -14894,7 +14894,7 @@
         setText('payments-kpi-avg', fdPaymentsMoney0(k.avg));
         setText('payments-kpi-avg-break', 'Hogar: ' + fdPaymentsMoney0(k.avg_hogar) + ' • Comercio: ' + fdPaymentsMoney0(k.avg_comercio));
         setText('payments-kpi-net', fdPaymentsMoney0(k.net));
-        setText('payments-kpi-net-legend', j.mp_connected ? 'Cobrado directo en tu cuenta MP (split automático)' : 'Cobros por la cuenta recaudadora PideAca');
+        setText('payments-kpi-net-legend', 'Cobros recaudados por PideAca · pendientes de liquidar');
 
         var kpis = document.getElementById('payments-kpis');
         if (kpis) kpis.style.display = 'grid';

@@ -23,9 +23,10 @@ corresponde a su rol (negocio, dirección, vehículo o cuenta).
 5. El panel **Mis Pagos** (solo prestador de Hogar titular) muestra el
    plan vigente, el estado de la cuenta (al día / deuda) y las facturas
    con su detalle; es de solo lectura.
-6. El panel **Billetera** trae además la tarjeta **Cobros directos con
-   Mercado Pago** (solo si el usuario tiene vidriera): conecta la cuenta
-   para el split automático, que descuenta solo la comisión.
+6. El panel **Billetera** trae además la tarjeta **Cuenta de Mercado
+   Pago** (solo si el usuario tiene vidriera): conectá tu cuenta para
+   habilitar la operatoria. Los cobros con Mercado Pago los recauda
+   PideAca y se liquidan al prestador desde Dinero.
 
 ## Detrás de escena (referencia técnica)
 

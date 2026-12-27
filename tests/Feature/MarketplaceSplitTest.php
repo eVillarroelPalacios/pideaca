@@ -219,8 +219,8 @@ class MarketplaceSplitTest extends TestCase
         ]);
         $plain = $this->makeUser('Cliente');
 
-        $this->actingAs($seller)->get('/')->assertOk()->assertSee('Cobros directos con Mercado Pago', false);
-        $this->actingAs($plain)->get('/')->assertOk()->assertDontSee('Cobros directos con Mercado Pago', false);
+        $this->actingAs($seller)->get('/')->assertOk()->assertSee('Cuenta de Mercado Pago', false);
+        $this->actingAs($plain)->get('/')->assertOk()->assertDontSee('Cuenta de Mercado Pago', false);
     }
 
     private function connectState(int $userId): string

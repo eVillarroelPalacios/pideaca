@@ -27,6 +27,8 @@ mismo funcionamiento:
    funcionar y los intentos se resetean.
 6. **3 intentos fallidos** marcan el pedido para revisión (posible
    fraude), pero el PIN correcto sigue funcionando: no se bloquea.
+7. **Pedido cerrado**: al marcarse entregado, el PIN desaparece de
+   **Mis Pedidos** (web y app) y ya no se puede regenerar.
 
 > El PIN nunca viaja al repartidor ni al comercio por el sistema: solo
 > lo ve el comprador. El comercio y el repartidor reciben únicamente un

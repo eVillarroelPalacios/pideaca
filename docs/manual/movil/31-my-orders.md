@@ -14,7 +14,8 @@ capítulo 7 (web).
 2. En curso muestra lo activo con su estado; Historial, lo cerrado
    (paginado, con calificación y repetir pedido).
 3. Cada pedido activo muestra su **PIN de entrega** con **Generar nuevo**
-   y **Reportar problema** (capítulo 39).
+   y **Reportar problema** (capítulo 39). Al cerrarse o entregarse el
+   pedido, el PIN desaparece de la pantalla.
 4. Sin pedidos, invita a ir a Comercios. Si la sesión expiró, lo avisa
    (cartel rojo) y hay que entrar de nuevo.
 5. Se actualiza sola cada 8 s con la pantalla enfocada.

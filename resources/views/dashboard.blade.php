@@ -631,7 +631,7 @@
                                             <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#fff;">
                                                 <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Neto cobrado</div>
                                                 <div id="payments-kpi-net" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
-                                                <div id="payments-kpi-net-legend" style="font-size:11px;color:#64748b;margin-top:2px;">Cobrado directo en tu cuenta MP</div>
+                                                <div id="payments-kpi-net-legend" style="font-size:11px;color:#64748b;margin-top:2px;">Cobros recaudados por PideAca · pendientes de liquidar</div>
                                             </div>
                                         </div>
                                         <div id="payments-filters" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
@@ -899,8 +899,8 @@
                                     </div>
                                     @if($user->provider || $esPerfilRepartidor)
                                     <div class="pcard" style="margin-top:12px;">
-                                        <h3 class="pcard-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg> Cobros directos con Mercado Pago</h3>
-                                        <p style="font-size:12.5px;color:#64748b;margin:0 0 10px;">Conectá tu cuenta para que los cobros con Mercado Pago entren directo a vos: PideAca descuenta solo su comisión (split automático).</p>
+                                        <h3 class="pcard-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e85d04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg> Cuenta de Mercado Pago</h3>
+                                        <p style="font-size:12.5px;color:#64748b;margin:0 0 10px;">Conectá tu cuenta de Mercado Pago para habilitar la operatoria. Los cobros con Mercado Pago los recauda PideAca y se liquidan al prestador desde Dinero.</p>
                                         <p id="mp-connect-status" style="font-size:13px;font-weight:600;color:#64748b;margin:0 0 10px;">Verificando…</p>
                                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                             <a id="mp-connect-btn" href="{{ url('/billetera/mercadopago/connect') }}" style="background:#009ee3;color:#fff;border:none;padding:8px 14px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;">Conectar Mercado Pago</a>
