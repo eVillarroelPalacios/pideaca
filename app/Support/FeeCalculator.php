@@ -40,8 +40,15 @@ class FeeCalculator
         $min = $rule ? (float) $rule->min_fee : 0.0;
 
         $fee = round($amount * $percent / 100 + $fixed, 2);
-        $fee = max($fee, $min);
-        $fee = min($fee, $amount);
+
+        // Mínimo solo cuando el cobro puede absorberlo: en cobros chicos
+        // (menores al mínimo) se cobra solo % (+ fijo) para no dejar neto en 0.
+        if (! ($min > 0 && $amount > 0 && $amount < $min)) {
+            $fee = max($fee, $min);
+        }
+
+        $fee = min($fee, max($amount, 0));
+        $fee = round(max($fee, 0), 2);
 
         return [
             'rule_id' => $rule?->id,

@@ -155,7 +155,7 @@ class PayoutSettlementTest extends TestCase
         $this->assertSame(8000.0, (float) $hogarRow['net']);
     }
 
-    public function test_comision_hogar_se_top_a_lo_recaudado(): void
+    public function test_comision_hogar_se_topa_a_lo_recaudado(): void
     {
         $this->feeRules();
         $admin = $this->admin();
@@ -180,6 +180,37 @@ class PayoutSettlementTest extends TestCase
         $row = $r->json('rows.0');
         $this->assertSame(50.0, (float) $row['fee']);
         $this->assertSame(0.0, (float) $row['net']);
+    }
+
+    public function test_cobro_chico_no_aplica_minimo_y_cobra_solo_porcentaje(): void
+    {
+        $this->feeRules();
+        $admin = $this->admin();
+        $owner = $this->user('Comercio Chico');
+        $provider = $this->provider($owner, 'Tienda Chica');
+        PayoutAccount::create([
+            'user_id' => $owner->id,
+            'currency' => 'ARS',
+            'holder_name' => 'Tienda Chica',
+            'cbu' => '0000003100010000000099',
+            'is_active' => true,
+        ]);
+        $client = $this->user('Cliente Chico 2');
+        $order = Order::create([
+            'provider_id' => $provider->id,
+            'user_id' => $client->id,
+            'order_number' => 'ORD-CHICO-1',
+            'status' => 'delivered',
+            'total' => 100,
+            'payment_method' => 'mercadopago',
+        ]);
+        $this->mpCharge('mercado', 'order', $order->id, 100, 'MP-CHICO-1');
+
+        $r = $this->actingAs($admin)->getJson('/admin/billing/payouts/summary?period=all')->assertOk();
+        $row = $r->json('rows.0');
+        $this->assertSame(100.0, (float) $row['gross']);
+        $this->assertSame(2.0, (float) $row['fee']); // 2% de $100, sin mínimo $150
+        $this->assertSame(98.0, (float) $row['net']);
     }
 
     public function test_liquidacion_individual_crea_settlement_y_bloquea_duplicado(): void
