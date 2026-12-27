@@ -17017,8 +17017,12 @@
         return Object.keys(dnLiqState.selected).filter(function (k) { return dnLiqState.selected[k]; }).map(function (k) { return parseInt(k, 10); });
     }
 
+    function dnLiqCanTransfer(row) {
+        return row.status === 'pending_payment' && Number(row.net) > 0;
+    }
+
     function dnLiqUpdateToolbar() {
-        var transferable = dnLiqState.rows.filter(function (r) { return r.status === 'pending_payment'; });
+        var transferable = dnLiqState.rows.filter(dnLiqCanTransfer);
         var selected = dnLiqSelectedIds();
         var btn = document.getElementById('dn-liq-transfer-all');
         if (btn) {
@@ -17058,7 +17062,7 @@
         if (all) {
             all.addEventListener('change', function () {
                 dnLiqState.rows.forEach(function (r) {
-                    if (r.status === 'pending_payment') dnLiqState.selected[r.provider_id] = all.checked;
+                    if (dnLiqCanTransfer(r)) dnLiqState.selected[r.provider_id] = all.checked;
                 });
                 dnLiqRenderTable();
             });
@@ -17119,7 +17123,7 @@
 
         var html = '';
         dnLiqState.rows.forEach(function (row) {
-            var canTransfer = row.status === 'pending_payment';
+            var canTransfer = dnLiqCanTransfer(row);
             var checked = dnLiqState.selected[row.provider_id] ? ' checked' : '';
             var expanded = !!dnLiqState.expanded[row.provider_id];
             var account = (row.cbu || row.alias)
@@ -17143,6 +17147,7 @@
                 + '<td style="padding:8px;border:1px solid #e2e8f0;">' + dnLiqStatusPill(row) + '</td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">'
                 + (canTransfer ? '<button type="button" class="dn-liq-transfer-one" data-provider="' + Number(row.provider_id) + '" style="background:#D24C19;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:5px;">Transferir vía MP</button>' : '')
+                + (row.status === 'pending_payment' && !canTransfer ? '<span style="display:inline-block;font-size:11px;color:#94a3b8;margin-right:5px;">Sin neto a transferir</span>' : '')
                 + (row.status === 'processing' && row.settlement_id ? '<button type="button" class="dn-liq-manual-pay" data-settlement="' + Number(row.settlement_id) + '" style="background:#fff;border:1px solid #D24C19;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#D24C19;font-weight:600;margin-right:5px;">Pago manual</button>' : '')
                 + (row.payout_id && row.settlement_id ? '<button type="button" class="dn-liq-sync" data-settlement="' + Number(row.settlement_id) + '" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#334155;margin-right:5px;">Sync MP</button>' : '')
                 + '<button type="button" class="dn-liq-expand" data-provider="' + Number(row.provider_id) + '" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#334155;">' + (expanded ? 'Ocultar desglose' : 'Ver desglose (' + row.tx_count + ')') + '</button>'

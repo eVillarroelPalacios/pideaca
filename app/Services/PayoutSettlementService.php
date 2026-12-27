@@ -123,11 +123,12 @@ class PayoutSettlementService
         $providerIds = array_values(array_unique(array_map('intval', $providerIds)));
         $rows = $this->buildRows(array_merge($filters, ['status' => 'pending']))
             ->whereIn('provider_id', $providerIds)
+            ->filter(fn ($row) => (float) $row['net'] > 0)
             ->values();
 
         if ($rows->isEmpty()) {
             throw ValidationException::withMessages([
-                'providers' => 'No hay cobros pendientes de liquidar para los prestadores seleccionados.',
+                'providers' => 'No hay cobros con neto a transferir para los prestadores seleccionados.',
             ]);
         }
 
@@ -185,6 +186,12 @@ class PayoutSettlementService
             $gross = round((float) $row['gross'], 2);
             $fee = round((float) $row['fee'], 2);
             $net = round(max(0, $gross - $fee), 2);
+
+            if ($net <= 0) {
+                throw ValidationException::withMessages([
+                    'net' => 'El neto a liquidar es $0; no se envía transferencia.',
+                ]);
+            }
 
             $settlement = Settlement::create([
                 'user_id' => $beneficiary->id,

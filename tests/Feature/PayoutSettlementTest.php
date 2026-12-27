@@ -213,6 +213,38 @@ class PayoutSettlementTest extends TestCase
         $this->assertSame(98.0, (float) $row['net']);
     }
 
+    public function test_no_permite_transferir_cuando_el_neto_es_cero(): void
+    {
+        $this->feeRules();
+        $admin = $this->admin();
+        $owner = $this->user('Hogar Neto Cero');
+        $provider = $this->provider($owner, 'Servicio Neto Cero');
+        $group = Group::create(['description' => 'Hogar']);
+        $subgroup = SubGroup::create(['description' => 'Pintura', 'group_id' => $group->id]);
+        $client = $this->user('Cliente Neto Cero');
+        $so = ServiceOrder::create([
+            'customer_id' => $client->id,
+            'sub_group_id' => $subgroup->id,
+            'merchant_id' => $provider->id,
+            'order_type' => ServiceOrder::TYPE_QUOTE,
+            'status' => ServiceOrder::STATUS_COMPLETED,
+            'total_amount' => 500,
+            'deposit_amount' => 50,
+            'escrow_status' => ServiceOrder::ESCROW_RELEASED,
+        ]);
+        $this->mpCharge('hogar', 'service_order', $so->id, 50, 'MP-CERO-1');
+
+        $this->actingAs($admin)->getJson('/admin/billing/payouts/summary?period=all')->assertOk()
+            ->assertJsonPath('rows.0.net', 0);
+
+        $this->actingAs($admin)->postJson('/admin/billing/payouts/settle', [
+            'provider_ids' => [$provider->id],
+            'period' => 'all',
+        ])->assertStatus(422)->assertJsonPath('success', false);
+
+        $this->assertSame(0, Settlement::count());
+    }
+
     public function test_liquidacion_individual_crea_settlement_y_bloquea_duplicado(): void
     {
         $this->feeRules();
