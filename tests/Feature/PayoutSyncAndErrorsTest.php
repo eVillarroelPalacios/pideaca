@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\PayoutAccount;
 use App\Models\Provider;
 use App\Models\Settlement;
+use App\Models\SettlementItem;
 use App\Models\TypeUser;
 use App\Models\User;
 use App\Models\UserStatus;
@@ -333,5 +334,160 @@ class PayoutSyncAndErrorsTest extends TestCase
         $this->assertSame(Settlement::STATUS_PROCESSING, $settlement->status);
         $this->assertSame('rejected', $settlement->payout_status);
         $this->assertLessThanOrEqual(20, strlen((string) $settlement->payout_status));
+    }
+
+    private function attachChargeToSettlement(Settlement $settlement, Charge $charge): void
+    {
+        SettlementItem::create([
+            'settlement_id' => $settlement->id,
+            'reference_type' => 'charge',
+            'reference_id' => $charge->id,
+            'amount' => (float) $charge->amount,
+        ]);
+    }
+
+    public function test_reintento_tras_rechazo_reutiliza_liquidacion_y_envia_nueva_clave_idempotencia(): void
+    {
+        config(['services.mercadopago.access_token' => 'TEST-TOKEN']);
+        $attempt = 0;
+        $keys = [];
+        Http::fake(function ($request) use (&$attempt, &$keys) {
+            $keys[] = $request->header('X-Idempotency-Key')[0] ?? null;
+            $attempt++;
+            if ($attempt === 1) {
+                return Http::response([
+                    'message' => 'Forbidden',
+                    'error' => 'forbidden',
+                    'status' => 403,
+                    'cause' => [['code' => 'invalid_account', 'description' => 'Invalid destination account']],
+                ], 403);
+            }
+
+            return Http::response(['id' => 'POP-RETRY-1', 'status' => 'created'], 202);
+        });
+
+        $admin = $this->admin();
+        [, $provider] = $this->setUpComercio('RETRY1');
+
+        $first = $this->actingAs($admin)->postJson('/admin/billing/payouts/settle', [
+            'provider_ids' => [$provider->id],
+            'period' => 'all',
+        ])->assertOk()->assertJsonPath('settlements.0.payout.ok', false);
+        $first->assertJsonPath('settlements.0.payout.status', 'rejected');
+        $this->assertStringContainsString('Invalid destination account', (string) $first->json('settlements.0.payout.message'));
+
+        $settlement = Settlement::firstOrFail();
+        $this->assertSame('rejected', $settlement->payout_status);
+        $this->assertNull($settlement->payout_id);
+
+        $row = collect($this->actingAs($admin)->getJson('/admin/billing/payouts/summary?status=processing&period=all')
+            ->assertOk()->json('rows'))->first();
+        $this->assertSame('Rechazada por MP', $row['status_label']);
+        $this->assertTrue((bool) $row['can_retry_mp']);
+        $this->assertStringContainsString('Invalid destination account', (string) $row['payout_detail']);
+
+        // Reintento: reutiliza la misma liquidación, sin duplicar cobros ni ledger.
+        $second = $this->actingAs($admin)->postJson('/admin/billing/payouts/settle', [
+            'provider_ids' => [$provider->id],
+            'period' => 'all',
+        ])->assertOk()->assertJsonPath('settlements.0.payout.ok', true);
+        $second->assertJsonPath('settlements.0.settlement.id', $settlement->id)
+            ->assertJsonPath('settlements.0.payout.status', 'created')
+            ->assertJsonPath('settlements.0.payout.payout_id', 'POP-RETRY-1');
+
+        $this->assertSame(1, Settlement::count());
+        $this->assertSame(1, SettlementItem::count());
+        $this->assertSame(0, LedgerEntry::where('type', LedgerEntry::TYPE_PAYOUT)->count());
+        $settlement->refresh();
+        $this->assertSame(Settlement::STATUS_PROCESSING, $settlement->status);
+        $this->assertSame('created', $settlement->payout_status);
+        $this->assertSame('POP-RETRY-1', $settlement->payout_id);
+
+        // Clave de idempotencia distinta (MP no devuelve el rechazo cacheado).
+        $this->assertCount(2, $keys);
+        $this->assertSame('settlement-'.$settlement->id, $keys[0]);
+        $this->assertNotSame($keys[0], $keys[1]);
+        $this->assertStringStartsWith('settlement-'.$settlement->id.'-r', (string) $keys[1]);
+
+        $rowAfter = collect($this->actingAs($admin)->getJson('/admin/billing/payouts/summary?status=processing&period=all')
+            ->assertOk()->json('rows'))->first();
+        $this->assertSame('En proceso (esperando MP)', $rowAfter['status_label']);
+        $this->assertFalse((bool) $rowAfter['can_retry_mp']);
+        $this->assertStringContainsString('POP-RETRY-1', (string) $rowAfter['payout_detail']);
+    }
+
+    public function test_rechazo_sin_motivo_registrado_muestra_ayuda_y_permite_reintentar(): void
+    {
+        config(['services.mercadopago.access_token' => 'TEST-TOKEN']);
+        Http::fake(fn () => Http::response(['id' => 'POP-RETRY-2', 'status' => 'completed'], 202));
+
+        $admin = $this->admin();
+        [$owner, $provider] = $this->setUpComercio('RETRY2');
+        $charge = Charge::firstOrFail();
+
+        $settlement = Settlement::create([
+            'user_id' => $owner->id,
+            'currency' => 'ARS',
+            'gross' => 10000,
+            'fee' => 200,
+            'net' => 9800,
+            'status' => Settlement::STATUS_PROCESSING,
+            'payout_status' => 'rejected',
+            'payout_at' => now()->subDay(),
+            'notes' => 'Liquidación automática Comercio - Pedidos Finalizados - 1 operación(es).',
+        ]);
+        $this->attachChargeToSettlement($settlement, $charge);
+
+        $row = collect($this->actingAs($admin)->getJson('/admin/billing/payouts/summary?status=processing&period=all')
+            ->assertOk()->json('rows'))->first();
+        $this->assertSame('Rechazada por MP', $row['status_label']);
+        $this->assertTrue((bool) $row['can_retry_mp']);
+        $this->assertStringContainsString('Motivo no registrado', (string) $row['payout_detail']);
+
+        $this->actingAs($admin)->postJson('/admin/billing/payouts/settle', [
+            'provider_ids' => [$provider->id],
+            'period' => 'all',
+        ])->assertOk()->assertJsonPath('settlements.0.payout.ok', true);
+
+        $settlement->refresh();
+        $this->assertSame(Settlement::STATUS_PAID, $settlement->status);
+        $this->assertSame('POP-RETRY-2', $settlement->payout_id);
+        $this->assertStringNotContainsString('Motivo no registrado', (string) $settlement->notes);
+    }
+
+    public function test_timeout_y_payout_en_curso_no_son_reintentables(): void
+    {
+        config(['services.mercadopago.access_token' => 'TEST-TOKEN']);
+        $admin = $this->admin();
+        [$owner1, $provider1] = $this->setUpComercio('NOTIMEOUT');
+        $charge1 = Charge::where('transaction_reference', 'MP-NOTIMEOUT')->firstOrFail();
+        $timeout = Settlement::create([
+            'user_id' => $owner1->id, 'currency' => 'ARS', 'gross' => 10000, 'fee' => 200, 'net' => 9800,
+            'status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'timeout', 'payout_at' => now()->subHour(),
+        ]);
+        $this->attachChargeToSettlement($timeout, $charge1);
+
+        [$owner2, $provider2] = $this->setUpComercio('NOACTIVO');
+        $charge2 = Charge::where('transaction_reference', 'MP-NOACTIVO')->firstOrFail();
+        $active = Settlement::create([
+            'user_id' => $owner2->id, 'currency' => 'ARS', 'gross' => 10000, 'fee' => 200, 'net' => 9800,
+            'status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'created',
+            'payout_id' => 'POP-ACTIVO', 'payout_at' => now()->subHour(),
+        ]);
+        $this->attachChargeToSettlement($active, $charge2);
+
+        $rows = collect($this->actingAs($admin)->getJson('/admin/billing/payouts/summary?status=processing&period=all')
+            ->assertOk()->json('rows'));
+        $this->assertSame('Sin respuesta de MP', $rows->firstWhere('settlement_id', $timeout->id)['status_label']);
+        $this->assertFalse((bool) $rows->firstWhere('settlement_id', $timeout->id)['can_retry_mp']);
+        $this->assertSame('En proceso (esperando MP)', $rows->firstWhere('settlement_id', $active->id)['status_label']);
+        $this->assertFalse((bool) $rows->firstWhere('settlement_id', $active->id)['can_retry_mp']);
+
+        Http::fake();
+        $this->actingAs($admin)->postJson('/admin/billing/payouts/settle', [
+            'provider_ids' => [$provider1->id, $provider2->id],
+            'period' => 'all',
+        ])->assertStatus(422)->assertJsonPath('success', false);
+        Http::assertNothingSent();
     }
 }

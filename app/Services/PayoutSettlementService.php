@@ -122,9 +122,12 @@ class PayoutSettlementService
     public function settleMany(array $providerIds, array $filters, ?User $actor = null): array
     {
         $providerIds = array_values(array_unique(array_map('intval', $providerIds)));
-        $rows = $this->buildRows(array_merge($filters, ['status' => 'pending']))
+
+        // Incluye pendientes de pago y también liquidaciones rechazadas por MP
+        // (reintento seguro: MP rechazó el payout, no existe payout_id en curso).
+        $rows = $this->buildRows(array_merge($filters, ['status' => 'all']))
             ->whereIn('provider_id', $providerIds)
-            ->filter(fn ($row) => (float) $row['net'] > 0)
+            ->filter(fn ($row) => $this->isRetryableRow($row))
             ->values();
 
         if ($rows->isEmpty()) {
@@ -157,8 +160,9 @@ class PayoutSettlementService
     {
         $beneficiary = User::findOrFail((int) $row['user_id']);
         $chargeIds = array_map(fn ($i) => (int) $i['charge_id'], $row['items']);
+        $isRetry = false;
 
-        $settlement = DB::transaction(function () use ($beneficiary, $row, $chargeIds, $actor) {
+        $settlement = DB::transaction(function () use ($beneficiary, $row, $chargeIds, $actor, &$isRetry) {
             $charges = Charge::whereIn('id', $chargeIds)
                 ->where('status', Charge::STATUS_VERIFIED)
                 ->lockForUpdate()
@@ -168,10 +172,16 @@ class PayoutSettlementService
                 throw ValidationException::withMessages(['charges' => 'No hay cobros verificados para liquidar.']);
             }
 
-            $already = SettlementItem::where('reference_type', 'charge')
+            $alreadyQuery = SettlementItem::where('reference_type', 'charge')
                 ->whereIn('reference_id', $charges->pluck('id')->all())
-                ->whereHas('settlement', fn ($q) => $q->where('status', '!=', Settlement::STATUS_CANCELLED))
-                ->exists();
+                ->whereHas('settlement', fn ($q) => $q->where('status', '!=', Settlement::STATUS_CANCELLED));
+
+            // Permite reintentar una liquidación rechazada por MP (sin payout_id).
+            $retrySettlementId = $this->retrySettlementIdFromRow($row);
+            if ($retrySettlementId) {
+                $alreadyQuery->where('settlement_id', '!=', $retrySettlementId);
+            }
+            $already = $alreadyQuery->exists();
             if ($already) {
                 throw ValidationException::withMessages(['charges' => 'Alguno de esos cobros ya está en otra liquidación.']);
             }
@@ -192,6 +202,35 @@ class PayoutSettlementService
                 throw ValidationException::withMessages([
                     'net' => 'El neto a liquidar es $0; no se envía transferencia.',
                 ]);
+            }
+
+            if ($retrySettlementId) {
+                $existing = Settlement::whereKey($retrySettlementId)
+                    ->where('user_id', $beneficiary->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing && $this->isRetryableSettlement($existing)) {
+                    $isRetry = true;
+                    $existing->update([
+                        'currency' => $row['currency'] ?? $existing->currency,
+                        'gross' => $gross,
+                        'fee' => $fee,
+                        'net' => $net,
+                        'status' => Settlement::STATUS_PENDING,
+                        'payout_status' => 'pending',
+                        'payout_id' => null,
+                        'payout_at' => null,
+                        'paid_at' => null,
+                        'payout_reference' => null,
+                        'notes' => $this->mergePayoutDetailNote(
+                            $existing->notes,
+                            'Reintento de transferencia a MP solicitado '.now()->format('Y-m-d H:i:s').'.'
+                        ),
+                    ]);
+
+                    return $existing->fresh(['items', 'user:id,name,email']);
+                }
             }
 
             $settlement = Settlement::create([
@@ -220,7 +259,10 @@ class PayoutSettlementService
         });
 
         // Disparo de payout fuera de la transacción de creación.
-        $payoutResult = $this->dispatchPayout($settlement, $row);
+        $idempotency = $isRetry
+            ? 'settlement-'.$settlement->id.'-r'.now()->format('YmdHis').'-'.bin2hex(random_bytes(2))
+            : null;
+        $payoutResult = $this->dispatchPayout($settlement, $row, $idempotency);
 
         return [
             'settlement' => $settlement->fresh(['items', 'user:id,name,email']),
@@ -228,7 +270,50 @@ class PayoutSettlementService
         ];
     }
 
-    private function dispatchPayout(Settlement $settlement, array $row): array
+    private function isRetryableRow(array $row): bool
+    {
+        if ((float) ($row['net'] ?? 0) <= 0) {
+            return false;
+        }
+
+        $status = (string) ($row['status'] ?? '');
+        if ($status === 'pending_payment') {
+            return true;
+        }
+
+        return $status === 'processing'
+            && (string) ($row['payout_status'] ?? '') === 'rejected'
+            && empty($row['payout_id'])
+            && ! empty($row['settlement_id']);
+    }
+
+    private function retrySettlementIdFromRow(array $row): ?int
+    {
+        $id = (int) ($row['settlement_id'] ?? 0);
+        if ($id <= 0) {
+            return null;
+        }
+        if ((string) ($row['status'] ?? '') !== 'processing') {
+            return null;
+        }
+        if ((string) ($row['payout_status'] ?? '') !== 'rejected') {
+            return null;
+        }
+        if (! empty($row['payout_id'])) {
+            return null;
+        }
+
+        return $id;
+    }
+
+    private function isRetryableSettlement(Settlement $settlement): bool
+    {
+        return $settlement->status === Settlement::STATUS_PROCESSING
+            && (string) $settlement->payout_status === 'rejected'
+            && empty($settlement->payout_id);
+    }
+
+    private function dispatchPayout(Settlement $settlement, array $row, ?string $idempotencyOverride = null): array
     {
         $account = $this->resolvePayoutAccount((int) $settlement->user_id, (string) $settlement->currency);
         if (! $account) {
@@ -268,7 +353,10 @@ class PayoutSettlementService
             return ['ok' => false, 'status' => 'pending', 'message' => $msg];
         }
 
-        $idempotency = 'settlement-'.$settlement->id;
+        // En reintentos se usa una clave nueva: MP podría haber cacheado el
+        // rechazo anterior con la clave original aunque el usuario haya
+        // corregido los datos bancarios.
+        $idempotency = $idempotencyOverride ?: ('settlement-'.$settlement->id);
         try {
             $result = $this->gateway->createPayout([
                 'amount' => (float) $settlement->net,
@@ -812,8 +900,12 @@ class PayoutSettlementService
                     'payout_id' => $settlement?->payout_id,
                     'payout_status' => $settlement?->payout_status,
                     'payout_detail' => $settlement && $settlementStatus !== 'paid'
-                        ? $this->extractPayoutDetail($settlement->notes)
+                        ? ($this->extractPayoutDetail($settlement->notes)
+                            ?? ($settlement->payout_status === 'rejected' && empty($settlement->payout_id)
+                                ? 'Motivo no registrado (rechazo anterior al control de detalle). Tocá "Reintentar vía MP" para ver qué rechaza MP.'
+                                : null))
                         : null,
+                    'can_retry_mp' => false,
                     'items' => [],
                 ];
             }
@@ -842,6 +934,7 @@ class PayoutSettlementService
                 ? ($n === 1 ? '1 Trabajo Finalizado' : $n.' Trabajos Finalizados')
                 : ($n === 1 ? '1 Pedido Con Éxito' : $n.' Pedidos Con Éxito');
             $row = $this->applyGroupFeeAndProrate($row);
+            $row['can_retry_mp'] = $this->isRetryableRow($row);
         }
         unset($row);
 

@@ -17052,8 +17052,17 @@
         return Object.keys(dnLiqState.selected).filter(function (k) { return dnLiqState.selected[k]; }).map(function (k) { return parseInt(k, 10); });
     }
 
+    function dnLiqIsRetry(row) {
+        return row.status === 'processing'
+            && row.payout_status === 'rejected'
+            && !row.payout_id
+            && !!row.settlement_id
+            && row.can_retry_mp !== false;
+    }
+
     function dnLiqCanTransfer(row) {
-        return row.status === 'pending_payment' && Number(row.net) > 0;
+        if (Number(row.net) <= 0) return false;
+        return row.status === 'pending_payment' || dnLiqIsRetry(row);
     }
 
     function dnLiqUpdateToolbar() {
@@ -17181,7 +17190,7 @@
                 + '<td style="padding:8px;border:1px solid #e2e8f0;">' + account + '</td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;">' + dnLiqStatusPill(row) + '</td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">'
-                + (canTransfer ? '<button type="button" class="dn-liq-transfer-one" data-provider="' + Number(row.provider_id) + '" style="background:#D24C19;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:5px;">Transferir vía MP</button>' : '')
+                + (canTransfer ? '<button type="button" class="dn-liq-transfer-one" data-provider="' + Number(row.provider_id) + '" style="background:#D24C19;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:5px;">' + (dnLiqIsRetry(row) ? 'Reintentar vía MP' : 'Transferir vía MP') + '</button>' : '')
                 + (row.status === 'pending_payment' && !canTransfer ? '<span style="display:inline-block;font-size:11px;color:#94a3b8;margin-right:5px;">Sin neto a transferir</span>' : '')
                 + (row.status === 'processing' && row.settlement_id ? '<button type="button" class="dn-liq-manual-pay" data-settlement="' + Number(row.settlement_id) + '" style="background:#fff;border:1px solid #D24C19;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#D24C19;font-weight:600;margin-right:5px;">Pago manual</button>' : '')
                 + (row.payout_id && row.settlement_id ? '<button type="button" class="dn-liq-sync" data-settlement="' + Number(row.settlement_id) + '" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:#334155;margin-right:5px;">Sync MP</button>' : '')
@@ -17260,12 +17269,21 @@
 
     async function dnLiqTransfer(providerIds) {
         if (!providerIds || !providerIds.length) return;
-        if (!window.confirm('¿Confirmás transferir vía Mercado Pago el neto a ' + providerIds.length + ' prestador(es) seleccionado(s)?')) return;
+        var retryRows = dnLiqState.rows.filter(function (x) {
+            return providerIds.indexOf(Number(x.provider_id)) !== -1 && dnLiqIsRetry(x);
+        });
+        var isRetryOnly = retryRows.length === providerIds.length;
+        if (!window.confirm(isRetryOnly
+            ? '¿Confirmás reintentar la transferencia vía Mercado Pago para ' + providerIds.length + ' prestador(es) rechazado(s)? Verificá antes que los datos bancarios estén correctos.'
+            : '¿Confirmás transferir vía Mercado Pago el neto a ' + providerIds.length + ' prestador(es) seleccionado(s)?')) return;
         var body = Object.assign({ provider_ids: providerIds }, dnLiqFilters());
         var r = await dnFetch('/admin/billing/payouts/settle', {
             method: 'POST', headers: dnCsrf(), body: JSON.stringify(body)
         });
         var msg = (r.data && r.data.message) ? r.data.message : (r.networkError ? 'Sin conexión con el servidor.' : (r.ok ? 'Transferencia iniciada.' : 'Error al transferir.'));
+        if (isRetryOnly && /^Liquidaci[oó]n creada/.test(msg)) {
+            msg = 'Reintento a MP realizado.';
+        }
         var payoutIssues = [];
         var sentCount = 0;
         var items = (r.data && Array.isArray(r.data.settlements)) ? r.data.settlements : [];
