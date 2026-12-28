@@ -23,6 +23,13 @@ class MercadoPagoCheckoutController extends Controller
 
     public function start(Request $request)
     {
+        // El panel web puede mandar ref numérico (id del comercio). Se
+        // normaliza a texto antes de validar para no romper el checkout.
+        $ref = $request->input('ref');
+        if ($ref !== null && ! is_string($ref)) {
+            $request->merge(['ref' => is_scalar($ref) ? (string) $ref : null]);
+        }
+
         $data = $request->validate([
             'order_type' => ['required', 'string', 'in:order,service_order'],
             'order_id' => ['required', 'integer', 'min:1'],

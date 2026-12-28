@@ -264,6 +264,37 @@ class PaymentOriginTest extends TestCase
             ->assertSee('\u0026shop='.$this->provider->id, false);
     }
 
+    public function test_el_origen_tienda_acepta_ref_numerico(): void
+    {
+        FeeRule::create([
+            'module' => 'mercado', 'country' => 'AR', 'currency' => 'ARS',
+            'percent' => 1, 'fixed_fee' => 0, 'min_fee' => 0, 'active' => true,
+        ]);
+
+        [, $order] = $this->makeMarketOrder(1000);
+
+        Http::fake([
+            '*/checkout/preferences' => Http::response(['id' => 'PREF-NUM', 'init_point' => 'https://mp/init'], 201),
+            '*/v1/payments/search*' => Http::response(['results' => []], 200),
+        ]);
+
+        $response = $this->actingAs($this->customer)
+            ->postJson('/checkout/mercadopago/start', [
+                'order_type' => 'order',
+                'order_id' => $order->id,
+                'screen' => PaymentOrigin::SCREEN_TIENDA,
+                'ref' => $this->provider->id, // numérico, como lo manda el panel
+            ]);
+
+        $response->assertOk()->assertJson(['success' => true, 'init_point' => 'https://mp/init']);
+
+        $charge = Charge::where('order_type', 'order')->where('order_id', $order->id)->latest('id')->first();
+        $this->assertNotNull($charge);
+        $this->assertSame(PaymentOrigin::SCREEN_TIENDA, $charge->origin_screen);
+        $this->assertSame((string) $this->provider->id, $charge->origin_ref);
+        $this->assertSame('/?section=comercios&shop='.$this->provider->id, $charge->return_path);
+    }
+
     public function test_el_origen_tienda_limpia_la_referencia_y_cae_al_listado_sin_id(): void
     {
         $origen = PaymentOrigin::resolve(PaymentOrigin::APP_WEB, PaymentOrigin::SCREEN_TIENDA, 'https://sitio-malicioso.com/?x=1');

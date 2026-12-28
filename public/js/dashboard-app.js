@@ -6058,7 +6058,7 @@
                     order_type: 'order',
                     order_id: order.id,
                     screen: 'tienda',
-                    ref: FD_SHOP.providerId
+                    ref: FD_SHOP.providerId == null ? null : String(FD_SHOP.providerId)
                 })
             }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
         }).then(function (r) {
@@ -18546,7 +18546,7 @@
                 order_type: 'order',
                 order_id: orderId,
                 screen: 'tienda',
-                ref: FD_SHOP.providerId
+                ref: FD_SHOP.providerId == null ? null : String(FD_SHOP.providerId)
             })
         })
         .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
