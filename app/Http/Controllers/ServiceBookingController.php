@@ -580,7 +580,7 @@ class ServiceBookingController extends Controller
         // La sena se cobra por Mercado Pago: el trabajo arranca recien
         // cuando el pago esta verificado (mismo camino que el estimado en
         // el lugar de la urgencia y la cita programada).
-        if (! $this->escrow->depositPaid($serviceOrder)) {
+        if (! $this->escrow->depositPaid($serviceOrder, true)) {
             try {
                 $payment = $this->checkout->startDepositCheckout(
                     $serviceOrder,

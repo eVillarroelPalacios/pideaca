@@ -613,6 +613,7 @@ class ServiceOrdersTest extends TestCase
 
         Http::fake([
             '*/checkout/preferences' => Http::response(['id' => 'PREF-MOVIL', 'init_point' => 'https://mp/init'], 201),
+            '*/v1/payments/search*' => Http::response(['results' => []], 200),
         ]);
     }
 

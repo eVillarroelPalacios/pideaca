@@ -536,7 +536,7 @@ class ServiceOrdersController extends Controller
         // La sena se cobra por Mercado Pago: el trabajo arranca recien
         // cuando el pago esta verificado (mismo camino que el estimado en
         // el lugar de la urgencia y la cita programada).
-        if (! $this->escrow->depositPaid($serviceOrder)) {
+        if (! $this->escrow->depositPaid($serviceOrder, true)) {
             try {
                 $payment = $this->checkout->startDepositCheckout(
                     $serviceOrder,
@@ -865,7 +865,7 @@ class ServiceOrdersController extends Controller
         // queda retenida en la cuenta de PideAca: es la garantía de que la
         // comisión se cobre al finalizar. Sin pago verificado el trabajo NO
         // sigue: se devuelve el link de pago y el profesional espera.
-        if (! $this->escrow->depositPaid($serviceOrder)) {
+        if (! $this->escrow->depositPaid($serviceOrder, true)) {
             $deposit = $this->escrow->depositFor($serviceOrder);
             $total = round((float) $serviceOrder->visit_fee + (float) $serviceOrder->additional_cost, 2);
 

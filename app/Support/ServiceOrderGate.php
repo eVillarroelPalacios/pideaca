@@ -45,7 +45,7 @@ class ServiceOrderGate
 
             $escrow = $escrow ?: app(ServiceEscrowService::class);
 
-            if (! $escrow->depositPaid($order)) {
+            if (! $escrow->depositPaid($order, true)) {
                 $deposit = $escrow->depositFor($order);
 
                 return [
@@ -71,7 +71,7 @@ class ServiceOrderGate
 
             $escrow = $escrow ?: app(ServiceEscrowService::class);
 
-            if (! $escrow->depositPaid($order)) {
+            if (! $escrow->depositPaid($order, true)) {
                 $deposit = $escrow->depositFor($order);
 
                 return [

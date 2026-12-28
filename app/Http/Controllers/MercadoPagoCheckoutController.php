@@ -149,6 +149,21 @@ class MercadoPagoCheckoutController extends Controller
         $chargeId = (int) $request->input('charge_id');
         $charge = $chargeId > 0 ? Charge::whereKey($chargeId)->first() : null;
 
+        // Acreditación instantánea en la vuelta del pago: no se espera al
+        // webhook. Se consulta MP y, si el pago está aprobado, se acredita.
+        if ($charge && $charge->status === Charge::STATUS_PENDING && $charge->method === Charge::METHOD_MERCADOPAGO) {
+            $paymentId = (string) ($request->input('payment_id') ?: $request->input('collection_id') ?: '');
+            $status = $this->checkout->syncPendingCharge(
+                $charge,
+                5,
+                $paymentId !== '' ? $paymentId : null
+            );
+
+            if ($status !== $charge->status) {
+                $charge = $charge->fresh() ?: $charge;
+            }
+        }
+
         $target = $this->resolveReturnTarget($request, $forcedApp, $charge);
 
         return [
@@ -159,8 +174,8 @@ class MercadoPagoCheckoutController extends Controller
     }
 
     /**
-     * Estado real del cobro: el webhook manda la verdad. El parametro de la
-     * URL solo sirve cuando todavia no se sabe el resultado.
+     * Estado real del cobro: tras consultar MP en returnContext, el estado
+     * guardado manda. El parametro de la URL solo sirve si no hay cobro.
      */
     private function effectiveStatus(Request $request, ?Charge $charge): string
     {

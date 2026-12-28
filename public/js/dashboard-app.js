@@ -5929,8 +5929,8 @@
         box.innerHTML = html;
     }
 
-    function fdShopPaymentStatus(orderId) {
-        return fetch(window.APP_BASE + '/api/orders/' + orderId + '/payment-status', {
+    function fdShopPaymentStatus(orderId, force) {
+        return fetch(window.APP_BASE + '/api/orders/' + orderId + '/payment-status' + (force ? '?force=1' : ''), {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
         }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); });
     }
@@ -5956,7 +5956,7 @@
     function fdShopVerifyPayment() {
         var orderId = FD_SHOP.payOrderId;
         if (!orderId) return;
-        fdShopPaymentStatus(orderId).then(function (res) {
+        fdShopPaymentStatus(orderId, true).then(function (res) {
             if (res.ok && res.data && res.data.charge && res.data.charge.paid) {
                 if (FD_SHOP.payTimer) { clearInterval(FD_SHOP.payTimer); FD_SHOP.payTimer = null; }
                 FD_SHOP.payPolling = false;

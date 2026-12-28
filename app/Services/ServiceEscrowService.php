@@ -55,10 +55,22 @@ class ServiceEscrowService
      *
      * Sin esto el trabajo no puede avanzar: es la compuerta que garantiza
      * que la comision de PideAca quede cubierta.
+     *
+     * $syncFromMp: en acciones puntuales sobre una orden (aprobar presupuesto,
+     * continuar, finalizar) consulta MP si la seña sigue pendiente, para
+     * acreditar al instante sin esperar webhook ni cobrar dos veces. En listados
+     * queda en false para no hacer llamadas HTTP por fila.
      */
-    public function depositPaid(ServiceOrder $order): bool
+    public function depositPaid(ServiceOrder $order, bool $syncFromMp = false): bool
     {
         $charge = $this->depositCharge($order);
+
+        if ($syncFromMp && $charge !== null && $charge->status === Charge::STATUS_PENDING && $charge->method === Charge::METHOD_MERCADOPAGO) {
+            $status = app(CheckoutService::class)->syncPendingCharge($charge);
+            if ($status !== $charge->status) {
+                $charge = $this->depositCharge($order);
+            }
+        }
 
         return $charge !== null && $charge->status === Charge::STATUS_VERIFIED;
     }

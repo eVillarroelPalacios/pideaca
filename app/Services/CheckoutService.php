@@ -10,6 +10,7 @@ use App\Models\ServiceOrder;
 use App\Models\SettlementItem;
 use App\Models\User;
 use App\Support\FeeCalculator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -422,40 +423,194 @@ class CheckoutService
                 return 'ignored';
             }
 
-            if ($charge->status === Charge::STATUS_VERIFIED) {
-                return 'verified';
+            return $this->applyVerifiedPaymentLocked($charge, $dataId, $payment);
+        });
+    }
+
+    /**
+     * Acredita un cobro consultando MP directamente, sin depender del webhook.
+     * Usado en la vuelta del pago, en el polling de estado y en reconciliación.
+     * Idempotente: si el cobro ya está verificado no hace consultas ni asientos.
+     *
+     * @return string 'verified' | 'pending' | 'ignored'
+     */
+    public function settleChargeFromMp(Charge $charge, ?string $paymentId = null): string
+    {
+        if ($charge->status === Charge::STATUS_VERIFIED) {
+            return 'verified';
+        }
+
+        if ($charge->status !== Charge::STATUS_PENDING) {
+            return 'ignored';
+        }
+
+        $payment = $this->fetchPaymentForCharge($charge, $paymentId);
+
+        if (! $payment || empty($payment['id'])) {
+            return 'pending';
+        }
+
+        $dataId = (string) $payment['id'];
+
+        return DB::transaction(function () use ($charge, $dataId, $payment) {
+            $locked = Charge::whereKey($charge->getKey())->lockForUpdate()->first();
+
+            if (! $locked) {
+                return 'ignored';
             }
 
-            // Pagos con split viven en la cuenta del vendedor: se confirma
-            // el estado con su token (con fallback al de la app).
-            if ($charge->split_marketplace) {
-                $splitSellerId = $this->sellerUserId($charge->order_type, $charge->order_id);
-                $splitToken = $splitSellerId ? $this->sellerToken($splitSellerId) : null;
+            return $this->applyVerifiedPaymentLocked($locked, $dataId, $payment, false);
+        });
+    }
 
-                if ($splitToken) {
-                    $payment = $this->gateway->getPayment($dataId, $splitToken) ?? $payment;
+    /**
+     * Verifica un cobro pendiente en MP con throttle por cobro, para usar en
+     * endpoints de consulta frecuente sin saturar la API de Mercado Pago.
+     *
+     * @return string Estado actual del cobro en BD (Charge::STATUS_*).
+     */
+    public function syncPendingCharge(Charge $charge, int $throttleSeconds = 3, ?string $paymentId = null): string
+    {
+        if ($charge->status !== Charge::STATUS_PENDING || $charge->method !== Charge::METHOD_MERCADOPAGO) {
+            return (string) $charge->status;
+        }
+
+        $key = 'mp_instant_verify:'.(int) $charge->getKey();
+        $hasPaymentId = $paymentId !== null && trim($paymentId) !== '';
+
+        // Si MP nos devuelve un payment_id concreto en la vuelta, se verifica
+        // siempre en el acto aunque un poll reciente haya dejado throttle.
+        if (! $hasPaymentId && $throttleSeconds > 0 && Cache::has($key)) {
+            return (string) $charge->status;
+        }
+
+        if ($throttleSeconds > 0) {
+            Cache::put($key, 1, now()->addSeconds($throttleSeconds));
+        }
+
+        try {
+            $this->settleChargeFromMp($charge, $paymentId);
+
+            return (string) ($charge->fresh()?->status ?? $charge->status);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo verificar el cobro en MP al instante', [
+                'charge_id' => $charge->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return (string) $charge->status;
+        }
+    }
+
+    /**
+     * Busca el pago del cobro en MP: por id (retorno/webhook) o por external_reference.
+     * Si es un cobro con split y el pago viene de la cuenta del vendedor, confirma
+     * con el token del vendedor (con fallback al de la app recaudadora).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function fetchPaymentForCharge(Charge $charge, ?string $paymentId = null): ?array
+    {
+        $token = null;
+        if ($charge->split_marketplace) {
+            $sellerId = $this->sellerUserId($charge->order_type, $charge->order_id);
+            $token = $sellerId ? $this->sellerToken($sellerId) : null;
+        }
+
+        $externalRef = 'charge:'.(int) $charge->getKey();
+
+        if ($paymentId !== null) {
+            $cleanId = trim($paymentId);
+
+            if ($cleanId !== '' && preg_match('/^[A-Za-z0-9_-]+$/', $cleanId) === 1) {
+                $payment = $this->gateway->getPayment($cleanId, $token);
+
+                // Solo se acepta si el pago pertenece a ESTE cobro: evita
+                // acreditar con un payment_id de otra compra pegado en la URL.
+                if ($payment && (string) ($payment['external_reference'] ?? '') === $externalRef) {
+                    return $payment;
                 }
             }
+        }
 
-            if (($payment['status'] ?? null) !== 'approved') {
-                $charge->update(['transaction_reference' => (string) $dataId]);
+        $results = $this->gateway->searchPaymentsByExternalReference($externalRef, $token);
 
-                return 'pending';
+        if ($token !== null && ! $results) {
+            $results = $this->gateway->searchPaymentsByExternalReference($externalRef);
+        }
+
+        $fallback = null;
+        foreach ($results as $candidate) {
+            if (! is_array($candidate) || (string) ($candidate['external_reference'] ?? '') !== $externalRef) {
+                continue;
             }
-
-            $charge->update(['status' => Charge::STATUS_VERIFIED, 'transaction_reference' => (string) $dataId]);
-
-            // El asiento de comisión ya existe desde el registro del cobro.
-            if ($charge->split_marketplace) {
-                $this->settleSplitCharge($charge->fresh(), (string) $dataId);
+            if (($candidate['status'] ?? null) === 'approved') {
+                return $candidate;
             }
+            $fallback ??= $candidate;
+        }
 
-            // Sena del trabajo pagada: el presupuesto aprobado habilita el
-            // trabajo (el cliente ya no tiene que hacer nada mas).
-            $this->resumeServiceOrderAfterDeposit($charge->fresh());
+        return $fallback;
+    }
 
+    /**
+     * Aplica el resultado del pago sobre el cobro dentro de una transacción
+     * con el registro ya bloqueado (misma regla para webhook y verificación directa).
+     *
+     * @param  array<string, mixed>  $payment
+     */
+    private function applyVerifiedPaymentLocked(Charge $charge, string $dataId, array $payment, bool $recordReferenceOnPending = true): string
+    {
+        if ($charge->status === Charge::STATUS_VERIFIED) {
             return 'verified';
-        });
+        }
+
+        // Pagos con split viven en la cuenta del vendedor: se confirma
+        // el estado con su token (con fallback al de la app).
+        if ($charge->split_marketplace && ($payment['status'] ?? null) !== 'approved') {
+            $splitSellerId = $this->sellerUserId($charge->order_type, $charge->order_id);
+            $splitToken = $splitSellerId ? $this->sellerToken($splitSellerId) : null;
+
+            if ($splitToken) {
+                $payment = $this->gateway->getPayment($dataId, $splitToken) ?? $payment;
+            }
+        }
+
+        if (($payment['status'] ?? null) !== 'approved') {
+            if ($recordReferenceOnPending) {
+                $charge->update(['transaction_reference' => $dataId]);
+            }
+
+            return 'pending';
+        }
+
+        // Anti-replay: un mismo pago de MP no puede acreditar dos cobros.
+        $alreadyCredited = Charge::where('transaction_reference', $dataId)
+            ->where('status', Charge::STATUS_VERIFIED)
+            ->where('id', '<>', $charge->getKey())
+            ->exists();
+
+        if ($alreadyCredited) {
+            Log::warning('Pago de MP ya asociado a otro cobro verificado; no se acredita de nuevo', [
+                'charge_id' => $charge->id,
+                'payment_id' => $dataId,
+            ]);
+
+            return 'ignored';
+        }
+
+        $charge->update(['status' => Charge::STATUS_VERIFIED, 'transaction_reference' => $dataId]);
+
+        // El asiento de comisión ya existe desde el registro del cobro.
+        if ($charge->split_marketplace) {
+            $this->settleSplitCharge($charge->fresh(), $dataId);
+        }
+
+        // Seña del trabajo pagada: el presupuesto aprobado habilita el
+        // trabajo (el cliente ya no tiene que hacer nada más).
+        $this->resumeServiceOrderAfterDeposit($charge->fresh());
+
+        return 'verified';
     }
 
     /**

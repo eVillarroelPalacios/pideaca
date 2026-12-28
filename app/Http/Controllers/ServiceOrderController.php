@@ -610,7 +610,7 @@ class ServiceOrderController extends Controller
         // queda retenida en la cuenta de PideAca: es la garantia de que la
         // comision se cobre al finalizar. Sin pago verificado el trabajo NO
         // sigue: se devuelve el link de pago y el profesional espera.
-        if (! $this->escrow->depositPaid($serviceOrder)) {
+        if (! $this->escrow->depositPaid($serviceOrder, true)) {
             $deposit = $this->escrow->depositFor($serviceOrder);
             $total = round((float) $serviceOrder->visit_fee + (float) $serviceOrder->additional_cost, 2);
 

@@ -45,6 +45,10 @@ class PaymentOriginTest extends TestCase
         Config::set('services.mercadopago.app_id', 'TEST-APP');
         Config::set('services.mercadopago.client_secret', 'TEST-SECRET');
 
+        Http::fake([
+            '*/v1/payments/search*' => Http::response(['results' => []], 200),
+        ]);
+
         $clientType = TypeUser::firstOrCreate(['description' => 'Cliente']);
         $providerType = TypeUser::firstOrCreate(['description' => 'Prestador']);
         $status = UserStatus::firstOrCreate(['status' => 'Activo']);

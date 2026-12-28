@@ -692,7 +692,8 @@ class MarketController extends Controller
 
     /**
      * Estado del pago de un pedido (para el flujo "pagar antes de
-     * confirmar"). Solo el dueno del pedido. No muta nada.
+     * confirmar"). Solo el dueno del pedido. Si el cobro de MP sigue
+     * pendiente lo consulta en MP para acreditarlo al instante.
      */
     public function paymentStatus(Request $request, Order $order): JsonResponse
     {
@@ -709,6 +710,16 @@ class MarketController extends Controller
             ->where('order_id', $order->id)
             ->latest('id')
             ->first();
+
+        if ($charge && $charge->status === \App\Models\Charge::STATUS_PENDING) {
+            $status = app(\App\Services\CheckoutService::class)->syncPendingCharge(
+                $charge,
+                $request->boolean('force') ? 0 : 3
+            );
+            if ($status !== $charge->status) {
+                $charge = $charge->fresh() ?: $charge;
+            }
+        }
 
         return response()->json([
             'success' => true,

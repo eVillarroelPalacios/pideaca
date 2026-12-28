@@ -153,9 +153,20 @@ class MercadoPagoGateway
      */
     public function getPayment(string|int $paymentId, ?string $token = null): ?array
     {
-        $response = Http::withToken($token ?? $this->token())
-            ->acceptJson()
-            ->get($this->base().'/v1/payments/'.$paymentId);
+        $bearer = $token ?? $this->token();
+        if ($bearer === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::withToken($bearer)
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(10)
+                ->get($this->base().'/v1/payments/'.$paymentId);
+        } catch (ConnectionException $e) {
+            return null;
+        }
 
         if (! $response->successful()) {
             return null;
@@ -312,6 +323,43 @@ class MercadoPagoGateway
         }
 
         return $response->json();
+    }
+
+    /**
+     * Busca en Mercado Pago los pagos de una external_reference ("charge:{id}").
+     * Se usa para acreditar al instante cuando vuelve el cliente o consulta
+     * el estado, sin esperar la llegada del webhook.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function searchPaymentsByExternalReference(string $externalReference, ?string $token = null): array
+    {
+        $bearer = $token ?? $this->token();
+        if ($bearer === '') {
+            return [];
+        }
+
+        try {
+            $response = Http::withToken($bearer)
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(10)
+                ->get($this->base().'/v1/payments/search', [
+                    'external_reference' => $externalReference,
+                    'sort' => 'date_created',
+                    'criteria' => 'desc',
+                ]);
+        } catch (ConnectionException $e) {
+            return [];
+        }
+
+        if (! $response->successful()) {
+            return [];
+        }
+
+        $results = $response->json('results');
+
+        return is_array($results) ? $results : [];
     }
 
     /**
