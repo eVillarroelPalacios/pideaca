@@ -17127,7 +17127,7 @@
         setText('dn-liq-kpi-gross', dnMpMoney(k.total_gross));
         setText('dn-liq-kpi-gross-break', (k.total_gross_count || 0) + ' transacciones pendientes');
         setText('dn-liq-kpi-fee', dnMpMoney(k.total_fee));
-        setText('dn-liq-kpi-fee-break', 'Según regla vigente (2% / mínimo $150)');
+        setText('dn-liq-kpi-fee-break', 'Regla vigente · mínimo 1 vez por liquidación');
         setText('dn-liq-kpi-net', dnMpMoney(k.total_net_pending));
         setText('dn-liq-kpi-net-break', 'Total Cobrado − Comisiones');
         setText('dn-liq-kpi-hogar', String(k.hogar_providers || 0));

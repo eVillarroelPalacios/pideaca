@@ -155,7 +155,7 @@ class PayoutSettlementTest extends TestCase
         $this->assertSame(8000.0, (float) $hogarRow['net']);
     }
 
-    public function test_comision_hogar_se_topa_a_lo_recaudado(): void
+    public function test_sena_chica_menor_al_minimo_de_liquidacion_cobra_solo_porcentaje(): void
     {
         $this->feeRules();
         $admin = $this->admin();
@@ -178,8 +178,10 @@ class PayoutSettlementTest extends TestCase
 
         $r = $this->actingAs($admin)->getJson('/admin/billing/payouts/summary?period=all')->assertOk();
         $row = $r->json('rows.0');
-        $this->assertSame(50.0, (float) $row['fee']);
-        $this->assertSame(0.0, (float) $row['net']);
+        // Total recaudado ($50) no supera el mínimo ($150): no aplica mínimo y cobra solo 2% de $500 = $10.
+        $this->assertSame(50.0, (float) $row['gross']);
+        $this->assertSame(10.0, (float) $row['fee']);
+        $this->assertSame(40.0, (float) $row['net']);
     }
 
     public function test_cobro_chico_no_aplica_minimo_y_cobra_solo_porcentaje(): void
@@ -216,23 +218,21 @@ class PayoutSettlementTest extends TestCase
     public function test_no_permite_transferir_cuando_el_neto_es_cero(): void
     {
         $this->feeRules();
+        // Comisión variable del 100%: el neto queda en $0 aunque se saltee el mínimo.
+        FeeRule::where('module', 'mercado')->update(['percent' => 100, 'min_fee' => 150]);
         $admin = $this->admin();
         $owner = $this->user('Hogar Neto Cero');
         $provider = $this->provider($owner, 'Servicio Neto Cero');
-        $group = Group::create(['description' => 'Hogar']);
-        $subgroup = SubGroup::create(['description' => 'Pintura', 'group_id' => $group->id]);
         $client = $this->user('Cliente Neto Cero');
-        $so = ServiceOrder::create([
-            'customer_id' => $client->id,
-            'sub_group_id' => $subgroup->id,
-            'merchant_id' => $provider->id,
-            'order_type' => ServiceOrder::TYPE_QUOTE,
-            'status' => ServiceOrder::STATUS_COMPLETED,
-            'total_amount' => 500,
-            'deposit_amount' => 50,
-            'escrow_status' => ServiceOrder::ESCROW_RELEASED,
+        $order = Order::create([
+            'provider_id' => $provider->id,
+            'user_id' => $client->id,
+            'order_number' => 'ORD-CERO-1',
+            'status' => 'delivered',
+            'total' => 100,
+            'payment_method' => 'mercadopago',
         ]);
-        $this->mpCharge('hogar', 'service_order', $so->id, 50, 'MP-CERO-1');
+        $this->mpCharge('mercado', 'order', $order->id, 100, 'MP-CERO-1');
 
         $this->actingAs($admin)->getJson('/admin/billing/payouts/summary?period=all')->assertOk()
             ->assertJsonPath('rows.0.net', 0);

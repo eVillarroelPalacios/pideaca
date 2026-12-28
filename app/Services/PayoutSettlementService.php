@@ -779,9 +779,10 @@ class PayoutSettlementService
                 $commissionBase = $gross;
             }
             $quote = FeeCalculator::quote($charge->module ?: ($isHogar ? 'hogar' : 'mercado'), $commissionBase, 'AR', $charge->currency ?: 'ARS');
-            $fee = min((float) $quote['fee'], $gross); // nunca superar lo recaudado
-            $fee = round(max(0, $fee), 2);
-            $net = round(max(0, $gross - $fee), 2);
+            // Comisión variable (% + fijo, SIN mínimo individual): el mínimo se
+            // aplica una sola vez por liquidación y luego se reparte.
+            $varFee = round($commissionBase * ((float) $quote['percent'] / 100) + (float) $quote['fixed_fee'], 2);
+            $varFee = round(max(0, $varFee), 2);
 
             $key = $providerId.'|'.$sector;
             if (! isset($rows[$key])) {
@@ -819,8 +820,6 @@ class PayoutSettlementService
 
             // Si una fila agrupa mixto (no debería por key), mantener el estado más "pendiente".
             $rows[$key]['gross'] = round($rows[$key]['gross'] + $gross, 2);
-            $rows[$key]['fee'] = round($rows[$key]['fee'] + $fee, 2);
-            $rows[$key]['net'] = round($rows[$key]['net'] + $net, 2);
             $rows[$key]['tx_count']++;
             $rows[$key]['items'][] = [
                 'charge_id' => (int) $charge->id,
@@ -829,9 +828,11 @@ class PayoutSettlementService
                 'client' => $clientName,
                 'label' => $label,
                 'gross' => $gross,
-                'fee' => $fee,
-                'net' => $net,
+                'fee' => 0.0,
+                'net' => $gross,
                 'commission_base' => $commissionBase,
+                'var_fee' => $varFee,
+                'min_fee' => (float) $quote['min_fee'],
             ];
         }
 
@@ -840,6 +841,7 @@ class PayoutSettlementService
             $row['items_label'] = $row['sector'] === 'hogar'
                 ? ($n === 1 ? '1 Trabajo Finalizado' : $n.' Trabajos Finalizados')
                 : ($n === 1 ? '1 Pedido Con Éxito' : $n.' Pedidos Con Éxito');
+            $row = $this->applyGroupFeeAndProrate($row);
         }
         unset($row);
 
@@ -847,6 +849,76 @@ class PayoutSettlementService
             ['status', 'asc'],
             ['provider_name', 'asc'],
         ])->values();
+    }
+
+    /**
+     * Calcula la comisión de la liquidación completa (una fila = un prestador
+     * y sector) aplicando el mínimo de la regla UNA sola vez por liquidación
+     * —solo cuando el total recaudado supera ese mínimo para que siempre quede
+     * neto a transferir— y repartiéndolo proporcionalmente al bruto de cada
+     * operación (sin perder centavos en el redondeo).
+     */
+    private function applyGroupFeeAndProrate(array $row): array
+    {
+        $items = $row['items'];
+        $n = count($items);
+        if ($n === 0) {
+            return $row;
+        }
+
+        $grossCents = array_map(fn ($it) => max(0, (int) round(((float) $it['gross']) * 100)), $items);
+        $sumGrossCents = array_sum($grossCents);
+        $grossTotal = $sumGrossCents / 100;
+        $varFeeSum = round(array_sum(array_map(fn ($it) => (float) ($it['var_fee'] ?? 0), $items)), 2);
+        $minFee = 0.0;
+        foreach ($items as $it) {
+            $minFee = max($minFee, (float) ($it['min_fee'] ?? 0));
+        }
+
+        $groupFee = $varFeeSum;
+        if ($minFee > 0 && $grossTotal > $minFee) {
+            $groupFee = max($groupFee, $minFee);
+        }
+        $groupFee = round(min($groupFee, max($grossTotal, 0)), 2);
+        $groupFee = round(max($groupFee, 0), 2);
+
+        $totalFeeCents = (int) round($groupFee * 100);
+        $feeCents = array_fill(0, $n, 0);
+
+        if ($totalFeeCents > 0 && $sumGrossCents > 0) {
+            $fractions = [];
+            $assigned = 0;
+            foreach ($grossCents as $i => $gc) {
+                $exact = $totalFeeCents * $gc / $sumGrossCents;
+                $floor = (int) floor($exact + 1e-9);
+                $feeCents[$i] = $floor;
+                $assigned += $floor;
+                $fractions[$i] = $exact - $floor;
+            }
+
+            $remaining = $totalFeeCents - $assigned;
+            if ($remaining > 0) {
+                arsort($fractions, SORT_NUMERIC);
+                $keys = array_keys($fractions);
+                for ($k = 0; $k < $remaining; $k++) {
+                    $feeCents[$keys[$k % $n]]++;
+                }
+            }
+        }
+
+        foreach ($items as $i => &$it) {
+            $it['fee'] = round($feeCents[$i] / 100, 2);
+            $it['net'] = round(max(0, (float) $it['gross'] - $it['fee']), 2);
+            unset($it['var_fee'], $it['min_fee']);
+        }
+        unset($it);
+
+        $row['items'] = $items;
+        $row['gross'] = round($grossTotal, 2);
+        $row['fee'] = round($totalFeeCents / 100, 2);
+        $row['net'] = round(max(0, $row['gross'] - $row['fee']), 2);
+
+        return $row;
     }
 
     private function normalizeSettlementStatus(?Settlement $settlement): string
