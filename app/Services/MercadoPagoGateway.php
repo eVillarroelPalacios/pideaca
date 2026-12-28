@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -221,10 +222,23 @@ class MercadoPagoGateway
             ]],
         ];
 
-        $response = Http::withToken($this->token())
-            ->acceptJson()
-            ->withHeaders(['X-Idempotency-Key' => $idempotencyKey])
-            ->post($this->base().'/v1/payouts', $payload);
+        try {
+            $response = Http::withToken($this->token())
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(20)
+                ->withHeaders(['X-Idempotency-Key' => $idempotencyKey])
+                ->post($this->base().'/v1/payouts', $payload);
+        } catch (ConnectionException $e) {
+            return [
+                'ok' => false,
+                'id' => null,
+                'status' => null,
+                'raw' => ['message' => 'Mercado Pago no respondió a tiempo o falló la conexión: '.$e->getMessage()],
+                'http_status' => 0,
+                'error' => 'connection_error',
+            ];
+        }
 
         $json = $response->json();
         $id = is_array($json) ? ($json['id'] ?? null) : null;
@@ -261,9 +275,15 @@ class MercadoPagoGateway
      */
     public function getPayout(string|int $payoutId): ?array
     {
-        $response = Http::withToken($this->token())
-            ->acceptJson()
-            ->get($this->base().'/v1/payouts/'.$payoutId);
+        try {
+            $response = Http::withToken($this->token())
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(20)
+                ->get($this->base().'/v1/payouts/'.$payoutId);
+        } catch (ConnectionException $e) {
+            return null;
+        }
 
         if (! $response->successful()) {
             return null;
@@ -277,9 +297,15 @@ class MercadoPagoGateway
      */
     public function getPayoutTransactions(string|int $payoutId): ?array
     {
-        $response = Http::withToken($this->token())
-            ->acceptJson()
-            ->get($this->base().'/v1/payouts/'.$payoutId.'/transactions');
+        try {
+            $response = Http::withToken($this->token())
+                ->acceptJson()
+                ->connectTimeout(5)
+                ->timeout(20)
+                ->get($this->base().'/v1/payouts/'.$payoutId.'/transactions');
+        } catch (ConnectionException $e) {
+            return null;
+        }
 
         if (! $response->successful()) {
             return null;

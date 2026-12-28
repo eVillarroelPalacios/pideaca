@@ -17016,8 +17016,18 @@
     function dnLiqStatusPill(row) {
         var style = 'background:#fffbeb;border:1px solid #fde68a;color:#92400e;';
         if (row.status === 'processing' || row.status === 'pending') style = 'background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;';
+        if (row.payout_status === 'timeout') style = 'background:#fff7ed;border:1px solid #fdba74;color:#c2410c;';
+        if (row.payout_status === 'rejected' && row.status !== 'paid') style = 'background:#fef2f2;border:1px solid #fca5a5;color:#b91c1d;';
         if (row.status === 'paid') style = 'background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;';
-        return '<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:9999px;' + style + '">' + escapeHtml(row.status_label) + '</span>';
+        var html = '<span style="display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:9999px;' + style + '">' + escapeHtml(row.status_label) + '</span>';
+        if (row.payout_id) {
+            html += '<div style="font-size:10.5px;color:#64748b;margin-top:3px;">Payout MP #' + escapeHtml(String(row.payout_id)) + '</div>';
+        }
+        if (row.payout_detail && row.status !== 'paid') {
+            var detailColor = row.payout_status === 'rejected' ? '#b91c1d' : '#475569';
+            html += '<div style="font-size:11px;color:' + detailColor + ';margin-top:3px;max-width:240px;white-space:normal;line-height:1.35;">' + escapeHtml(row.payout_detail) + '</div>';
+        }
+        return html;
     }
 
     function dnLiqSectorPill(row) {
@@ -17220,6 +17230,10 @@
         tbody.querySelectorAll('.dn-liq-manual-pay').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 var id = parseInt(btn.getAttribute('data-settlement'), 10);
+                var rowObj = dnLiqState.rows.find(function (x) { return Number(x.settlement_id) === id; });
+                if (rowObj && rowObj.payout_id && rowObj.payout_status !== 'rejected' && rowObj.payout_status !== 'timeout') {
+                    if (!window.confirm('Esta liquidación tiene un payout en Mercado Pago (#' + rowObj.payout_id + ') que podría seguir en curso. Usá Pago manual solo si confirmaste que MP NO va a transferir, para evitar un doble pago. ¿Continuar?')) return;
+                }
                 var ref = window.prompt('Comprobante de la transferencia manual al prestador:');
                 if (!ref) return;
                 dnPaySettlement(id, ref).then(function () { dnLiqLoad(); });
@@ -17228,9 +17242,17 @@
         tbody.querySelectorAll('.dn-liq-sync').forEach(function (btn) {
             btn.addEventListener('click', async function () {
                 var id = parseInt(btn.getAttribute('data-settlement'), 10);
-                var r = await dnFetch('/admin/billing/payouts/' + id + '/sync', { method: 'POST', headers: dnCsrf() });
-                dnMsg(r.data && r.data.message ? r.data.message : (r.ok ? 'Estado actualizado.' : 'Error al consultar MP.'), !!(r.ok && r.data && r.data.success));
-                dnLiqLoad();
+                btn.disabled = true;
+                btn.textContent = 'Sincronizando…';
+                try {
+                    var r = await dnFetch('/admin/billing/payouts/' + id + '/sync', { method: 'POST', headers: dnCsrf() });
+                    var msg = (r.data && r.data.message) ? r.data.message : (r.networkError ? 'Sin conexión con el servidor.' : (r.ok ? 'Estado actualizado.' : 'Error al consultar MP.'));
+                    dnMsg(msg, !!(r.ok && r.data && r.data.success));
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'Sync MP';
+                    dnLiqLoad();
+                }
             });
         });
         dnLiqUpdateToolbar();
@@ -17243,11 +17265,30 @@
         var r = await dnFetch('/admin/billing/payouts/settle', {
             method: 'POST', headers: dnCsrf(), body: JSON.stringify(body)
         });
-        var msg = (r.data && r.data.message) ? r.data.message : (r.ok ? 'Transferencia iniciada.' : 'Error al transferir.');
-        if (r.data && Array.isArray(r.data.errors) && r.data.errors.length) {
-            msg += ' Detalle: ' + r.data.errors.map(function (e) { return e.provider_name + ': ' + e.message; }).join(' | ');
+        var msg = (r.data && r.data.message) ? r.data.message : (r.networkError ? 'Sin conexión con el servidor.' : (r.ok ? 'Transferencia iniciada.' : 'Error al transferir.'));
+        var payoutIssues = [];
+        var sentCount = 0;
+        var items = (r.data && Array.isArray(r.data.settlements)) ? r.data.settlements : [];
+        items.forEach(function (s) {
+            var p = s && s.payout ? s.payout : null;
+            if (!p) return;
+            var name = (s.settlement && s.settlement.user && s.settlement.user.name) ? s.settlement.user.name : ('Liquidación #' + (s.settlement ? s.settlement.id : ''));
+            if (p.ok) {
+                sentCount++;
+            } else {
+                payoutIssues.push(name + ': ' + (p.message || 'Mercado Pago no aceptó la transferencia.'));
+            }
+        });
+        if (sentCount > 0) {
+            msg += ' ' + sentCount + ' transferencia(s) enviada(s) a MP (quedan En proceso hasta que se acrediten).';
         }
-        dnMsg(msg, !!(r.ok && r.data && r.data.success));
+        if (r.data && Array.isArray(r.data.errors) && r.data.errors.length) {
+            payoutIssues = payoutIssues.concat(r.data.errors.map(function (e) { return e.provider_name + ': ' + e.message; }));
+        }
+        if (payoutIssues.length) {
+            msg += ' Detalle: ' + payoutIssues.join(' | ');
+        }
+        dnMsg(msg, !!(r.ok && r.data && r.data.success) && payoutIssues.length === 0);
         dnLiqLoad();
     }
 

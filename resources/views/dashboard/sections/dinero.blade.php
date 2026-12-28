@@ -101,7 +101,7 @@
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
             <div>
                 <h4 style="font-size:16px;color:#0f172a;margin:0 0 4px;font-weight:800;">Liquidación de Pagos a Prestadores (Mercado Pago)</h4>
-                <p style="font-size:12px;color:#64748b;margin:0;">Pagos aprobados por Mercado Pago recaudados por PideAca, agrupados por prestador y listos para transferir. Hogar: trabajos finalizados · Comercio: pedidos con éxito.</p>
+                <p style="font-size:12px;color:#64748b;margin:0;">Pagos aprobados por Mercado Pago recaudados por PideAca, agrupados por prestador y listos para transferir. Hogar: trabajos finalizados · Comercio: pedidos con éxito. Los payouts aceptados pasan solos a <strong>Liquidado</strong> con la sincronización automática (<code>payouts:sync</code>) o con <strong>Sync MP</strong>. Si MP la rechaza verás el motivo acá en rojo; si dice <em>Pendiente de pago manual</em> o <em>Sin respuesta de MP</em>, verificá en MP antes de transferir por fuera.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" id="dn-liq-export-btn" style="background:#fff;border:1px solid #d1d5db;padding:8px 14px;border-radius:4px;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer;">Exportar reporte</button>
@@ -146,7 +146,7 @@
             </select>
             <select id="dn-liq-status" class="field-input" style="flex:0 1 190px;">
                 <option value="pending">Pendientes de Pago</option>
-                <option value="processing">En Proceso</option>
+                <option value="processing">En Proceso / Rechazadas</option>
                 <option value="paid">Liquidado</option>
                 <option value="all">Todos</option>
             </select>

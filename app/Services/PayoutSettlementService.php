@@ -14,6 +14,7 @@ use App\Support\FeeCalculator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -231,39 +232,95 @@ class PayoutSettlementService
     {
         $account = $this->resolvePayoutAccount((int) $settlement->user_id, (string) $settlement->currency);
         if (! $account) {
-            $settlement->update(['status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'pending']);
-            return ['ok' => false, 'status' => 'pending', 'message' => 'Sin cuenta de cobro configurada. La liquidación quedó en proceso para transferencia manual.'];
+            $msg = 'Sin cuenta de cobro configurada. La liquidación quedó en proceso para transferencia manual.';
+            $settlement->update([
+                'status' => Settlement::STATUS_PROCESSING,
+                'payout_status' => 'pending',
+                'notes' => $this->mergePayoutDetailNote($settlement->notes, $msg),
+            ]);
+            $this->logPayout('warning', 'payout.preflight_manual', ['settlement_id' => $settlement->id, 'reason' => 'no_account']);
+
+            return ['ok' => false, 'status' => 'pending', 'message' => $msg];
         }
 
         $destination = $account->cbu ?: $account->alias_cbu ?: $account->iban ?: $account->account_ref;
         if (! $destination) {
-            $settlement->update(['status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'pending']);
-            return ['ok' => false, 'status' => 'pending', 'message' => 'La cuenta de cobro no tiene CBU/CVU/alias. La liquidación quedó en proceso.'];
+            $msg = 'La cuenta de cobro no tiene CBU/CVU/alias. La liquidación quedó en proceso para pago manual.';
+            $settlement->update([
+                'status' => Settlement::STATUS_PROCESSING,
+                'payout_status' => 'pending',
+                'notes' => $this->mergePayoutDetailNote($settlement->notes, $msg),
+            ]);
+            $this->logPayout('warning', 'payout.preflight_manual', ['settlement_id' => $settlement->id, 'reason' => 'no_destination']);
+
+            return ['ok' => false, 'status' => 'pending', 'message' => $msg];
         }
 
         if (! $this->gateway->configured()) {
-            $settlement->update(['status' => Settlement::STATUS_PROCESSING, 'payout_status' => 'pending']);
-            return ['ok' => false, 'status' => 'pending', 'message' => 'Mercado Pago no está configurado. La liquidación quedó en proceso.'];
+            $msg = 'Mercado Pago no está configurado (sin access token). La liquidación quedó en proceso para pago manual.';
+            $settlement->update([
+                'status' => Settlement::STATUS_PROCESSING,
+                'payout_status' => 'pending',
+                'notes' => $this->mergePayoutDetailNote($settlement->notes, $msg),
+            ]);
+            $this->logPayout('warning', 'payout.preflight_manual', ['settlement_id' => $settlement->id, 'reason' => 'mp_not_configured']);
+
+            return ['ok' => false, 'status' => 'pending', 'message' => $msg];
         }
 
         $idempotency = 'settlement-'.$settlement->id;
-        $result = $this->gateway->createPayout([
-            'amount' => (float) $settlement->net,
-            'currency' => (string) $settlement->currency,
-            'description' => 'Liquidación PideAca #'.$settlement->id.' - '.($row['provider_name'] ?? 'Prestador'),
-            'holder' => (string) ($account->holder_name ?: $settlement->user?->name ?: 'Prestador'),
-            'cbu' => $account->cbu,
-            'alias' => $account->alias_cbu,
-            'document_type' => $account->document_type,
-            'document_number' => $account->document_number,
-            'bank_id' => $account->mp_bank_id,
-            'branch' => $account->branch,
-            'account_type' => $account->account_type,
-        ], $idempotency);
+        try {
+            $result = $this->gateway->createPayout([
+                'amount' => (float) $settlement->net,
+                'currency' => (string) $settlement->currency,
+                'description' => 'Liquidación PideAca #'.$settlement->id.' - '.($row['provider_name'] ?? 'Prestador'),
+                'holder' => (string) ($account->holder_name ?: $settlement->user?->name ?: 'Prestador'),
+                'cbu' => $account->cbu,
+                'alias' => $account->alias_cbu,
+                'document_type' => $account->document_type,
+                'document_number' => $account->document_number,
+                'bank_id' => $account->mp_bank_id,
+                'branch' => $account->branch,
+                'account_type' => $account->account_type,
+            ], $idempotency);
+        } catch (\Throwable $e) {
+            $result = [
+                'ok' => false,
+                'id' => null,
+                'status' => null,
+                'raw' => ['message' => $e->getMessage()],
+                'http_status' => 0,
+                'error' => 'connection_error',
+            ];
+        }
+
+        // Sin respuesta de MP (timeout / conexión): NO asumir rechazo porque MP
+        // pudo haber recibido el payout. Queda marcado como "timeout" para
+        // revisar en MP antes de cualquier pago manual.
+        if ((int) ($result['http_status'] ?? 0) === 0 || ($result['error'] ?? null) === 'connection_error') {
+            $detail = 'Sin respuesta de Mercado Pago (timeout/conexión). Verificá en MP la referencia '.$idempotency.' antes de hacer un pago manual.';
+            $msg = 'Mercado Pago no respondió a tiempo. La liquidación quedó En Proceso (Sin respuesta de MP). Antes de usar Pago manual, verificá en MP si existe la referencia '.$idempotency.' o tocá Sync MP más tarde.';
+            $settlement->update([
+                'status' => Settlement::STATUS_PROCESSING,
+                'payout_status' => 'timeout',
+                'payout_at' => now(),
+                'notes' => $this->mergePayoutDetailNote($settlement->notes, $detail),
+            ]);
+            $this->logPayout('error', 'payout.timeout', [
+                'settlement_id' => $settlement->id,
+                'idempotency_key' => $idempotency,
+                'raw' => $this->encodeRaw($result['raw'] ?? null),
+            ]);
+
+            return ['ok' => false, 'status' => 'timeout', 'http_status' => 0, 'message' => $msg];
+        }
 
         if ($result['ok']) {
-            $payoutStatus = (string) ($result['status'] ?? 'created');
+            $payoutStatus = mb_substr((string) ($result['status'] ?? 'created'), 0, 20) ?: 'created';
             $isApproved = in_array($payoutStatus, ['completed', 'approved', 'accredited'], true);
+            $detail = $isApproved
+                ? 'Payout MP #'.$result['id'].' acreditado automáticamente.'
+                : 'Payout MP #'.$result['id'].' aceptado por MP (estado '.$payoutStatus.'). Esperando acreditación.';
             $settlement->update([
                 'status' => $isApproved ? Settlement::STATUS_PAID : Settlement::STATUS_PROCESSING,
                 'payout_id' => $result['id'],
@@ -271,49 +328,86 @@ class PayoutSettlementService
                 'payout_at' => now(),
                 'paid_at' => $isApproved ? now() : null,
                 'payout_reference' => $result['id'],
+                'notes' => $this->mergePayoutDetailNote($settlement->notes, $detail),
             ]);
 
             if ($isApproved) {
-                LedgerEntry::create([
-                    'user_id' => $settlement->user_id,
-                    'type' => LedgerEntry::TYPE_PAYOUT,
-                    'currency' => $settlement->currency,
-                    'amount' => -$settlement->net,
-                    'reference_type' => 'settlement',
-                    'reference_id' => $settlement->id,
-                    'description' => 'Payout MP #'.$result['id'].' liquidación #'.$settlement->id,
-                ]);
+                $this->ensurePayoutLedger($settlement, 'Payout MP #'.$result['id'].' liquidación #'.$settlement->id);
             }
 
-            return ['ok' => true, 'status' => $payoutStatus, 'payout_id' => $result['id'], 'message' => $isApproved ? 'Transferencia aprobada.' : 'Transferencia enviada a Mercado Pago (en proceso).'];
+            $this->logPayout('info', 'payout.accepted', [
+                'settlement_id' => $settlement->id,
+                'payout_id' => $result['id'],
+                'payout_status' => $payoutStatus,
+                'net' => (float) $settlement->net,
+                'http_status' => $result['http_status'],
+                'raw' => $this->encodeRaw($result['raw'] ?? null),
+            ]);
+
+            return [
+                'ok' => true,
+                'status' => $payoutStatus,
+                'payout_id' => $result['id'],
+                'message' => $isApproved
+                    ? 'Transferencia acreditada por Mercado Pago (payout #'.$result['id'].').'
+                    : 'Mercado Pago recibió la transferencia (payout #'.$result['id'].'). Queda en proceso de acreditación; se confirma solo con Sync MP o la tarea automática.',
+            ];
         }
 
-        // 403 / rechazo: queda en proceso para gestión manual.
+        // MP respondió con error (403, 400, etc.): rechazo explícito.
+        $mpError = $this->extractMpErrorMessage($result);
+        $msg = 'Mercado Pago rechazó la transferencia: '.$mpError.' Podés usar Pago manual con comprobante.';
         $settlement->update([
             'status' => Settlement::STATUS_PROCESSING,
             'payout_status' => 'rejected',
             'payout_at' => now(),
+            'notes' => $this->mergePayoutDetailNote($settlement->notes, 'MP HTTP '.$result['http_status'].': '.$mpError),
+        ]);
+        $this->logPayout('error', 'payout.rejected', [
+            'settlement_id' => $settlement->id,
+            'http_status' => $result['http_status'],
+            'message' => $mpError,
+            'raw' => $this->encodeRaw($result['raw'] ?? null),
         ]);
 
-        $msg = is_array($result['raw']) ? ($result['raw']['message'] ?? $result['raw']['error'] ?? null) : null;
-        $msg = $msg ?: 'Mercado Pago rechazó la transferencia (HTTP '.$result['http_status'].'). La liquidación quedó en proceso para pago manual.';
-
-        return ['ok' => false, 'status' => 'rejected', 'http_status' => $result['http_status'], 'message' => $msg, 'raw' => $result['raw']];
+        return [
+            'ok' => false,
+            'status' => 'rejected',
+            'http_status' => $result['http_status'],
+            'message' => $msg,
+            'raw' => $result['raw'] ?? null,
+        ];
     }
 
     public function syncPayout(Settlement $settlement): array
     {
         if (! $settlement->payout_id) {
-            return ['ok' => false, 'message' => 'La liquidación no tiene payout de Mercado Pago.'];
+            return ['ok' => false, 'message' => 'La liquidación no tiene payout de Mercado Pago para consultar.'];
         }
 
-        $mp = $this->gateway->getPayout($settlement->payout_id);
+        try {
+            $mp = $this->gateway->getPayout($settlement->payout_id);
+            $transactions = $mp ? $this->gateway->getPayoutTransactions($settlement->payout_id) : null;
+        } catch (\Throwable $e) {
+            $this->logPayout('error', 'payout.sync_exception', [
+                'settlement_id' => $settlement->id,
+                'payout_id' => $settlement->payout_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['ok' => false, 'message' => 'Error al consultar Mercado Pago: '.$e->getMessage()];
+        }
+
         if (! $mp) {
-            return ['ok' => false, 'message' => 'No se pudo consultar el payout en Mercado Pago.'];
+            $this->logPayout('warning', 'payout.sync_no_response', [
+                'settlement_id' => $settlement->id,
+                'payout_id' => $settlement->payout_id,
+            ]);
+
+            return ['ok' => false, 'message' => 'No se pudo consultar el payout en Mercado Pago (sin respuesta o error de MP). Reintentá en unos minutos.'];
         }
 
         $status = (string) ($mp['status'] ?? '');
-        $transactions = $this->gateway->getPayoutTransactions($settlement->payout_id);
         $txItems = is_array($transactions) ? ($transactions['transactions'] ?? []) : [];
         $txStatuses = collect(is_array($txItems) ? $txItems : [])
             ->map(fn ($tx) => [
@@ -322,43 +416,247 @@ class PayoutSettlementService
             ])->values()->all();
 
         $isApproved = in_array($status, ['completed', 'approved', 'accredited'], true)
-            || collect($txStatuses)->contains(fn ($tx) => $tx['status'] === 'success' && $tx['detail'] === 'accredited');
-        $isRejected = in_array($status, ['rejected', 'canceled', 'error'], true)
+            || collect($txStatuses)->contains(fn ($tx) => in_array($tx['status'], ['success', 'approved'], true) || $tx['detail'] === 'accredited');
+        $isRejected = in_array($status, ['rejected', 'canceled', 'cancelled', 'error', 'failed'], true)
             && ! $isApproved
-            && (empty($txStatuses) || collect($txStatuses)->every(fn ($tx) => in_array($tx['status'], ['error', 'canceled', 'rejected'], true)));
-
-        $payoutStatus = $status ?: $settlement->payout_status;
-        if ($isRejected) {
-            $payoutStatus = 'rejected';
-        } elseif ($txStatuses && ! $isApproved) {
-            $payoutStatus = $txStatuses[0]['detail'] ?: $txStatuses[0]['status'];
-        }
-
-        $settlement->update([
-            'payout_status' => $payoutStatus,
-            'status' => $isApproved ? Settlement::STATUS_PAID : Settlement::STATUS_PROCESSING,
-            'paid_at' => $isApproved ? ($settlement->paid_at ?: now()) : $settlement->paid_at,
-        ]);
+            && (empty($txStatuses) || collect($txStatuses)->every(fn ($tx) => in_array($tx['status'], ['error', 'canceled', 'cancelled', 'rejected'], true)));
 
         if ($isApproved) {
-            $exists = LedgerEntry::where('reference_type', 'settlement')
-                ->where('reference_id', $settlement->id)
-                ->where('type', LedgerEntry::TYPE_PAYOUT)
-                ->exists();
-            if (! $exists) {
-                LedgerEntry::create([
-                    'user_id' => $settlement->user_id,
-                    'type' => LedgerEntry::TYPE_PAYOUT,
-                    'currency' => $settlement->currency,
-                    'amount' => -$settlement->net,
-                    'reference_type' => 'settlement',
-                    'reference_id' => $settlement->id,
-                    'description' => 'Payout MP #'.$settlement->payout_id.' liquidación #'.$settlement->id,
-                ]);
-            }
+            $payoutStatus = mb_substr($status ?: 'completed', 0, 20);
+            $detail = 'MP confirmó acreditación del payout #'.$settlement->payout_id.'.';
+        } elseif ($isRejected) {
+            $payoutStatus = 'rejected';
+            $firstDetail = $txStatuses[0]['detail'] ?? '';
+            $detail = 'MP rechazó o canceló el payout #'.$settlement->payout_id.($firstDetail !== '' ? ' ('.$firstDetail.')' : '').'. Podés usar Pago manual.';
+        } else {
+            $payoutStatus = mb_substr($status ?: ($settlement->payout_status ?: 'pending'), 0, 20);
+            $txInfo = collect($txStatuses)->map(fn ($tx) => trim($tx['status'].' '.$tx['detail']))->filter()->implode(', ');
+            $detail = 'MP sigue procesando el payout #'.$settlement->payout_id.' (estado '.$payoutStatus.($txInfo !== '' ? ' · '.$txInfo : '').').';
         }
 
-        return ['ok' => true, 'status' => $status, 'settlement' => $settlement->fresh(['items', 'user:id,name,email'])];
+        $alreadyPaid = $settlement->status === Settlement::STATUS_PAID;
+        $newStatus = ($isApproved || $alreadyPaid) ? Settlement::STATUS_PAID : Settlement::STATUS_PROCESSING;
+        $newPayoutStatus = ($alreadyPaid && ! $isApproved) ? ($settlement->payout_status ?: $payoutStatus) : $payoutStatus;
+
+        $settlement->update([
+            'payout_status' => mb_substr((string) $newPayoutStatus, 0, 20),
+            'status' => $newStatus,
+            'paid_at' => $newStatus === Settlement::STATUS_PAID ? ($settlement->paid_at ?: now()) : null,
+            'notes' => $this->mergePayoutDetailNote($settlement->notes, $detail),
+        ]);
+
+        if ($newStatus === Settlement::STATUS_PAID) {
+            $this->ensurePayoutLedger($settlement, 'Payout MP #'.$settlement->payout_id.' liquidación #'.$settlement->id);
+        }
+
+        $this->logPayout('info', 'payout.synced', [
+            'settlement_id' => $settlement->id,
+            'payout_id' => $settlement->payout_id,
+            'mp_status' => $status,
+            'tx' => $txStatuses,
+            'result_status' => $newStatus,
+            'raw' => $this->encodeRaw($mp),
+        ]);
+
+        if ($newStatus === Settlement::STATUS_PAID) {
+            $message = $isApproved
+                ? 'Mercado Pago confirmó la acreditación. Liquidación #'.$settlement->id.' marcada como Liquidado.'
+                : 'La liquidación #'.$settlement->id.' ya estaba marcada como Liquidado (se mantiene pagada).';
+        } elseif ($isRejected) {
+            $message = 'Mercado Pago rechazó o canceló el payout #'.$settlement->payout_id.'. Revisá el detalle en la tabla y usá Pago manual si corresponde.';
+        } else {
+            $message = 'Mercado Pago todavía está procesando la transferencia (payout #'.$settlement->payout_id.' · estado: '.$payoutStatus.'). Se actualizará solo con la tarea automática o podés volver a tocar Sync MP más tarde.';
+        }
+
+        return [
+            'ok' => true,
+            'status' => $status,
+            'payout_status' => $payoutStatus,
+            'approved' => $isApproved,
+            'message' => $message,
+            'settlement' => $settlement->fresh(['items', 'user:id,name,email']),
+        ];
+    }
+
+    /**
+     * Sincroniza liquidaciones en proceso que ya tienen payout_id en MP.
+     * Usado por el comando `php artisan payouts:sync`.
+     */
+    public function syncPendingPayouts(int $limit = 50, bool $dryRun = false): array
+    {
+        $limit = max(1, min(500, $limit));
+        $items = Settlement::query()
+            ->where('status', Settlement::STATUS_PROCESSING)
+            ->whereNotNull('payout_id')
+            ->where('payout_id', '!=', '')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+
+        $summary = [
+            'checked' => 0,
+            'paid' => 0,
+            'processing' => 0,
+            'rejected' => 0,
+            'errors' => 0,
+            'dry_run' => $dryRun,
+            'rows' => [],
+        ];
+
+        foreach ($items as $settlement) {
+            $summary['checked']++;
+            if ($dryRun) {
+                $summary['rows'][] = [
+                    'id' => $settlement->id,
+                    'payout_id' => $settlement->payout_id,
+                    'payout_status' => $settlement->payout_status,
+                    'net' => (float) $settlement->net,
+                    'result' => 'dry-run',
+                ];
+                continue;
+            }
+
+            try {
+                $res = $this->syncPayout($settlement);
+            } catch (\Throwable $e) {
+                $this->logPayout('error', 'payout.sync_batch_exception', [
+                    'settlement_id' => $settlement->id,
+                    'error' => $e->getMessage(),
+                ]);
+                $res = ['ok' => false, 'message' => $e->getMessage()];
+            }
+
+            $fresh = $settlement->fresh();
+            $state = 'error';
+            if (($res['ok'] ?? false) && $fresh) {
+                if ($fresh->status === Settlement::STATUS_PAID) {
+                    $state = 'paid';
+                    $summary['paid']++;
+                } elseif ($fresh->payout_status === 'rejected') {
+                    $state = 'rejected';
+                    $summary['rejected']++;
+                } else {
+                    $state = 'processing';
+                    $summary['processing']++;
+                }
+            } else {
+                $summary['errors']++;
+            }
+
+            $summary['rows'][] = [
+                'id' => $settlement->id,
+                'payout_id' => $settlement->payout_id,
+                'result' => $state,
+                'message' => $res['message'] ?? null,
+            ];
+        }
+
+        return $summary;
+    }
+
+    private function ensurePayoutLedger(Settlement $settlement, string $description): void
+    {
+        $exists = LedgerEntry::where('reference_type', 'settlement')
+            ->where('reference_id', $settlement->id)
+            ->where('type', LedgerEntry::TYPE_PAYOUT)
+            ->exists();
+        if ($exists) {
+            return;
+        }
+
+        LedgerEntry::create([
+            'user_id' => $settlement->user_id,
+            'type' => LedgerEntry::TYPE_PAYOUT,
+            'currency' => $settlement->currency,
+            'amount' => -$settlement->net,
+            'reference_type' => 'settlement',
+            'reference_id' => $settlement->id,
+            'description' => $description,
+        ]);
+    }
+
+    private function extractMpErrorMessage(array $result): string
+    {
+        $raw = $result['raw'] ?? null;
+        $parts = [];
+        if (is_array($raw)) {
+            foreach (['message', 'error'] as $key) {
+                if (! empty($raw[$key]) && is_string($raw[$key])) {
+                    $parts[] = $raw[$key];
+                }
+            }
+            $cause = $raw['cause'] ?? null;
+            if (is_array($cause)) {
+                foreach ($cause as $c) {
+                    if (is_string($c) && trim($c) !== '') {
+                        $parts[] = trim($c);
+                    } elseif (is_array($c)) {
+                        $desc = $c['description'] ?? ($c['message'] ?? null);
+                        $code = $c['code'] ?? null;
+                        if ($desc) {
+                            $parts[] = ($code ? '['.$code.'] ' : '').$desc;
+                        } elseif ($code) {
+                            $parts[] = (string) $code;
+                        }
+                    }
+                }
+            }
+        } elseif (is_string($raw) && trim($raw) !== '') {
+            $parts[] = trim($raw);
+        }
+
+        $parts = array_values(array_unique(array_filter($parts)));
+        $text = $parts ? implode(' | ', $parts) : ('sin detalle (HTTP '.($result['http_status'] ?? 0).')');
+
+        return mb_substr($text, 0, 350);
+    }
+
+    private function mergePayoutDetailNote(?string $notes, ?string $detail): ?string
+    {
+        $base = trim((string) preg_replace('/\n?\[MP\][^\n]*/', '', (string) $notes));
+        $clean = trim((string) preg_replace('/\s+/', ' ', strip_tags((string) $detail)));
+        if ($clean === '') {
+            return $base !== '' ? $base : null;
+        }
+
+        $line = '[MP] '.mb_substr($clean, 0, 500);
+
+        return $base !== '' ? $base."\n".$line : $line;
+    }
+
+    private function extractPayoutDetail(?string $notes): ?string
+    {
+        if (! $notes) {
+            return null;
+        }
+        if (preg_match('/\[MP\]\s*([^\n]+)/', (string) $notes, $m)) {
+            return trim($m[1]);
+        }
+
+        return null;
+    }
+
+    private function encodeRaw($raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $str = is_string($raw) ? $raw : (string) json_encode($raw, JSON_UNESCAPED_UNICODE);
+
+        return mb_substr($str, 0, 2500);
+    }
+
+    private function logPayout(string $level, string $event, array $context = []): void
+    {
+        try {
+            Log::build([
+                'driver' => 'single',
+                'path' => storage_path('logs/payouts.log'),
+                'level' => 'debug',
+            ])->log($level, $event, $context);
+        } catch (\Throwable $e) {
+            // El log nunca debe frenar una liquidación o sincronización.
+        }
     }
 
     private function resolvePayoutAccount(int $userId, string $currency): ?PayoutAccount
@@ -416,7 +714,7 @@ class PayoutSettlementService
         $settlementItems = SettlementItem::where('reference_type', 'charge')
             ->whereIn('reference_id', $charges->pluck('id')->all())
             ->whereHas('settlement', fn ($qq) => $qq->where('status', '!=', Settlement::STATUS_CANCELLED))
-            ->with('settlement:id,status,payout_status,payout_reference,payout_id')
+            ->with('settlement:id,status,payout_status,payout_reference,payout_id,payout_at,notes')
             ->get()
             ->groupBy('reference_id');
 
@@ -508,10 +806,13 @@ class PayoutSettlementService
                     'bank' => $account?->bank ?: '',
                     'has_payout_account' => (bool) $account,
                     'status' => $settlementStatus,
-                    'status_label' => $this->statusLabel($settlementStatus),
+                    'status_label' => $this->statusLabel($settlementStatus, $settlement),
                     'settlement_id' => $settlement?->id,
                     'payout_id' => $settlement?->payout_id,
                     'payout_status' => $settlement?->payout_status,
+                    'payout_detail' => $settlement && $settlementStatus !== 'paid'
+                        ? $this->extractPayoutDetail($settlement->notes)
+                        : null,
                     'items' => [],
                 ];
             }
@@ -562,11 +863,27 @@ class PayoutSettlementService
         };
     }
 
-    private function statusLabel(string $status): string
+    private function statusLabel(string $status, ?Settlement $settlement = null): string
     {
+        if ($status === 'processing') {
+            $payoutStatus = (string) ($settlement?->payout_status ?? '');
+            if ($payoutStatus === 'rejected') {
+                return 'Rechazada por MP';
+            }
+            if ($payoutStatus === 'timeout') {
+                return 'Sin respuesta de MP';
+            }
+            if ($settlement?->payout_id) {
+                return in_array($payoutStatus, ['created', 'pending', 'processing', 'in_process'], true)
+                    ? 'En proceso (esperando MP)'
+                    : 'En Proceso ('.($payoutStatus ?: 'MP').')';
+            }
+
+            return 'Pendiente de pago manual';
+        }
+
         return match ($status) {
             'paid' => 'Liquidado',
-            'processing' => 'En Proceso',
             'pending' => 'Pendiente',
             'pending_payment' => 'Pendiente de Transferencia',
             default => 'Pendiente',
