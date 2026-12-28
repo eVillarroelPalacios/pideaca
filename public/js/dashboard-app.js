@@ -14738,6 +14738,28 @@
         return '$' + Number(value || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
     }
 
+    function pideacaFeePctText(value) {
+        return Number(value || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+    }
+
+    function pideacaFeeRulePct(row) {
+        return (row.fee_percent === null || row.fee_percent === undefined)
+            ? Number(row.fee_effective_percent || 0)
+            : Number(row.fee_percent);
+    }
+
+    function pideacaFeeLabel(row) {
+        return pideacaFeePctText(pideacaFeeRulePct(row)) + '% · ' + fdPaymentsMoney0(row.fee);
+    }
+
+    function pideacaFeeTooltip(row) {
+        var min = Number(row.fee_min || 0);
+        return 'Regla: ' + pideacaFeePctText(pideacaFeeRulePct(row)) + '%'
+            + (min > 0 ? ' / mínimo ' + fdPaymentsMoney0(min) : '')
+            + ' · aplicado ' + fdPaymentsMoney0(row.fee)
+            + ' (efectivo ' + pideacaFeePctText(row.fee_effective_percent) + '%)';
+    }
+
     function fdPaymentsDate(iso) {
         var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
         return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
@@ -14889,6 +14911,7 @@
         var setText = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
         setText('payments-kpi-total', fdPaymentsMoney0(k.total));
         setText('payments-kpi-total-break', 'Hogar: ' + fdPaymentsMoney0(k.total_hogar) + ' | Comercio: ' + fdPaymentsMoney0(k.total_comercio));
+        setText('payments-kpi-total-fee', 'PideAca: ' + pideacaFeePctText(k.fee_pct) + '% · ' + fdPaymentsMoney0(k.fees));
         setText('payments-kpi-count', String(k.count || 0) + ((k.count || 0) === 1 ? ' completada' : ' completadas'));
         setText('payments-kpi-count-break', (k.count_hogar || 0) + ' Hogar • ' + (k.count_comercio || 0) + ' Comercio');
         setText('payments-kpi-avg', fdPaymentsMoney0(k.avg));
@@ -14942,6 +14965,7 @@
                 + '<td style="padding:9px 8px;">' + escapeHtml(row.label || '—') + '</td>'
                 + '<td style="padding:9px 8px;white-space:nowrap;">Mercado Pago</td>'
                 + '<td style="padding:9px 8px;text-align:right;font-weight:700;color:#0f172a;white-space:nowrap;">' + escapeHtml(fdPaymentsMoney0(row.amount)) + '</td>'
+                + '<td style="padding:9px 8px;text-align:right;color:#D24C19;font-weight:600;white-space:nowrap;" title="' + escapeHtml(pideacaFeeTooltip(row)) + '">' + escapeHtml(pideacaFeeLabel(row)) + '</td>'
                 + '<td style="padding:9px 8px;">' + fdPaymentsStatusPill(row.status) + '</td>'
                 + '<td style="padding:9px 8px;text-align:center;"><button type="button" onclick="fdPaymentsReceipt(' + Number(row.id) + ')" title="Ver comprobante" aria-label="Ver comprobante" style="background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;color:#334155;">⭳</button></td>'
                 + '</tr>';
@@ -15028,7 +15052,7 @@
             ['Servicio / Cliente', row.label || '—'],
             ['Método', 'Mercado Pago'],
             ['Monto cobrado', fdPaymentsMoney0(row.amount)],
-            ['Comisión PideAca', fdPaymentsMoney0(row.fee)],
+            ['Comisión PideAca', pideacaFeeLabel(row)],
             ['Neto recibido', fdPaymentsMoney0(row.net)],
             ['Estado', estado],
         ];
@@ -15040,7 +15064,7 @@
         var rows = paymentsState.rows;
         if (!rows.length) return;
         var esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var lines = [['Fecha', 'ID Operación MP', 'Sector', 'Servicio / Cliente', 'Método', 'Monto', 'Comisión', 'Neto', 'Estado'].map(esc).join(';')];
+        var lines = [['Fecha', 'ID Operación MP', 'Sector', 'Servicio / Cliente', 'Método', 'Monto', '% Comisión PideAca', 'Comisión', 'Neto', 'Estado'].map(esc).join(';')];
         rows.forEach(function (row) {
             lines.push([
                 fdPaymentsDateTime(row.date),
@@ -15049,6 +15073,7 @@
                 row.label || '',
                 'Mercado Pago',
                 Number(row.amount || 0),
+                pideacaFeeRulePct(row),
                 Number(row.fee || 0),
                 Number(row.net || 0),
                 fdPaymentsStatusLabel(row.status),
@@ -17414,7 +17439,7 @@
         setText('dn-mp-kpi-count', String(k.count || 0));
         setText('dn-mp-kpi-count-break', (k.count_hogar || 0) + ' Hogar • ' + (k.count_comercio || 0) + ' Comercio');
         setText('dn-mp-kpi-fees', dnMpMoney(k.fees));
-        setText('dn-mp-kpi-fees-break', 'Hogar: ' + dnMpMoney(k.fees_hogar) + ' • Comercio: ' + dnMpMoney(k.fees_comercio));
+        setText('dn-mp-kpi-fees-break', pideacaFeePctText(k.fee_pct) + '% efectivo · Hogar: ' + dnMpMoney(k.fees_hogar) + ' • Comercio: ' + dnMpMoney(k.fees_comercio));
         setText('dn-mp-kpi-avg', dnMpMoney(k.avg));
         setText('dn-mp-kpi-avg-break', 'Hogar: ' + dnMpMoney(k.avg_hogar) + ' • Comercio: ' + dnMpMoney(k.avg_comercio));
         var kpis = document.getElementById('dn-mp-kpis');
@@ -17475,7 +17500,7 @@
                 + '<td style="padding:8px;border:1px solid #e2e8f0;">' + escapeHtml(row.label || '—') + '</td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;white-space:nowrap;">Mercado Pago</td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;font-weight:700;white-space:nowrap;">' + escapeHtml(dnMpMoney(row.amount)) + '</td>'
-                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;white-space:nowrap;">' + escapeHtml(dnMpMoney(row.fee)) + '</td>'
+                + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:right;white-space:nowrap;color:#D24C19;font-weight:600;" title="' + escapeHtml(pideacaFeeTooltip(row)) + '">' + escapeHtml(pideacaFeeLabel(row)) + '</td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;"><span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:9999px;background:' + (approved ? '#ecfdf5' : '#fffbeb') + ';color:' + (approved ? '#047857' : '#92400e') + ';">' + escapeHtml(approved ? 'Aprobado' : 'Pendiente') + '</span></td>'
                 + '<td style="padding:8px;border:1px solid #e2e8f0;text-align:center;"><button type="button" onclick="dnMpReceipt(' + Number(row.id) + ')" title="Ver comprobante" style="background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:4px 9px;font-size:12px;cursor:pointer;color:#334155;">⭳</button></td>'
                 + '</tr>';
@@ -17504,7 +17529,7 @@
             ['Servicio / Cliente', row.label || '—'],
             ['Método', 'Mercado Pago'],
             ['Monto cobrado', dnMpMoney(row.amount)],
-            ['Comisión PideAca', dnMpMoney(row.fee)],
+            ['Comisión PideAca', pideacaFeeLabel(row)],
             ['Neto recibido', dnMpMoney(row.net)],
             ['Estado', estado],
         ];
@@ -17521,7 +17546,7 @@
         var rows = dnMpState.rows;
         if (!rows.length) return;
         var esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var lines = [['Fecha', 'ID Operación MP', 'Prestador', 'Sector', 'Servicio / Cliente', 'Método', 'Monto', 'Comisión', 'Neto', 'Estado'].map(esc).join(';')];
+        var lines = [['Fecha', 'ID Operación MP', 'Prestador', 'Sector', 'Servicio / Cliente', 'Método', 'Monto', '% Comisión PideAca', 'Comisión', 'Neto', 'Estado'].map(esc).join(';')];
         rows.forEach(function (row) {
             lines.push([
                 dnMpDateTime(row.date),
@@ -17531,6 +17556,7 @@
                 row.label || '',
                 'Mercado Pago',
                 Number(row.amount || 0),
+                pideacaFeeRulePct(row),
                 Number(row.fee || 0),
                 Number(row.net || 0),
                 row.status === 'verified' ? 'Aprobado' : 'Pendiente',

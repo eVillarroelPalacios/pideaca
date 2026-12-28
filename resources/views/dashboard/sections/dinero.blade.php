@@ -252,7 +252,7 @@
                     <th style="padding:8px;border:1px solid #e2e8f0;">Servicio / Cliente</th>
                     <th style="padding:8px;border:1px solid #e2e8f0;">Método</th>
                     <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Monto</th>
-                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Comisión</th>
+                    <th style="padding:8px;border:1px solid #e2e8f0;text-align:right;">Comisión PideAca</th>
                     <th style="padding:8px;border:1px solid #e2e8f0;">Estado</th>
                     <th style="padding:8px;border:1px solid #e2e8f0;text-align:center;">Comprobante</th>
                 </tr></thead>

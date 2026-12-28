@@ -617,6 +617,7 @@
                                                 <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Total cobrado</div>
                                                 <div id="payments-kpi-total" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">$0</div>
                                                 <div id="payments-kpi-total-break" style="font-size:11px;color:#64748b;margin-top:2px;">—</div>
+                                                <div id="payments-kpi-total-fee" style="font-size:11px;font-weight:700;color:#D24C19;margin-top:4px;">PideAca: —</div>
                                             </div>
                                             <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#fff;">
                                                 <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;">Transacciones</div>
@@ -667,6 +668,7 @@
                                                         <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Servicio / Cliente</th>
                                                         <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Método</th>
                                                         <th style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">Monto</th>
+                                                        <th style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">Comisión PideAca</th>
                                                         <th style="padding:8px;border-bottom:1px solid #e2e8f0;">Estado</th>
                                                         <th style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:center;">Comprobante</th>
                                                     </tr>

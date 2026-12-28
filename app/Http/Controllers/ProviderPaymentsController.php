@@ -110,26 +110,7 @@ class ProviderPaymentsController extends Controller
 
         // KPIs: sobre verificados, sin aplicar el filtro de sector
         // (el desglose por sector siempre se muestra completo).
-        $verified = $all->where('status', Charge::STATUS_VERIFIED);
-        $totalHogar = (float) $verified->where('sector', 'hogar')->sum('amount');
-        $totalComercio = (float) $verified->where('sector', 'comercio')->sum('amount');
-        $countHogar = $verified->where('sector', 'hogar')->count();
-        $countComercio = $verified->where('sector', 'comercio')->count();
-        $total = (float) $verified->sum('amount');
-        $count = $verified->count();
-
-        $kpis = [
-            'total' => $total,
-            'total_hogar' => $totalHogar,
-            'total_comercio' => $totalComercio,
-            'count' => $count,
-            'count_hogar' => $countHogar,
-            'count_comercio' => $countComercio,
-            'avg' => $count > 0 ? $total / $count : 0.0,
-            'avg_hogar' => $countHogar > 0 ? $totalHogar / $countHogar : 0.0,
-            'avg_comercio' => $countComercio > 0 ? $totalComercio / $countComercio : 0.0,
-            'net' => (float) $verified->sum('net'),
-        ];
+        $kpis = $this->kpisFor($all->where('status', Charge::STATUS_VERIFIED));
 
         $list = $all
             ->when($sectorFilter !== 'all', fn ($rows) => $rows->where('sector', $sectorFilter === 'hogar' ? 'hogar' : 'comercio'))
@@ -181,6 +162,35 @@ class ProviderPaymentsController extends Controller
             'fees' => 0.0,
             'fees_hogar' => 0.0,
             'fees_comercio' => 0.0,
+            'fee_pct' => 0.0,
+        ];
+    }
+
+    private function kpisFor(\Illuminate\Support\Collection $verified): array
+    {
+        $totalHogar = (float) $verified->where('sector', 'hogar')->sum('amount');
+        $totalComercio = (float) $verified->where('sector', 'comercio')->sum('amount');
+        $countHogar = $verified->where('sector', 'hogar')->count();
+        $countComercio = $verified->where('sector', 'comercio')->count();
+        $total = (float) $verified->sum('amount');
+        $count = $verified->count();
+        $fees = (float) $verified->sum('fee');
+
+        return [
+            'total' => $total,
+            'total_hogar' => $totalHogar,
+            'total_comercio' => $totalComercio,
+            'count' => $count,
+            'count_hogar' => $countHogar,
+            'count_comercio' => $countComercio,
+            'avg' => $count > 0 ? $total / $count : 0.0,
+            'avg_hogar' => $countHogar > 0 ? $totalHogar / $countHogar : 0.0,
+            'avg_comercio' => $countComercio > 0 ? $totalComercio / $countComercio : 0.0,
+            'net' => (float) $verified->sum('net'),
+            'fees' => $fees,
+            'fees_hogar' => (float) $verified->where('sector', 'hogar')->sum('fee'),
+            'fees_comercio' => (float) $verified->where('sector', 'comercio')->sum('fee'),
+            'fee_pct' => $total > 0 ? round($fees / $total * 100, 2) : 0.0,
         ];
     }
 
@@ -247,29 +257,7 @@ class ProviderPaymentsController extends Controller
             })->values();
         }
 
-        $verified = $all->where('status', Charge::STATUS_VERIFIED);
-        $totalHogar = (float) $verified->where('sector', 'hogar')->sum('amount');
-        $totalComercio = (float) $verified->where('sector', 'comercio')->sum('amount');
-        $countHogar = $verified->where('sector', 'hogar')->count();
-        $countComercio = $verified->where('sector', 'comercio')->count();
-        $total = (float) $verified->sum('amount');
-        $count = $verified->count();
-
-        $kpis = [
-            'total' => $total,
-            'total_hogar' => $totalHogar,
-            'total_comercio' => $totalComercio,
-            'count' => $count,
-            'count_hogar' => $countHogar,
-            'count_comercio' => $countComercio,
-            'avg' => $count > 0 ? $total / $count : 0.0,
-            'avg_hogar' => $countHogar > 0 ? $totalHogar / $countHogar : 0.0,
-            'avg_comercio' => $countComercio > 0 ? $totalComercio / $countComercio : 0.0,
-            'net' => (float) $verified->sum('net'),
-            'fees' => (float) $verified->sum('fee'),
-            'fees_hogar' => (float) $verified->where('sector', 'hogar')->sum('fee'),
-            'fees_comercio' => (float) $verified->where('sector', 'comercio')->sum('fee'),
-        ];
+        $kpis = $this->kpisFor($all->where('status', Charge::STATUS_VERIFIED));
 
         $list = $all
             ->when($sectorFilter !== 'all', fn ($rows) => $rows->where('sector', $sectorFilter === 'hogar' ? 'hogar' : 'comercio'))
@@ -304,6 +292,10 @@ class ProviderPaymentsController extends Controller
 
     private function rowArray(Charge $charge, string $sector): array
     {
+        $amount = (float) $charge->amount;
+        $fee = (float) ($charge->fee ?? 0);
+        $percent = $charge->fee_percent !== null ? (float) $charge->fee_percent : null;
+
         return [
             'id' => (int) $charge->id,
             'mp_id' => $charge->transaction_reference ? (string) $charge->transaction_reference : '',
@@ -312,8 +304,12 @@ class ProviderPaymentsController extends Controller
             'date' => $charge->created_at?->toIso8601String(),
             'label' => '',
             'method' => Charge::METHOD_MERCADOPAGO,
-            'amount' => (float) $charge->amount,
-            'fee' => (float) ($charge->fee ?? 0),
+            'amount' => $amount,
+            'fee' => $fee,
+            'fee_percent' => $percent,
+            'fee_fixed' => (float) ($charge->fee_fixed ?? 0),
+            'fee_min' => (float) ($charge->fee_min ?? 0),
+            'fee_effective_percent' => $amount > 0 ? round($fee / $amount * 100, 2) : 0.0,
             'net' => (float) ($charge->net ?? 0),
             'currency' => $charge->currency ?? 'ARS',
             'status' => (string) $charge->status,
