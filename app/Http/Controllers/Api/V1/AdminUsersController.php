@@ -612,7 +612,7 @@ class AdminUsersController extends Controller
                 'can_manage_promos' => $canConfigureBusiness && $provider !== null && \App\Support\ProviderCommerce::hasHogarTools($provider),
                 'can_see_membership' => $canConfigureBusiness && $provider !== null && ! \App\Support\ProviderCommerce::isComercio($provider),
                 'can_see_payments' => $canConfigureBusiness && $provider !== null,
-                'can_see_service_types' => $canConfigureBusiness && $user->hasPageUrl('ordenes-servicio'),
+                'can_see_service_types' => $canConfigureBusiness && ($user->hasPageUrl('ordenes-servicio') || $user->hasPageUrl('ordenes-gestion')),
                 'initial_panel' => $initialPanel,
             ],
             'provider' => $provider ? $this->managedProviderPayload($provider) : null,

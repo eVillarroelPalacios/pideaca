@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminBillingController;
+use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\Api\V1\AdminUsersController;
 use App\Http\Controllers\Api\V1\AppVersionController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -225,6 +226,11 @@ Route::prefix('mobile/v1')->group(function () {
                 ->middleware('throttle:30,1');
             Route::post('/invoices/{invoice}/pay', [AdminBillingController::class, 'payInvoice']);
             Route::post('/subscribe', [AdminBillingController::class, 'subscribe']);
+            // Suscripciones Hogar: mismas rutas y controlador que Dinero web
+            // (/admin/billing). AdminBillingController exige Admin (deny()).
+            Route::get('/subscriptions', [AdminBillingController::class, 'subscriptions']);
+            Route::get('/providers/search', [AdminBillingController::class, 'searchProviders']);
+            Route::post('/subscriptions/{subscription}/cancel', [AdminBillingController::class, 'cancelSubscription']);
             Route::get('/charges', [AdminBillingController::class, 'charges'])
                 ->middleware('throttle:30,1');
             Route::post('/charges', [AdminBillingController::class, 'registerCharge']);
@@ -240,6 +246,15 @@ Route::prefix('mobile/v1')->group(function () {
                 ->middleware('throttle:30,1');
             Route::post('/driver-withdrawals/{withdrawal}/approve', [UsuarioController::class, 'approveWithdrawal']);
             Route::post('/driver-withdrawals/{withdrawal}/reject', [UsuarioController::class, 'rejectWithdrawal']);
+
+            // Liquidaciones a prestadores via Mercado Pago (payouts). Mismas
+            // rutas y controlador que la seccion web Dinero > Liquidaciones;
+            // AdminPayoutController exige Admin en cada request.
+            Route::get('/payouts/summary', [AdminPayoutController::class, 'summary'])
+                ->middleware('throttle:30,1');
+            Route::get('/payouts/export', [AdminPayoutController::class, 'export']);
+            Route::post('/payouts/settle', [AdminPayoutController::class, 'settle']);
+            Route::post('/payouts/{settlement}/sync', [AdminPayoutController::class, 'sync']);
         });
 
         Route::post('/auth/logout', [AuthController::class, 'logout']);

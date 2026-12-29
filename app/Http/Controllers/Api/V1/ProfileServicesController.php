@@ -266,10 +266,11 @@ class ProfileServicesController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasPageUrl('ordenes-servicio')) {
+        // Espejo web (c06cfcd): alcanza con Ordenes de servicio u Ordenes y Gestion.
+        if (! $user->hasPageUrl('ordenes-servicio') && ! $user->hasPageUrl('ordenes-gestion')) {
             return response()->json([
                 'success' => false,
-                'message' => 'Tu usuario no tiene la pagina requerida para esta operacion.',
+                'message' => 'No tenés habilitada esta sección. Pedile al administrador el permiso de Órdenes de servicio u Órdenes y Gestión para poder activar los tipos de servicio.',
             ], 403);
         }
 
@@ -299,10 +300,11 @@ class ProfileServicesController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasPageUrl('ordenes-servicio')) {
+        // Espejo web (c06cfcd): alcanza con Ordenes de servicio u Ordenes y Gestion.
+        if (! $user->hasPageUrl('ordenes-servicio') && ! $user->hasPageUrl('ordenes-gestion')) {
             return response()->json([
                 'success' => false,
-                'message' => 'Tu usuario no tiene la pagina requerida para esta operacion.',
+                'message' => 'No tenés habilitada esta sección. Pedile al administrador el permiso de Órdenes de servicio u Órdenes y Gestión para poder activar los tipos de servicio.',
             ], 403);
         }
 
